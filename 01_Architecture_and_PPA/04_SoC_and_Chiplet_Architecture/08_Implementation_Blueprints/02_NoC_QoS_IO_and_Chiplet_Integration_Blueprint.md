@@ -551,6 +551,14 @@ Verify:
 
 Counters include raw/useful bytes, encoding/FEC/protocol overhead, lane margin/error/FEC correction, CRC/replay bytes, per-VC credits/occupancy, outstanding/reorder/retry high-water marks, route/hop/switch queue latency, remote atomics, collective slots, retraining/down-width time, link epochs, timeouts, and aborted/recovered transactions.
 
+### 7.11 MTIA 300 moves collective execution into the network interface (SC26)
+
+In ranking-model training, exchanging embedding data can occupy the same compute resources needed by the next operator. Meta's MTIA 300 integrates network interfaces and dedicated message engines with near-memory compute. The host compiles a collective into operations with explicit dependencies. Once the input is ready, the message engines move and reduce chunks while the compute grid processes independent work. Meta uses the same family of Ethernet interfaces for traffic inside and between racks, with different bandwidth budgets. [Meta's MTIA 300 architecture](https://engineering.fb.com/2026/08/24/networking-traffic/mtia-300-meta-training-chip-built-in-nics/) · [Bland et al., SC26](https://sc26.supercomputing.org/proceedings/papers/paper_pages/pap493.html)
+
+**Interface exercise.** Design a descriptor with a source range, destination range, byte count, operation and dependency token. Let the producer publish it only after its stores are visible. Retain the source until the message engine signals completion, and release the consumer after the destination write completes. Test a delayed last chunk with the consumer ready early. A completion asserted on injection would allow the consumer to read a partially reduced tensor.
+
+**Measurement.** Time the collective alone, the compute kernel alone, and both together with identical tensors. A 3 ms transfer and 5 ms compute kernel have an ideal overlapped time of 5 ms, versus 8 ms serialized. If the joint run takes 7 ms, inspect memory-controller occupancy and the delay between dependency release and first packet. Meta reports up to 940 GB/s on intra-rack collectives with under 0.5% concurrent compute-throughput degradation in its evaluation. An inter-rack placement needs its own measurement. [SC26 paper](https://sc26.supercomputing.org/proceedings/papers/paper_pages/pap493.html)
+
 ## 8. Physical, package, and thermal consequences
 
 Topology follows floorplan. Place routers near endpoint clusters, pipeline long global links, and budget clock-domain crossings. Buffer memories and crossbars contribute area/leakage; link toggles and wide data paths dominate dynamic power. Congestion can force detours that invalidate latency assumptions.

@@ -27,6 +27,14 @@ flowchart LR
 
 ---
 
+## November 2026 research updates
+
+| Design question | Read the worked case |
+|---|---|
+| Why can a wide vertical memory interface leave a decode engine stalled? | [Raptor silicon and ATLAS simulation](01_Architecture_and_PPA/02_GPU_Architecture/02_Memory_System/02_HBM_and_Advanced_Memory_Systems.md#101-logic-on-dram-for-decode-isca-and-micro-2026) |
+| Which NPU component can slow down while the batch still meets its deadline? | [eNPU's component-level voltage and frequency control](02_Power_and_Low_Power/11_Low_Power_in_CPU_GPU_and_NPU.md#56-component-level-dvfs-during-llm-serving-micro-2026) |
+| What must a network interface guarantee before a consumer can read a reduced tensor? | [Meta MTIA 300 and HCCL collective offload](01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/08_Implementation_Blueprints/02_NoC_QoS_IO_and_Chiplet_Integration_Blueprint.md#711-mtia-300-moves-collective-execution-into-the-network-interface-sc26) |
+
 ## ▶ New here? Start with the on-ramp
 
 If your background is a single undergraduate digital-design course, do **not** start at a topic page — the depth here assumes constraints you have not met yet.

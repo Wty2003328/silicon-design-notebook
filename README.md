@@ -10,6 +10,8 @@ Built for senior-level and research-position preparation. Target roles include C
 
 This notebook was split out of the combined "Silicon to Serving" project — see the sibling [AI-infrastructure notebook](https://github.com/Wty2003328/silicon-to-serving) for the other half (GPU/TPU architecture, CUDA kernels, transformers, distributed training, LLM serving).
 
+The [November 2026 research updates](Index.md#november-2026-research-updates) connect measured accelerator designs and calibrated simulations to the memory, low-power and chiplet chapters.
+
 ## Getting Started
 
 - **Obsidian (recommended):** open this folder as a vault — cross-references, zoomable Mermaid diagrams, and WaveDrom timing diagrams render with the included plugin configuration.

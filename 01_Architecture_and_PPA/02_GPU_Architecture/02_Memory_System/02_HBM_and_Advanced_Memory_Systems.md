@@ -361,6 +361,16 @@ Heterogeneous systems may combine HBM, DDR, and CXL-attached memory. A tiering p
 
 Migration consumes the same bandwidth it tries to optimize. Benefit over residency interval must exceed copy and coherence/translation cost.
 
+### 10.1 Logic on DRAM for decode (ISCA and MICRO 2026)
+
+During low-batch decode, a tensor engine can wait for weights and key/value (KV) history even when many DRAM banks are idle. d-Matrix's Raptor places logic over face-to-face bonded DRAM. Its stream-blocking scheme lets the mapper assign KV streams to groups of channels. Independent requests can then use local banks in parallel. Concentrating the same requests on a few busy channels leaves vertical wires elsewhere idle. The paper also describes bank redundancy that preserves the mapping, interleaved error correction and temperature-dependent refresh. The data layout, repair map and refresh policy all enter the bandwidth budget. [Nair et al., ISCA 2026, §§III–VI](https://prashantnair.bitbucket.io/assets/pdf/nair2026raptor.pdf)
+
+At 700 MHz with the baseline bank grouping, Raptor's authors report 105 TB/s of aggregate DRAM bandwidth per card when streaming rows. Their 2.5 ns average per 128-byte flit benefits from amortizing row activation over successive transfers. A dependent random load and an entire decode step have different timing boundaries. The four-bank alternative in the figure is hypothetical. [Raptor, §V and Fig. 9](https://prashantnair.bitbucket.io/assets/pdf/nair2026raptor.pdf)
+
+**Worked mapping decision.** Consider an illustrative eight-channel tile with 100 GB/s of useful payload per channel. A 4 GB read striped evenly takes at least 5 ms. If half the bytes map to one channel, that channel alone takes 20 ms. Adding compute cannot reduce the 20 ms lower bound. Replay the same requests with a different stripe function. Count completed payload bytes per channel, cycles blocked by refresh, and cycles the tensor engine waits for a tile. A balanced byte count with persistent stalls points to a different constraint, such as dependency depth or row conflicts.
+
+**How much confidence to place in a simulation.** ATLAS, a separate Peking University and industry project, connects model operators to a 3D-DRAM accelerator simulator and validates it against its own silicon platform. The authors report at most 8.57% simulation error on their validation set. That error applies to the tested hardware and mappings. To evaluate a new layout, calibrate first on streaming and bank-conflict traces, hold back a decode workload, and report both absolute latency error and whether the predicted ordering of layouts survives. [Li et al., MICRO 2026](https://leesou.github.io/publications/2026-4-atlas) · [ATLAS artifact](https://github.com/pku-gsun/ATLAS-MICRO-2026)
+
 ## 11. Observability and verification
 
 Counters per stack/channel/pseudochannel/bank:
