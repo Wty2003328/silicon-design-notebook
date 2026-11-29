@@ -27,6 +27,16 @@ flowchart LR
 
 ---
 
+## November 2026 research updates
+
+| Design question | Read the worked case |
+|---|---|
+| Why can a wide vertical memory interface leave a decode engine stalled? | [Raptor silicon, ATLAS simulation and a runnable channel-mapping trace](01_Architecture_and_PPA/02_GPU_Architecture/02_Memory_System/02_HBM_and_Advanced_Memory_Systems.md#101-logic-on-dram-for-decode-isca-and-micro-2026) |
+| Which NPU component can slow down while the batch still meets its deadline? | [eNPU timing and energy break-even](02_Power_and_Low_Power/11_Low_Power_in_CPU_GPU_and_NPU.md#56-component-level-dvfs-during-llm-serving-micro-2026) |
+| What must a network interface guarantee before a consumer can read a reduced tensor? | [Meta MTIA 300 and HCCL collective offload](01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/08_Implementation_Blueprints/02_NoC_QoS_IO_and_Chiplet_Integration_Blueprint.md#711-mtia-300-moves-collective-execution-into-the-network-interface-sc26) |
+
+For a verification example, [trace an INT8 rounding discrepancy from compiler to writeback](01_Architecture_and_PPA/03_NPU_Architecture/05_AI_Workloads_and_Serving/06_NPU_AI_Stack_Verification_Operations_and_Deployment_Blueprint.md#21-find-the-first-divergent-operation-in-a-quantized-tile).
+
 ## ▶ New here? Start with the on-ramp
 
 If your background is a single undergraduate digital-design course, do **not** start at a topic page — the depth here assumes constraints you have not met yet.

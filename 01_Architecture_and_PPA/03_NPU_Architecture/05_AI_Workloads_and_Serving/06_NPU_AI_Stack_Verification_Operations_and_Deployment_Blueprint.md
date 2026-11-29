@@ -32,6 +32,17 @@ For every target operation specify input/storage/compute/accumulator/output type
 
 Test extrema, rounding ties, zero points/scales, accumulator overflow, sparse metadata, padding/masks, edge tiles, dynamic profile boundaries, reduction trees, and conversions at fallback boundaries. Evaluate end-model quality and task-specific slices; a small tensor tolerance can still cause unacceptable ranking/generation behavior.
 
+### 2.1 Find the first divergent operation in a quantized tile
+
+A compiler changes an output conversion from round-to-nearest-even to truncation. Broad accuracy tests can miss the difference when few values lie on a rounding boundary. Use a one-tile case that names the expected bytes. Set the output scale to 0.5 and the signed INT8 zero point to 0. The reference computes $\mathrm{clamp}(\mathrm{roundEven}(x/0.5),-128,127)$. [ONNX QuantizeLinear operator specification](https://onnx.ai/onnx/operators/onnx__QuantizeLinear.html)
+
+| Input values | After division by scale | Expected INT8 values |
+|---|---|---|
+| −0.75, −0.25, 0.25, 0.75 | −1.5, −0.5, 0.5, 1.5 | −2, 0, 0, 2 |
+| −70, 70 | −140, 140 | −128, 127 |
+
+Capture the accumulator before conversion, the emitted rounding-mode field, and the six destination bytes after writeback. If the graph interpreter passes and the command interpreter returns −1 and 1 for the outer ties, inspect mode selection in lowering. If the command interpreter passes but hardware truncates, inspect device decoding and the converter. If conversion matches on both but memory differs, trace pack order and write enables on the partial final tile. This narrows the failure to a stage with one input. Rerun the model's quality gate after fixing it, since exact conversion on one tile only establishes the operator contract.
+
 ## 3. Runtime, concurrency, and security tests
 
 Randomize queues, events, DMA return order, buffer reuse, command completion, page faults, cancellation, context reset, executable unload, multiple profiles/tenants, and fallback delays. Inject malformed executable/descriptor/address/shape and verify validation contains it before unauthorized writes.

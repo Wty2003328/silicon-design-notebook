@@ -271,7 +271,21 @@ A large class of NPUs — keyword spotting, wake-word detection, sensor fusion, 
 
 The design consequences are worth knowing because they are the mirror image of everything above: aggressive power gating with retention of only the model's essential state; a very small always-on domain holding the wake logic; a wake path that must be cheap because it fires constantly; and an energy metric of **joules per inference including the wake and sleep transitions**, not watts while running. A design that is 20 % more efficient while computing but takes 2× the energy to wake up loses at a 1 % duty cycle. This is exactly the break-even framing of [04 §8](04_Power_Reduction_Techniques.md) and [07 §7](07_Power_Gating_Retention_and_Wake_Sequencing.md), applied where it bites hardest.
 
-### 5.6 What an NPU low-power interview asks
+### 5.6 Component-level DVFS during LLM serving (MICRO 2026)
+
+A memory-bound decode operator can leave its systolic array waiting while its memory controller runs at capacity. A single chip-wide voltage/frequency setting couples the two. In eNPU, the compiler selects operating points for individual components and schedules transitions against operator dependencies. Asynchronous FIFOs and voltage level shifters carry commands and data across domains. The runtime can select a plan that fits the batch's latency budget. A later compute-bound batch may need full array speed again. [Xue et al., MICRO 2026, §§3–4](https://platformxlab.github.io/papers/enpu-micro26.pdf)
+
+**Worked decision.** Suppose a tile needs 60 µs of array work overlapped with 100 µs of memory service. At 70% of nominal frequency the array needs about 86 µs, assuming its cycle count stays fixed. A 5 µs transition on the array path still fits under the memory service. If the next tile instead needs 80 µs at nominal frequency, the same choice takes about 119 µs including transition. The compiler needs a separate plan for that tile. Add FIFO stalls and voltage settling when estimating overlap on an implementation.
+
+**Implementation and evidence.** Permit an upward clock change only after the voltage controller acknowledges the new rail level. During a transition, account for accepted commands until they retire, and verify ordering and backpressure with independently varying clocks. Measure joules per token and the fraction of requests meeting the latency target on the same arrival trace. The paper reports 6.16% area overhead on its synthesized Coral NPU implementation. Its TPU-calibrated simulation reports 16.9% prefill and 18.6% decode energy savings with zero extra service-level slack. The area and energy figures come from different experiments. [eNPU, §§3.5 and 5](https://platformxlab.github.io/papers/enpu-micro26.pdf)
+
+#### When does a lower-power operating point save energy?
+
+Meeting the deadline establishes timing feasibility. Evaluate the energy of the entire batch as a second condition. In an illustrative 100 µs memory-bound batch, suppose the array domain averages 12 W at the original setting and 8 W at the lower setting across the same batch window. Let the rail transitions together cost 80 µJ of extra energy beyond those averages. Other domains draw 20 W throughout. With equal runtimes the saving is $(12-8)\,\mathrm{W}\times100\,\mu\mathrm{s}-80\,\mu\mathrm{J}=320\,\mu\mathrm{J}$. At the same power difference a window shorter than 20 µs loses energy to transitions.
+
+Now let FIFO stalls stretch the low-frequency batch to 115 µs, with the same average powers. Baseline energy is $32\times100=3{,}200$ µJ. The proposed setting uses $28\times115+80=3{,}300$ µJ and misses a 100 µs deadline. To test this on a prototype, replay the same arrivals and batch shapes, integrate domain power between identical start and completion events, and count deadline misses and FIFO-full cycles. Include both rail transitions once. If the board meter already captured them, use that integral directly.
+
+### 5.7 What an NPU low-power interview asks
 
 - "Where does the energy go in an inference?" (memory movement first, then the array; the per-access ratios)
 - "How does sparsity save power, and when does it not?" (skip the multiply *and* the fetch; indexing overhead and irregular access can eat it; structured sparsity as the compromise)

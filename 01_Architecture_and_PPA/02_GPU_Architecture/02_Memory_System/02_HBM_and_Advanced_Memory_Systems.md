@@ -361,6 +361,41 @@ Heterogeneous systems may combine HBM, DDR, and CXL-attached memory. A tiering p
 
 Migration consumes the same bandwidth it tries to optimize. Benefit over residency interval must exceed copy and coherence/translation cost.
 
+### 10.1 Logic on DRAM for decode (ISCA and MICRO 2026)
+
+During low-batch decode, a tensor engine can wait for weights and key/value (KV) history even when many DRAM banks are idle. d-Matrix's Raptor places logic over face-to-face bonded DRAM. Its stream-blocking scheme lets the mapper assign KV streams to groups of channels. Independent requests can then use local banks in parallel. Concentrating the same requests on a few busy channels leaves vertical wires elsewhere idle. The paper also describes bank redundancy that preserves the mapping, interleaved error correction and temperature-dependent refresh. The data layout, repair map and refresh policy all enter the bandwidth budget. [Nair et al., ISCA 2026, §§III–VI](https://prashantnair.bitbucket.io/assets/pdf/nair2026raptor.pdf)
+
+At 700 MHz with the baseline bank grouping, Raptor's authors report 105 TB/s of aggregate DRAM bandwidth per card when streaming rows. Their 2.5 ns average per 128-byte flit benefits from amortizing row activation over successive transfers. A dependent random load and an entire decode step have different timing boundaries. The four-bank alternative in the figure is hypothetical. [Raptor, §V and Fig. 9](https://prashantnair.bitbucket.io/assets/pdf/nair2026raptor.pdf)
+
+**Worked mapping decision.** Consider an illustrative eight-channel tile with 100 GB/s of useful payload per channel. A 4 GB read striped evenly takes at least 5 ms. If half the bytes map to one channel, that channel alone takes 20 ms. Adding compute cannot reduce the 20 ms lower bound. Replay the same requests with a different stripe function. Count completed payload bytes per channel, cycles blocked by refresh, and cycles the tensor engine waits for a tile. A balanced byte count with persistent stalls points to a different constraint, such as dependency depth or row conflicts.
+
+**How much confidence to place in a simulation.** ATLAS, a separate Peking University and industry project, connects model operators to a 3D-DRAM accelerator simulator and validates it against its own silicon platform. The authors report at most 8.57% simulation error on their validation set. That error applies to the tested hardware and mappings. To evaluate a new layout, calibrate first on streaming and bank-conflict traces, hold back a decode workload, and report both absolute latency error and whether the predicted ordering of layouts survives. [Li et al., MICRO 2026](https://leesou.github.io/publications/2026-4-atlas) · [ATLAS artifact](https://github.com/pku-gsun/ATLAS-MICRO-2026)
+
+#### Trace the address bits that choose the channel
+
+Try this illustrative mapper on a sequence of 64 tile-row starts. Each row begins 1,024 bytes after the last, and one request fetches a 128-byte line. In line units the addresses are 0, 8, 16, …, 504. A mapper that takes the low three line bits picks channel zero every time. Folding the next three bits into the channel index spreads this stride over all eight channels. Run the same test on a stride of 65 lines to see the trade-off.
+
+```python
+def counts(stride, fold, rows=64):
+    channels = [0] * 8
+    for row in range(rows):
+        line = row * stride
+        channel = (line ^ (line >> 3)) & 7 if fold else line & 7
+        channels[channel] += 1
+    return channels
+
+for stride in (8, 65):
+    print(stride, counts(stride, False), counts(stride, True))
+print(9, counts(9, False, rows=8), counts(9, True, rows=8))
+```
+
+| Stride in lines | Low three bits | Folded bits |
+|---|---|---|
+| 8 | 64 accesses to channel 0 | 8 per channel |
+| 65 | 8 per channel | 8 per channel |
+
+Now change the stride to **9** and inspect the counters over the **first eight** rows. The low-bit mapping visits all eight channels. The folded mapping puts all eight on channel zero. Over a long trace an apparently balanced histogram can hide bursts that fill one queue at a time. For a real tile layout, compare queue high-water marks and completion time per tile along with the long-run distribution. This exercise models channel selection only. Raptor's physical address map and DRAM row-hit behavior require separate evidence.
+
 ## 11. Observability and verification
 
 Counters per stack/channel/pseudochannel/bank:
