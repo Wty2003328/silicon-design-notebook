@@ -371,6 +371,31 @@ At 700 MHz with the baseline bank grouping, Raptor's authors report 105 TB/s of 
 
 **How much confidence to place in a simulation.** ATLAS, a separate Peking University and industry project, connects model operators to a 3D-DRAM accelerator simulator and validates it against its own silicon platform. The authors report at most 8.57% simulation error on their validation set. That error applies to the tested hardware and mappings. To evaluate a new layout, calibrate first on streaming and bank-conflict traces, hold back a decode workload, and report both absolute latency error and whether the predicted ordering of layouts survives. [Li et al., MICRO 2026](https://leesou.github.io/publications/2026-4-atlas) · [ATLAS artifact](https://github.com/pku-gsun/ATLAS-MICRO-2026)
 
+#### Trace the address bits that choose the channel
+
+Try this illustrative mapper on a sequence of 64 tile-row starts. Each row begins 1,024 bytes after the last, and one request fetches a 128-byte line. In line units the addresses are 0, 8, 16, …, 504. A mapper that takes the low three line bits picks channel zero every time. Folding the next three bits into the channel index spreads this stride over all eight channels. Run the same test on a stride of 65 lines to see the trade-off.
+
+```python
+def counts(stride, fold, rows=64):
+    channels = [0] * 8
+    for row in range(rows):
+        line = row * stride
+        channel = (line ^ (line >> 3)) & 7 if fold else line & 7
+        channels[channel] += 1
+    return channels
+
+for stride in (8, 65):
+    print(stride, counts(stride, False), counts(stride, True))
+print(9, counts(9, False, rows=8), counts(9, True, rows=8))
+```
+
+| Stride in lines | Low three bits | Folded bits |
+|---|---|---|
+| 8 | 64 accesses to channel 0 | 8 per channel |
+| 65 | 8 per channel | 8 per channel |
+
+Now change the stride to **9** and inspect the counters over the **first eight** rows. The low-bit mapping visits all eight channels. The folded mapping puts all eight on channel zero. Over a long trace an apparently balanced histogram can hide bursts that fill one queue at a time. For a real tile layout, compare queue high-water marks and completion time per tile along with the long-run distribution. This exercise models channel selection only. Raptor's physical address map and DRAM row-hit behavior require separate evidence.
+
 ## 11. Observability and verification
 
 Counters per stack/channel/pseudochannel/bank:

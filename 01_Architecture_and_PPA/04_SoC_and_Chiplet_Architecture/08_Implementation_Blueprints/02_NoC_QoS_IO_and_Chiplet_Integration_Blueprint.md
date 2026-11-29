@@ -559,6 +559,19 @@ In ranking-model training, exchanging embedding data can occupy the same compute
 
 **Measurement.** Time the collective alone, the compute kernel alone, and both together with identical tensors. A 3 ms transfer and 5 ms compute kernel have an ideal overlapped time of 5 ms, versus 8 ms serialized. If the joint run takes 7 ms, inspect memory-controller occupancy and the delay between dependency release and first packet. Meta reports up to 940 GB/s on intra-rack collectives with under 0.5% concurrent compute-throughput degradation in its evaluation. An inter-rack placement needs its own measurement. [SC26 paper](https://sc26.supercomputing.org/proceedings/papers/paper_pages/pap493.html)
 
+#### Two completion points in a chunked reduction
+
+Consider a two-chunk sum. Chunk 0 holds 10 and 1 on the two ranks, and chunk 1 holds 20 and 2. The consumer expects the completed vector $[11,22]$. The following is an implementation exercise for the interface above.
+
+| Event | Destination-visible state | May the consumer read the result? |
+|---|---|---|
+| Both sends accepted by the local engine | Neither destination write acknowledged | Wait |
+| Second chunk completes first | Slot 1 contains 22 | Wait for slot 0 |
+| A repeated completion for chunk 1 arrives | Slot 1 still contains 22 | Wait for slot 0 |
+| First chunk completes | Slots contain 11 and 22 | Release the dependent command after both writes are visible |
+
+A scalar completion counter fails if it counts the repeated event twice. For an interface that permits repeated notifications, use a per-operation bitmap keyed by generation and chunk, or deduplicate before counting. Mark a bit on destination-visible completion. Protect the reduction itself against applying a contribution twice if the data path can retry it. After reset, reuse an operation slot only when late writes are fenced or discarded at the destination. A generation check on notifications alone cannot stop a stale write. Test reverse order, duplicate delivery and slot reuse while comparing the exact output vector against a serial sum.
+
 ## 8. Physical, package, and thermal consequences
 
 Topology follows floorplan. Place routers near endpoint clusters, pipeline long global links, and budget clock-domain crossings. Buffer memories and crossbars contribute area/leakage; link toggles and wide data paths dominate dynamic power. Congestion can force detours that invalidate latency assumptions.

@@ -279,6 +279,12 @@ A memory-bound decode operator can leave its systolic array waiting while its me
 
 **Implementation and evidence.** Permit an upward clock change only after the voltage controller acknowledges the new rail level. During a transition, account for accepted commands until they retire, and verify ordering and backpressure with independently varying clocks. Measure joules per token and the fraction of requests meeting the latency target on the same arrival trace. The paper reports 6.16% area overhead on its synthesized Coral NPU implementation. Its TPU-calibrated simulation reports 16.9% prefill and 18.6% decode energy savings with zero extra service-level slack. The area and energy figures come from different experiments. [eNPU, §§3.5 and 5](https://platformxlab.github.io/papers/enpu-micro26.pdf)
 
+#### When does a lower-power operating point save energy?
+
+Meeting the deadline establishes timing feasibility. Evaluate the energy of the entire batch as a second condition. In an illustrative 100 µs memory-bound batch, suppose the array domain averages 12 W at the original setting and 8 W at the lower setting across the same batch window. Let the rail transitions together cost 80 µJ of extra energy beyond those averages. Other domains draw 20 W throughout. With equal runtimes the saving is $(12-8)\,\mathrm{W}\times100\,\mu\mathrm{s}-80\,\mu\mathrm{J}=320\,\mu\mathrm{J}$. At the same power difference a window shorter than 20 µs loses energy to transitions.
+
+Now let FIFO stalls stretch the low-frequency batch to 115 µs, with the same average powers. Baseline energy is $32\times100=3{,}200$ µJ. The proposed setting uses $28\times115+80=3{,}300$ µJ and misses a 100 µs deadline. To test this on a prototype, replay the same arrivals and batch shapes, integrate domain power between identical start and completion events, and count deadline misses and FIFO-full cycles. Include both rail transitions once. If the board meter already captured them, use that integral directly.
+
 ### 5.7 What an NPU low-power interview asks
 
 - "Where does the energy go in an inference?" (memory movement first, then the array; the per-access ratios)
