@@ -1275,7 +1275,7 @@ The plant is an RC network with a large lag. The actuator is the OPP table. The 
 
 **Proportional-integral.** Output an OPP cap proportional to the temperature error, with an integral term to eliminate steady-state offset. Gives smooth degradation instead of a cliff. Its failure is *overshoot and ringing* if the integral gain is tuned without respect for the plant's lag — the controller keeps integrating error while the temperature has not yet responded, over-corrects, and rings. Tune for the dominant time constant, and note there are several (§11.1), so there are several loops.
 
-**Feedforward from measured power.** The strongest addition. You know the power *now* from RAPL-class telemetry (§13), and you know the temperature it will produce in steady state from $T_a + P R_{th}$, before the temperature has moved at all. Acting on predicted temperature instead of measured temperature removes the plant's lag from the loop entirely for step changes. This is why modern parts throttle on a *power* limit with a thermal-time-constant average (PL1/Tau) rather than purely on measured temperature: it is a feedforward controller wearing a power-limit costume.
+**Feedforward from measured power.** The strongest addition. You know the power *now* from RAPL-class telemetry (§13), and you know the temperature it will produce in steady state from $T_a + P R_{th}$, before the temperature has moved at all. A calibrated model can anticipate temperature before a sensor registers the change, but measurement latency, model error, actuator dynamics and spatial/thermal coupling remain. This is why modern parts throttle on a *power* limit with a thermal-time-constant average (PL1/Tau) rather than purely on measured temperature: it is a feedforward controller wearing a power-limit costume.
 
 **The hierarchy of last resorts**, in the order they engage:
 
@@ -1380,7 +1380,7 @@ A control loop with no measurement of its own output is an open loop wearing a d
 | **Thermal** | instantaneous per-sensor, maximum-since-reset, time-above-threshold accumulators | the throttling loop's sensor, plus a reliability history |
 | **Performance counters** | instructions, cycles, stalls by reason, LLC misses | the DVFS loop's demand signal (§7.1) |
 
-**On-die power estimation deserves a paragraph, because it is almost always misunderstood.** RAPL and its equivalents are usually **not current meters**. They are *models*: a weighted sum of activity counters — issue slots used, cache accesses, vector-unit activity, memory transactions, I/O activity — with coefficients fitted during characterization against real measurements, plus a leakage term computed from the temperature sensor and the per-part leakage class recorded in fuses at test. Accuracy against a real power measurement is typically 5–15 %, and it is considerably better on *relative* changes than on absolute values, which is exactly what a control loop needs. Some parts also expose true current sensing — a sense device in an on-die LDO, or the external regulator's own telemetry over SVID or PMBus — which is more accurate but coarser in time and available per rail rather than per block. The construction of the activity-to-power model is [Block Activity and Power](02_Block_Activity_and_Power.md)'s subject.
+**On-die power estimation deserves a paragraph, because it is almost always misunderstood.** RAPL-class energy accumulators expose energy telemetry at specified domains; implementation details vary by processor and generation. They need not be direct current meters. A platform may estimate energy from activity events, use electrical sensing, or combine both with PVT-dependent calibration. Weights and leakage terms are implementation-specific; neither absolute nor relative accuracy is guaranteed. Validate the proxy against synchronized, calibrated measurements at the same domain, workload, operating point and time window. Regulator telemetry over interfaces such as SVID or PMBus may observe a different electrical boundary and bandwidth, so it is not automatically a more accurate reference for a sub-block. See [Architectural and RTL Power Modeling](12_Architectural_and_RTL_Power_Modeling.md) and [Post-Silicon Power Characterization and Correlation](17_Post_Silicon_Power_Characterization_and_Correlation.md) for actual modeling and measurement workflows.
 
 ### 13.2 Closing the loop backward, to the governor
 
@@ -1521,7 +1521,7 @@ Accept in advance that this list exists and design for it.
 | Leakage thermal feedback | $R_{th,eff}=R_{th}/(1-R_{th}\,dP/dT)$, $dP/dT=0.069\,P_{leak}$ | runaway when $P_{leak}\ge 14.4/R_{th}$ W (§11.3) |
 | Thermal sensor accuracy | ±1–3 °C calibrated; hotspot delta 15–25 °C | why the trip point is conservative (§11.4) |
 | Common idle window, $n$ cores | mean $\mu/n$ | why per-cluster-only gating captures almost nothing (§12.2) |
-| On-die power model accuracy | 5–15 % absolute, better on deltas | good enough for a control loop, not for a datasheet (§13.1) |
+| On-die power model accuracy | measure absolute and relative error by domain, workload and operating point | validate estimator, update interval and guardband against control requirements (§13.1) |
 
 ---
 

@@ -22,18 +22,19 @@ The two are coupled through one mechanism that makes power signoff inseparable f
 
 Both proofs share a problem: they must be delivered *before* silicon exists, from a model whose fidelity improves as the design becomes more concrete. Every stage of the flow trades speed for accuracy, and the discipline is to run the *cheap, pessimistic* check early to catch gross problems and the *expensive, accurate* check at signoff to bless the real numbers.
 
-**The ladder is keyed to design stage, not to tool.** This matters because tool vendors sell accuracy claims and it is tempting to write "tool X is ±10 %"; a tool is only as accurate as the stage's inputs allow. The same engine run pre-route and post-route gives two different accuracies, and two different engines run at the same stage give nearly the same one. Tool names below are *examples of a stage*, never a second axis.
+**The ladder is keyed to available evidence.** More detailed design and activity information usually permit better estimates, but no universal accuracy band follows from a design stage or a tool name. Compare matched workloads, implementation, model corners, and measurement boundary.
 
-| Stage | What is missing at this stage | Accuracy vs silicon | Role | Typical tools |
-|---|---|---|---|---|
-| Architectural / spreadsheet | everything — no RTL, activity from analogy to a previous chip | **±20–30 %** | is the product thermally possible at all | spreadsheet, in-house model |
-| RTL, vectorless | no netlist, no wire $C$, no glitch; activity is propagated probability | **±15–25 %** | early budgeting, architecture exploration | RTL power estimators |
-| RTL, vectored with good annotation | no netlist or wire $C$, but activity is measured | **±10–20 %** | catching a mis-budgeted block before synthesis | RTL power + SAIF/FSDB |
-| Gate-level, pre-route | wire $C$ guessed from fanout (wireload model) | **±10–15 %** | post-synthesis power closure | PrimePower/PTPX-class |
-| Post-layout signoff with extracted parasitics | nothing structural — real SPEF, real annotated activity | **±5–10 %** | the number you tape out on | Voltus / RedHawk-class |
+| Stage | Key unavailable information | Role | Typical tools |
+|---|---|---|---|
+| Architectural / spreadsheet | concrete netlist and wire load; event energy/activity models | product feasibility and design-space exploration | analytical or calibrated in-house model, McPAT-class |
+| RTL, vectorless | mapped implementation and exact workload switching | early sensitivity and budgeting | RTL power estimators |
+| RTL, vectored | concrete physical capacitance, actual glitch/current profiles | track budget and regressions | RTL power + SAIF/FSDB |
+| Gate-level, pre-route | final clock tree and extracted parasitics | post-synthesis closure | PrimePower/PTPX-class, Voltus-class |
+| Post-layout signoff | actual manufacturing/process variation, complete use-case coverage, silicon measurement conditions | qualified tapeout views | gate-level power and separate PI signoff tools |
 
-The accuracy jump from gate to post-layout is almost entirely **wire capacitance and real switching activity**: pre-route you are guessing the $C$ in $\alpha C V^2 f$ from fanout, and that guess can be 30–50 % off on long nets. Signoff runs on extracted parasitics — delivered in **SPEF (Standard Parasitic Exchange Format)** — and a representative activity trace precisely because those two unknowns dominate the error. Note also what the ladder does *not* say: no stage claims ±3 %. The residual 5–10 % at signoff is silicon process spread plus the workload you did not run, and no amount of tool licence buys it back. The mechanics of *how the activity itself is obtained* — the probability algebra of vectorless propagation, the correlation that breaks it, glitch estimation — belong to [Block_Activity_and_Power](02_Block_Activity_and_Power.md); this page takes an activity file as input and asks what it lets you *prove*.
+Extracted signal parasitics (SPEF, Standard Parasitic Exchange Format) and credible mapped activity reduce important uncertainties. Library/model accuracy, glitch timing, missing macro models and activity, PVT, supply/thermal coupling, package/regulator losses and measurement scope remain. Validate errors against matched references rather than memorizing a percentage.
 
+The practical workflows and their validation requirements are expanded in [Architectural and RTL Power Modeling](12_Architectural_and_RTL_Power_Modeling.md), [Cell, Macro and IP Power Characterization](13_Cell_Macro_and_IP_Power_Characterization.md) and [Pre-Silicon Power Analysis Workflow](14_Pre_Silicon_Power_Analysis_Workflow.md).
 ---
 
 ## 2. Estimating power for signoff: average vs peak, vectored vs vectorless
@@ -42,7 +43,7 @@ To bound the budget you need two different numbers, because the budget has two d
 
 **Average power answers the thermal and battery question.** Integrated over time it sets junction temperature ($T_j = T_a + P\,R_{th}$, §11) and drains the battery ($t_{batt}=E_{batt}/P_{avg}$). It is a time-*average*, so it can be computed from *aggregated* switching statistics — you never need to know *when* each toggle happened, only how many.
 
-**Peak power answers the delivery question.** The worst instantaneous power over a short window sizes the regulator's current capability and, crucially, drives the *dynamic* IR-drop analysis of §6 — the worst-case droop happens at the worst-case current. Peak is a time-*resolved* quantity: it requires knowing the current waveform cycle by cycle.
+**Peak power helps answer the delivery question.** Regulator capacity and transient response depend on the temporal load profile; dynamic voltage drop (§6) depends on *where and when* current is drawn, the PDN impedance, and prior state. The worst voltage need not coincide with the largest chip-wide current. State the peak-measurement window and resolution; clock-cycle bins alone can miss sub-cycle current pulses.
 
 That single distinction — aggregated vs time-resolved — is why the two activity formats exist and why you cannot substitute one for the other.
 
@@ -56,13 +57,13 @@ That single distinction — aggregated vs time-resolved — is why the two activ
 The deeper choice is where the activity comes from at all, and it is a three-way trade between *accuracy*, *coverage of the input space*, and *effort*.
 
 - **Vectored (simulation-driven).** Run a representative workload through simulation and record the real toggles — SAIF for average, VCD/FSDB for peak. **Accurate**, because it is measured, but only for *the workload you ran*, and gate-level simulation to get trustworthy glitch activity is slow and produces enormous traces. This is the signoff path.
-- **Vectorless (probabilistic).** Assign a default toggle rate and static probability to the inputs and propagate them analytically through the netlist — no stimulus at all. **Fast and workload-independent**, so it covers the whole design cheaply and is ideal for early estimation and *pessimistic* worst-case bounding. But it is blind to everything data-dependent: it does not know an enable is usually off, that a state machine idles, or that a multiplier's operands are correlated, so it systematically *over*-estimates gated logic and mis-estimates datapaths.
+- **Vectorless (probabilistic).** Assign a default toggle rate and static probability to the inputs and propagate them analytically through the netlist — no stimulus at all. Fast and useful for early estimation, sensitivity and constructed stress scenarios. The result depends on the assumed probabilities, correlations and constraints. It can be optimistic or pessimistic; it is not inherently a conservative bound.
 
 The reconciling move is the **hybrid**: annotate real (vectored) activity on the blocks that matter — the CPU core, the busy datapaths, the clock-gating logic — and let vectorless defaults fill the rest, calibrating the default toggle rate against a few vector-based blocks first. This is standard signoff practice.
 
 ### 2.2 Annotation coverage: the quality metric that gates the watts
 
-The single most important number attached to a power result is not the watts — it is the **annotation coverage**: the fraction of nets whose activity was actually back-annotated from simulation rather than defaulted or derived. A power number at 60 % coverage is a guess wearing a measurement's clothes, no matter how precise the SPEF and library data are. Signoff wants **> 80 %** coverage, and the reason it is a *concept* and not a checkbox is the **aggregate-coverage trap**: a headline 95 % overall can hide a 40 %-covered *critical* block, because the uncovered nets concentrate exactly where it hurts — a busy datapath, a renamed macro wrapper, the clock-gating cells whose power dominates dynamic. Never sign off on the top-level coverage alone; read it **per hierarchy**. The nets that most often go uncovered — scan/DFT logic held static in functional mode, generated/divided clocks not in the dumped scope, black-box IP with no RTL visibility, and RTL→gate name-mapping mismatches — are also the ones whose miscount swings the total most, because clock and clock-gating power is a large share of dynamic.
+Annotation coverage is a key diagnostic: identify activity directly mapped, propagated or defaulted, per hierarchy and per mode. A headline 95% net-count coverage can conceal a 40%-covered critical block or missing clocks and macros; neither 80% nor any universal raw net-count threshold establishes accuracy. Inspect capacitance- and energy-relevant coverage, state/clock mapping, and the assumed activity on unresolved nets. Distinguish intentionally static scan or test logic from missing functional activity. Compare against project-specific criteria and stronger references; see [Pre-Silicon Power Analysis Workflow](14_Pre_Silicon_Power_Analysis_Workflow.md).
 
 Test-mode power is a *separate number entirely* — chains that look 0-activity in functional mode toggle massively during shift — with its own vectors, its own limits, and its own failure modes. It is not a footnote to functional signoff; it is §12.
 
@@ -224,7 +225,7 @@ $$
 |Z|_{peak} = Q\,Z_0 = 0.76 \times 31.6\ \text{m}\Omega = \mathbf{24\ m\Omega} \;=\; 2.7\times Z_{target}
 $$
 
-**That is where the 24 mΩ peak in the profile below comes from**, and it is the honest end state: not under the target, but 2.7× over it rather than 35× over it. The residual is survivable for a second reason — a real burst's *spectral content at $f_{res}$* is only a fraction of its DC step. If ~35 % of the 5 A worst-case step has energy at 168 MHz, the droop contributed by the anti-resonance is $1.75\ \text{A}\times 24\ \text{m}\Omega = 42$ mV, or 4.7 % of $V_{DD}$: inside the 10 % dynamic budget of §6, but consuming half of it in one mechanism. Note also which way $f_{res}$ moved — down in $L$ means *up* in frequency, from 53 MHz toward 170 MHz, which helps twice over: it is further from the burst-repetition rates a workload naturally produces, and it is closer to the band on-die decap can actually serve (§7.1).
+**That is where the 24 mΩ peak in the profile below comes from**, and it is the honest end state: not under the target, but 2.7× over it rather than 35× over it. The residual is survivable for a second reason — a real burst's *spectral content at $f_{res}$* is only a fraction of its DC step. If we assume an illustrative 1.75 A current spectral amplitude at 168 MHz (not 35% of step energy), the sinusoidal voltage amplitude contributed by that impedance is $1.75\ \text{A}\times 24\ \text{m}\Omega = 42$ mV, or 4.7 % of $V_{DD}$: inside the 10 % dynamic budget of §6, but consuming half of it in one mechanism. Note also which way $f_{res}$ moved — down in $L$ means *up* in frequency, from 53 MHz toward 170 MHz, which helps twice over: it is further from the burst-repetition rates a workload naturally produces, and it is closer to the band on-die decap can actually serve (§7.1).
 
 The profile every PDN designer keeps in their head is $|Z(f)|$ against frequency: a floor held down stage by stage, with the package–die peak poking through where no stage is in charge. Read it as a table of who owns which decade.
 
@@ -296,7 +297,7 @@ $$
 G\,\mathbf{v} = \mathbf{i} \quad\Longrightarrow\quad \mathbf{v} = G^{-1}\mathbf{i}
 $$
 
-where $G$ = grid conductance matrix (sparse), $\mathbf{i}$ = per-node average current, $\mathbf{v}$ = per-node voltage. The signoff criterion is **static drop < 5 % of $V_{DD}$** (aggressive shops: < 3 %) — 45 mV (or 27 mV) on a 0.9 V supply.
+where $G$ is the reduced sparse conductance matrix after imposing source/return boundaries, $\mathbf{i}$ is the signed net injection (including fixed-source contributions) and $\mathbf{v}$ is node voltage. Solve the sparse linear system rather than forming an explicit inverse. The independent VDD and VSS network drops combine into effective local supply; coupled or shared-return networks may require a combined solution. **Illustrative allocations** of 5% (45 mV at 0.9 V) or 3% (27 mV) are design examples, not process signoff rules. See [PDN, Static and Dynamic IR Drop](15_PDN_Static_and_Dynamic_IR_Drop_Analysis.md) for the complete analysis.
 
 ### 5.1 The grid-density trade-off
 
@@ -394,7 +395,7 @@ Scale the picture back up and nothing changes structurally. A real solve has $10
 
 ## 6. Dynamic IR drop: the transient that actually fails silicon
 
-Passing static IR drop is necessary but not sufficient, because the current is not steady — it spikes. **At every clock edge, all the flip-flops in a region sample simultaneously**, creating a near-instantaneous current demand:
+Passing static IR drop is necessary but not sufficient, because the current is not steady. Clocked cells and nearby logic can create correlated switching pulses at a clock edge; clock pins may consume energy even when captured data does not change. Real pulses have propagation delay and slew:
 
 The reliable way to write this is **charge per edge, divided by the window that charge is drawn in**. It is one extra algebraic step and it removes the factor-of-two error that writing it as a "frequency" invites:
 
@@ -421,10 +422,9 @@ Now divide by the window — and notice that the *same charge* gives three diffe
 
 A reader who substitutes "the clock frequency of a part with a 0.5 ns half-period" — 1 GHz — gets 54 mA and is wrong by 2× for the transient question, because 1 GHz is $1/T_{clk}$ while the charge landed inside $T_{clk}/2$. The **108 mA** this page quotes is $Q_{edge}/0.5\ \text{ns}$, i.e. $f_{local}=2$ GHz. Always name the window; a peak current without a window attached is not a number.
 
-That current slams through the full PDN impedance, so the droop is the *complete* $V_{droop}=IR+L\,di/dt$ — and because the edge is fast, the $L\,di/dt$ term can be **2–3× the $IR$ term**, which is why dynamic droop (peaks of 100–150 mV, 15 %+) dwarfs static (30–40 mV). Worse, a burst that recurs near $f_{res}$ (§4.2) rings the package tank and stacks droop cycle over cycle.
+For a series branch with current $i_b(t)$ the branch drop is $R_b i_b + L_b\,di_b/dt$. A full PDN is a network containing many such branches and decoupling capacitors, often with regulated sources and distributed package/return paths; solve its transient equations or a validated impedance model. Do not add an arbitrary chip-wide average current and a local peak current as if they passed through the same physical element. Resonant excitation can amplify or prolong droop, so the worst voltage may not coincide with the current peak.
 
-The signoff criterion is **dynamic drop < 10 % of $V_{DD}$** (some high-performance parts < 8 %). Exceeding it fails silicon three ways, in order of severity: the drooped cells slow down and miss setup (**timing failure**, §9 — by far the common case), the drop crosses a noise margin and a value flips (**functional failure**), and the recovery overshoot stresses oxides (**reliability**). Because dynamic analysis is driven by $i(t)$, it *requires* time-resolved activity (VCD/FSDB) over a **worst-case window** — found either from emulation of a real workload or from a synthetic power-virus vector that maximises simultaneous switching.
-
+For this chapter's **illustrative** budget one may allocate 10% of nominal voltage to dynamic or total drop only if the boundary and definition are stated. Real limits depend on timing, macro Vmin, power state, rail/source tolerance and reliability requirements; avoid double-counting a static component already included in a transient result. Excess drop can reduce timing margin or violate functionality; overshoot and repeated current stress may also be reliability concerns. Time-resolved vector-based analysis maps a workload's activity into current pulses; constrained vectorless dynamic analysis can screen other simultaneous-switching scenarios but is not a measured waveform or a universal bound. See [PDN, Static and Dynamic IR Drop Analysis](15_PDN_Static_and_Dynamic_IR_Drop_Analysis.md).
 ---
 
 ## 7. Decap: the on-chip charge reservoir and its cost
@@ -566,30 +566,30 @@ $$
 
 where $w_{min}$ = required width, $t_{metal}$ = metal thickness. A 10 mA average through a 400 nm-thick M5 stripe at $J_{max}=2$ MA/cm² needs ~1.25 µm of width ($w_{min}=I/(J_{max}t)=0.01/(2\times10^{6}\cdot4\times10^{-5})$ cm) — i.e. a single minimum-width stripe *cannot* legally carry it, forcing many parallel stripes. This is the same physics that rewards the wide top-metal power straps of §5, and it couples EM directly to the grid-density trade-off.
 
-**Temperature is the sharp knob.** From the exponential, $MTTF(85°\text{C})/MTTF(105°\text{C}) \approx e^{(E_a/k)(1/358-1/378)} \approx 3.3\times$ for $E_a=0.7$ eV — a 20 °C rise cuts lifetime by more than $3\times$ (and a 10 °C rise roughly *halves* it, $\approx1.9\times$). This is why EM is signed off at the *hottest* junction corner, and why EM and thermal signoff (§11) are coupled: the self-heating of a high-current wire raises its own $T$ and accelerates its own failure. Signoff targets **> 10-year lifetime at 105 °C**, with a bidirectional-current limit roughly 2× the unidirectional one — but *which* current that ratio applies to is a question §8.3 has to answer before the rule is usable. At advanced nodes thinner wires push $J$ up and grain-boundary scattering pushes Cu resistivity up together, tightening the constraint — mitigated by cobalt caps, ruthenium liners, and again **backside power delivery**, which moves the highest-current wires off the congested signal stack.
+**Temperature is the sharp knob.** From the exponential, $MTTF(85°\text{C})/MTTF(105°\text{C}) \approx e^{(E_a/k)(1/358-1/378)} \approx 3.3\times$ for $E_a=0.7$ eV — a 20 °C rise cuts lifetime by more than $3\times$ (and a 10 °C rise roughly *halves* it, $\approx1.9\times$). This is why EM is signed off at the *hottest* junction corner, and why EM and thermal signoff (§11) are coupled: the self-heating of a high-current wire raises its own $T$ and accelerates its own failure. Mission profile, service lifetime, temperature and directional-current rules come from the qualified technology and product requirements. Ten years at 105 °C is an illustrative target, not a universal rule; there is no universal bidirectional/DC ratio. At advanced nodes thinner wires push $J$ up and grain-boundary scattering pushes Cu resistivity up together, tightening the constraint — mitigated by cobalt caps, ruthenium liners, and again **backside power delivery**, which moves the highest-current wires off the congested signal stack.
 
-### 8.1 Via-EM versus line-EM: the bottleneck is almost always the via
+### 8.1 Via-EM versus line-EM: why a via can become the bottleneck
 
 Black's equation describes a wire, but wires do not usually fail in the middle. **EM requires a flux divergence** — a place where the atomic flux arriving differs from the flux leaving — because in a perfectly uniform conductor every atom swept downstream is replaced by one arriving from upstream and nothing accumulates. Vias are the canonical divergence site for two independent reasons:
 
 1. **The refractory barrier blocks atomic transport.** A copper damascene via is lined with a tantalum or tantalum-nitride barrier through which copper atoms cannot diffuse. Atoms leaving the cathode end of the via are therefore *not* replaced, and a void nucleates there. This is a property of the material stack, not of the current.
 2. **The cross-section is smaller.** A via's area is fixed by the design rule and is typically narrower than the line it joins, so the same current is a higher $J$ — and $MTTF \propto J^{-n}$ with $n\approx2$ makes a 1.5× area reduction a 2.25× lifetime reduction on its own.
 
-The practical consequence is that foundry rules state a **per-via current limit**, typically 0.1–0.5 mA DC at 105 °C on advanced nodes, separately from the per-width line limit. The §8 example carried 10 mA through an M5 strap that needed 1.25 µm of width; at 0.25 mA/via that same 10 mA needs **40 vias at every layer transition**. This is why power straps cross layers through large via arrays rather than single cuts, and why a "via array" is not merely redundancy against a manufacturing defect — it is a current-density requirement that would be there even with perfect yield.
+The practical consequence is that foundry rules state a **per-via current limit**, for example 0.25 mA in the illustrative calculation below (use the actual technology deck), separately from the per-width line limit. The §8 example carried 10 mA through an M5 strap that needed 1.25 µm of width; at 0.25 mA/via that same 10 mA needs **40 vias at every layer transition**. This is why power straps cross layers through large via arrays rather than single cuts, and why a "via array" is not merely redundancy against a manufacturing defect — it is a current-density requirement that would be there even with perfect yield.
 
 Two further asymmetries appear in real decks. **Direction matters**: a via conducting electrons upward and one conducting downward have different limits, because the void forms on the cathode side and the cathode side is a different material interface in each case. And **redundant vias are not perfectly redundant**: current divides by resistance, not by count, so a via array on a corner of a wide strap carries more current in its nearest vias than its far ones. EM checkers extract the actual per-via current from the extracted netlist rather than dividing by $N$.
 
-### 8.2 The Blech length: why most wires are exempt
+### 8.2 The Blech length: back-stress and qualified short-segment exemptions
 
-If every net had to pass an EM check, EM signoff would be intractable and every design would fail. It does not, because of a real physical escape.
+A qualified EM deck may allow short-segment exceptions based on back-stress under specified geometry, materials and boundary conditions.
 
-As electron wind drags atoms downstream, they *pile up* at the blocking boundary and deplete at the source. That mass redistribution creates a mechanical stress gradient along the wire, and the stress gradient drives a back-flux upstream. Below a critical length the back-flux exactly cancels the electron wind, atomic transport stops, and **the wire never fails no matter how long you run it**. The condition is not on length alone but on the product of current density and length:
+As electron wind drags atoms downstream, they *pile up* at the blocking boundary and deplete at the source. That mass redistribution creates a mechanical stress gradient along the wire, and the stress gradient drives a back-flux upstream. Under the ideal confined-line model, below a critical length back-stress can counter the electron wind before reaching the critical stress. This does not guarantee immunity to all failure modes or apply to an arbitrary multibranch topology. The condition is not on length alone but on the product of current density and length:
 
 $$
 (J\cdot L)_{crit} \;\approx\; \frac{\Delta\sigma_{crit}\,\Omega}{Z^{*}e\,\rho}
 $$
 
-where $\Delta\sigma_{crit}$ = the stress the confining liner can sustain before voiding, $\Omega$ = atomic volume, $Z^{*}$ = effective valence, $e$ = electron charge, $\rho$ = resistivity. For copper in a damascene liner, $(J\!\cdot\!L)_{crit}$ is typically **2000–5000 A/cm**. Take 3000 A/cm and invert it:
+where $\Delta\sigma_{crit}$ = the stress the confining liner can sustain before voiding, $\Omega$ = atomic volume, $Z^{*}$ = effective valence, $e$ = electron charge, $\rho$ = resistivity. For an illustrative calculation take $(J\!\cdot\!L)_{crit}=3000$ A/cm and invert it; use the actual qualified material and geometry criteria in signoff:
 
 $$
 L_c = \frac{3000\ \text{A/cm}}{J}: \qquad
@@ -597,11 +597,11 @@ J = 2\ \text{MA/cm}^2 \Rightarrow L_c = 15\ \mu\text{m}, \qquad
 J = 6\ \text{MA/cm}^2 \Rightarrow L_c = 5\ \mu\text{m}
 $$
 
-**A wire shorter than $L_c$ at its operating current density is EM-immune and is exempted by the deck.** Since the overwhelming majority of nets in a placed design are local interconnect a few microns long, the Blech exemption removes most of the netlist from consideration at a stroke and concentrates EM checking exactly where it belongs: long power straps, wide clock-tree spines, and the global nets that run millimetres. Two cautions that catch people. The exemption is on the *segment between flux-blocking boundaries*, not on the schematic net — a net routed through vias is a chain of short segments, which is part of why via-EM (§8.1) dominates. And $L_c$ shrinks as $J$ rises, so a wire that is exempt at nominal current can lose its exemption at a high-activity corner without changing a single geometry.
+A segment satisfying the illustrative length criterion is eligible for a short-line exemption only if the foundry-qualified deck and geometry conditions authorize it; it is not blanket immunity. Two cautions that catch people. The exemption is on the *segment between flux-blocking boundaries*, not on the schematic net — a net routed through vias is a chain of short segments, which is part of why via-EM (§8.1) dominates. And $L_c$ shrinks as $J$ rises, so a wire that is exempt at nominal current can lose its exemption at a high-activity corner without changing a single geometry.
 
 ### 8.3 Signal-EM versus power-EM, and which current each limit governs
 
-The clause "AC limit ~2× the DC limit" is incomplete until you say which current is being limited, because a foundry EM deck carries **three separate current limits and they are checked against three different quantities**:
+EM decks may prescribe distinct average/directional, RMS and peak measures, with technology-specific limits and current recovery models:
 
 | Limit | Quantity checked | Physical failure it prevents | Which nets it binds |
 |---|---|---|---|
@@ -611,7 +611,7 @@ The clause "AC limit ~2× the DC limit" is incomplete until you say which curren
 
 **Power-EM** is the $I_{avg}$ case. A $V_{DD}$ strap carries strictly unidirectional current, the signed average equals the magnitude, and Black's equation applies with no discount. This is the binding case for the grid, and it is why §5.1's grid-density lever and §8's $w_{min}$ formula are the same conversation.
 
-**Signal-EM** is the case where the discount comes from. A signal net's driver sources charge from $V_{DD}$ on every $0\!\to\!1$ and sinks it to ground on every $1\!\to\!0$. Over many cycles the *signed* average through the wire is near zero: atoms driven one way on the rising edge are driven back on the falling one, and the accumulated damage partially anneals. **That partial self-healing is what the "AC limit ~2× DC limit" factor is — and it applies to the $I_{avg}$ wear-out check only.** It does not apply to $I_{rms}$, because $I_{rms}$ does not care about sign: heating goes as $I^2$.
+**Signal-EM** differs because driver charge and discharge pulses can oppose one another. Back-stress and partial recovery depend on pulse history, boundaries, materials and temperature. A small signed average does not prove EM passes; evaluate the directional/average measure and recovery rule specified by the deck, plus RMS heating and peak limits. Do not multiply a DC limit by an assumed universal AC factor. See [EM, Electrothermal and Reliability Signoff](16_EM_Electrothermal_and_Reliability_Signoff.md).
 
 That distinction is exactly where clock nets fail. Take a clock buffer driving 100 fF at 1 GHz on a 0.9 V rail, with each transition delivering its charge in ~50 ps:
 
@@ -625,7 +625,7 @@ $$
 I_{rms} = I_{pulse}\sqrt{D} = 1.8\ \text{mA}\times0.316 = \mathbf{0.57\ mA}
 $$
 
-The net sails through the wear-out check — its signed average is zero — and then confronts a self-heating limit of order 1 mA with only a 1.8× margin. Double the load, double the frequency, or add a hot corner and it fails. **Clock nets are the classic signal-EM failure precisely because they are the one signal class with a high $I_{rms}$ and a 100 % duty factor**, and because the self-heating they cause raises their own temperature, which feeds the exponential in Black's equation for every neighbor sharing that metal layer. An engineer who remembers only "AC is 2× easier" will apply that factor to the wrong check and pass a clock spine that will not survive.
+The toy waveform has zero signed average, but only the qualified directional/recovery rule can determine EM compliance. If the illustrative RMS limit were 1 mA, its RMS margin would be about 1.8×. Double the load, double the frequency, or add a hot corner and it fails. **Clock nets are the classic signal-EM failure precisely because they are the one signal class with a high $I_{rms}$ and a 100 % duty factor**, and because the self-heating they cause raises their own temperature, which feeds the exponential in Black's equation for every neighbor sharing that metal layer. An engineer who remembers only "AC is 2× easier" will apply that factor to the wrong check and pass a clock spine that will not survive.
 
 ---
 
@@ -649,9 +649,9 @@ $$
 \frac{T_d(0.85\,\text{V})}{T_d(0.90\,\text{V})} \;=\; \frac{0.85}{0.90}\cdot\left(\frac{0.60}{0.55}\right)^{1.3} \;=\; 0.9444 \times 1.1198 \;=\; 1.0576
 $$
 
-**A 50 mV droop slows the cell 5.8 %** — on a 500 ps critical path, **~29 ps** of extra delay, which blows a setup check on any path carrying less than 6 % margin. So an integrity problem (§6) *is* a timing problem, and the droop budget of §4.2 is really being spent to protect timing margin.
+**In this illustrative alpha-power model, a 50 mV droop increases delay by 5.8%** — on a 500 ps critical path, **~29 ps** of extra delay, which blows a setup check on any path carrying less than 6 % margin. So an integrity problem (§6) *is* a timing problem, and the droop budget of §4.2 is really being spent to protect timing margin.
 
-**The pessimistic bound, and why you must label it as one.** A widely used shortcut sets $\alpha=1$ *and* drops the $V_{DD}$ from the numerator, leaving $dT_d/dV_{DD}\approx -T_d/(V_{DD}-V_{th})$ — pure overdrive scaling. That gives $50/600 = 8.3\,\%$, i.e. ~42 ps on the same path. It is not *wrong* as a bound: by discarding the "less charge to move" term it can only ever over-state the slowdown, so a design that passes on it certainly passes. But it over-states by 1.45× here, and 1.45× of droop-derived margin is exactly the stacked conservatism §10 is about. Sign off on the alpha-power number; use the overdrive number only as a deliberate worst-case screen, and say in the same sentence which one you used.
+**The pessimistic bound, and why you must label it as one.** A widely used shortcut sets $\alpha=1$ *and* drops the $V_{DD}$ from the numerator, leaving $dT_d/dV_{DD}\approx -T_d/(V_{DD}-V_{th})$ — pure overdrive scaling. That gives $50/600 = 8.3\,\%$, i.e. ~42 ps on the same path. In this numerical comparison it estimates a 1.45× larger delay increment. Neither approximation is a universal conservative bound; real cells, paths and corners may respond differently. Use characterized, qualified voltage-aware delay models for signoff and label the alpha-power and overdrive-only values as teaching approximations.
 
 | Droop from 0.9 V | Cell $V_{DD}$ | Alpha-power, $\alpha=1.3$ | Overdrive bound, $\alpha=1$ with no $V$ in numerator | Over-statement |
 |---|---|---|---|---|
@@ -665,7 +665,7 @@ The over-statement *shrinks* as the droop grows, because at large droop the over
 There are two ways to account for it, and the choice is a direct **margin-vs-accuracy** trade:
 
 - **Blanket voltage guardband.** Assume every cell sees the worst-case droop and sign off timing at that lowered $V_{DD}$. Simple, but pessimistic *everywhere*: the guardband voltage is dropped over the whole die even though only a few regions actually droop that far, and — since it forces a higher nominal $V_{DD}$ to compensate — it costs $\propto V^2$ dynamic power *always*.
-- **IR-aware (voltage-aware) STA.** Run IR-drop analysis to get a *per-instance* voltage map, feed it back to the timer, and let each cell's delay be computed at the voltage it actually sees. The pessimism collapses to reality: only the genuinely drooped paths pay, and the recovered margin can be spent as frequency or lower nominal $V_{DD}$.
+- **IR-aware (voltage-aware) STA.** Run IR-drop analysis to get a *per-instance* voltage map, feed it back to the timer, and let each cell's delay be computed at the voltage it actually sees. This can reduce excessive pessimism when the map and delay model are qualified, but a static per-instance map cannot reproduce transient timing or correlated launch/capture-clock and data-path supply variations. Review effective VDD–VSS, setup/hold, jitter, macro Vmin, and temporal correlation with the timing team.
 
 This closes the loop opened in §0: current → voltage error (§4–§6) → delay error (here) → timing signoff. The crosstalk/SI side of that delay error, and the mechanics of the timing check itself, live in [STA](../06_Signoff/01_STA.md); this page owns only the *voltage* that STA derates against.
 
@@ -675,7 +675,7 @@ This closes the loop opened in §0: current → voltage error (§4–§6) → de
 
 Both proofs must hold across the PVT (process, voltage, temperature) corners, and different corners stress different checks — the skill is knowing which corner is the *worst case for each specific claim*, not running everything everywhere.
 
-| Check | Worst-case corner | Why |
+| Check | Candidate stressful view (verify with approved corner set) | Why |
 |---|---|---|
 | Leakage / thermal runaway | FF, max $V$, 125 °C | leakage is exponential in $T$ and worst at fast/hot |
 | Dynamic power / IR droop | high-activity vector, nominal $V$, hot | peak $\alpha$ and peak current |
@@ -685,20 +685,20 @@ Both proofs must hold across the PVT (process, voltage, temperature) corners, an
 | Shift power | full-chip scan shift, max shift frequency, tester socket $R_{th}$ | worse cooling than the product, uniform activity everywhere (§12.1) |
 | Capture droop | highest-WSA ATPG pattern, at-speed capture | uncorrelated state → 2–3× functional activity in one edge (§12.4) |
 
-The signoff criteria table is compact and load-bearing:
+The signoff criteria table is illustrative. The project must define each rail's source boundary, legal modes and library/deck/qualification limits; do not use these example percentages as universal pass/fail values:
 
 | Criterion | Spec | Derived in |
 |---|---|---|
-| Static IR drop | < 5 % $V_{DD}$ (aggressive < 3 %) | §5 |
-| Dynamic IR drop | < 10 % $V_{DD}$ (some parts < 8 %) | §6 |
-| PDN impedance | $\vert Z(f)\vert < Z_{target}$ to the knee; anti-resonant peak ≤ ~3× $Z_{target}$ | §4.1, §4.2 |
-| EM lifetime | > 10 years at 105 °C, checked against $I_{avg}$, $I_{rms}$ and $I_{peak}$ separately | §8.3 |
+| Static IR drop | project DC budget at defined reference; 3–5% examples | §5 |
+| Dynamic IR drop | project transient effective-V limit, clock/data timing and macro Vmin | §6 |
+| PDN impedance | review frequency- and port-dependent limits against actual current excitation | §4.1, §4.2 |
+| EM lifetime | mission profile and approved deck; average/directional, RMS and peak measures as defined | §8.3 |
 | Average power | within per-domain and total budget, per mode | §3 |
 | Peak power | on-die decap covers the edge; VRM rating covers the sustained virus | §3.1 |
 | Sustained power | $\le (T_{j,max}-T_a)/R_{th,ja}$, with the assumed $T_{j,max}$ written down | §11 |
 | Test power | shift within socket thermal limit; capture droop within the dynamic budget | §12 |
 
-**The margin-vs-pessimism trade is itself a signoff decision.** Each guardband — worst-case activity, worst PVT corner, worst-case droop, **OCV (on-chip variation)** derate, aging — is individually defensible, but *stacking* them multiplies conservatism, and the product is silicon that is over-designed: it burns area on decap and grid it does not need, ships at a lower frequency than it could, or carries a higher nominal $V_{DD}$ than reality requires. Since dynamic power scales as $V^2$, roughly $dP/P \approx 2\,dV/V$ — **every 1 % of stacked voltage guardband is ~2 % of dynamic power burned everywhere, always**. The lever against it is *realism*: vector-based (not vectorless) activity so the droop input is not pessimistically high, IR-aware STA (§9) instead of a blanket guardband, and statistical rather than worst-case corner composition. The engineering judgement is exactly how much of that pessimism to buy back against the risk of a model that was optimistic — which is why signoff margin is negotiated, not fixed.
+**The margin-vs-pessimism trade is itself a signoff decision.** Each guardband — worst-case activity, worst PVT corner, worst-case droop, **OCV (on-chip variation)** derate, aging — is individually defensible, but *stacking* them multiplies conservatism, and the product is silicon that is over-designed: it burns area on decap and grid it does not need, ships at a lower frequency than it could, or carries a higher nominal $V_{DD}$ than reality requires. Since dynamic power scales as $V^2$, roughly $dP/P \approx 2\,dV/V$ — **every 1 % of stacked voltage guardband is ~2 % of dynamic power burned everywhere, always**. The lever against it is *realism*: credible workload vectors and appropriately constrained vectorless stress scenarios, IR-aware STA (§9) instead of a blanket guardband, and statistical rather than worst-case corner composition. The engineering judgement is exactly how much of that pessimism to buy back against the risk of a model that was optimistic — which is why signoff margin is negotiated, not fixed.
 
 ---
 
@@ -824,21 +824,21 @@ Test mode has two power numbers, they fail through completely different mechanis
 }
 ```
 
-The waveform is the whole section in one picture. During shift, `scan_enable` is high and data ripples through the chains for as many cycles as the longest chain is deep — thousands of cycles of moderate, uniform current at a deliberately slow clock. Then `scan_enable` drops, one or two cycles are pulsed at *functional* speed to launch and capture, and the chip draws a single enormous edge. **Left of the boundary is an energy problem; right of it is a voltage problem.** The failure the figure illustrates is that a design optimized only for the left half — slow shift clock, modest average — can still be destroyed by the one cycle on the right.
+The waveform is the whole section in one picture. During shift, `scan_enable` is high and data ripples through the chains for as many cycles as the longest chain is deep — thousands of cycles of moderate, uniform current at a deliberately slow clock. Then `scan_enable` drops, one or two cycles are pulsed at *functional* speed to launch and capture, and the chip draws a single enormous edge. Left of the boundary often stresses sustained energy and temperature; right can stress short-window voltage and timing. Both require applicable electrical and thermal checks. The failure the figure illustrates is that a design optimized only for the left half — slow shift clock, modest average — can still be destroyed by the one cycle on the right.
 
 ### 12.1 Shift power: an energy problem that cooks the part in the socket
 
-During scan shift, a bit pattern ripples down each chain one position per cycle. A flop toggles whenever its new bit differs from its old one, and for a pseudo-random pattern that is **50 % of shift cycles per flop**. Compare with functional mode, where the average net's activity factor is 0.05–0.15 in control logic and 0.15–0.35 in datapaths ([Block_Activity_and_Power](02_Block_Activity_and_Power.md) owns those populations). Shift activity is 3–5× functional *per flop*, it applies to **every flop on the die simultaneously** rather than to whichever block the workload happens to be exercising, and it is sustained for the entire shift-in.
+During scan shift, a bit pattern ripples down each chain one position per cycle. A flop toggles whenever its new bit differs from its old one, and for a pseudo-random pattern that is **50 % of shift cycles per flop**. Compare with functional mode, where the average net's activity factor is 0.05–0.15 in control logic and 0.15–0.35 in datapaths ([Block_Activity_and_Power](02_Block_Activity_and_Power.md) owns those populations). The fraction and concurrency depend on scan configuration, groups and clock gating. Distinguish total transitions per flop per shift cycle (0.5 for independent balanced data) from rising-only activity (0.25 under stationarity).
 
-Put numbers on a whole chip: 2 M scan flops, ~60 fF of effective switched capacitance per toggling flop including its clock pin and its combinational fanout cone, $V_{DD}=0.9$ V, shifting at 50 MHz with random fill:
+Put numbers on a whole chip: 2 M scan flops, an illustrative effective data-event energy coefficient $e_{data}=60\,\mathrm{fF}\cdot V_{DD}^2$ for **each data transition in either direction** (not physical load capacitance), plus 0.50 W for clock-related and other non-data power, $V_{DD}=0.9$ V, shifting at 50 MHz with random fill:
 
 $$
-P_{shift} = 0.5 \times 2\times10^{6} \times 60\ \text{fF} \times (0.9)^2 \times 50\ \text{MHz} = \mathbf{2.43\ W}
+P_{shift,data} = 0.5 \times 2\times10^{6} \times 60\ \text{fF} \times (0.9)^2 \times 50\ \text{MHz} = \mathbf{2.43\ W}
 $$
 
-Against what limit? Not the product's 5 W TDP — **a device in a tester handler socket is cooled worse than it is in a product**, with no heat spreader, no chassis, and often no airflow. At $R_{th}=35$ °C/W, $T_a=30$ °C, and the $T_{j,max}=100$ °C of §11, the socket sustains $(100-30)/35 = 2.0$ W. **The 2.43 W shift power exceeds it by 22 %,** and it does so for the whole of a shift operation, which is far longer than any of §11.1's die or package time constants. The part heats to failure or, at best, drifts hot enough that the parametric measurements taken at the end are wrong.
+Against what limit? Not the product's 5 W TDP — **a device in a tester handler socket is cooled worse than it is in a product**, with no heat spreader, no chassis, and often no airflow. At $R_{th}=35$ °C/W, $T_a=30$ °C, and the $T_{j,max}=100$ °C of §11, the socket sustains $(100-30)/35 = 2.0$ W. The illustrative total is 2.93 W including the separate 0.50 W non-data term. If sustained, this exceeds the steady socket limit. Actual test thermal analysis uses the pattern sequence and initial state: at 50 MHz, 1,000 cycles take only 20 µs, not tens of milliseconds; repeated pattern trains can nevertheless heat the part. Check PI/current separately.
 
-Shift power is therefore a **thermal / average-power** problem, and every one of its levers targets energy per unit time:
+Shift often raises a sustained thermal concern, but shift-edge PI/current and clock timing still need independent checks:
 
 | Lever | Mechanism | Cost |
 |---|---|---|
@@ -860,7 +860,7 @@ The first lever is why shift clocks run at 10–50 MHz on a part whose functiona
 | **Adjacent (repeat) fill** | each X copies the previous care bit | **lowest** — no transition anywhere inside a run of X | moderate | the standard shift-power default |
 | Minimum-transition / capture-aware fill | solve for minimum toggling in the *capture* cone | moderate | **lowest** | most ATPG runtime; used when capture IR binds |
 
-Adjacent fill's mechanism is worth seeing. In a 1000-bit chain with 2 % care bits, transitions can occur only at the ~20 care-bit boundaries rather than at ~500 random positions — a theoretical toggle rate of 2 % against 50 %, a 25× reduction. Reported reductions are smaller, typically **2–10×**, because care bits cluster and the loading pattern is not ideal. Take a conservative 5× on the worked chip: shift power falls from 2.43 W to **0.49 W**, comfortably inside the 2.0 W socket limit, at the cost of a few percent more patterns.
+Adjacent fill's mechanism is worth seeing. In a 1000-bit chain with 2 % care bits, transitions can occur only at the ~20 care-bit boundaries rather than at ~500 random positions — a theoretical toggle rate of 2 % against 50 %, a 25× reduction. Reported reductions are smaller, typically **2–10×**, because care bits cluster and the loading pattern is not ideal. Take a conservative 5× on the worked chip: the activity-dependent data term falls from 2.43 W to **0.49 W**. Adding the separately modeled 0.50 W yields 0.99 W before any new overhead; whether total power passes requires the real pattern train and other loads.
 
 Alongside fill, ATPG can be constrained directly: **toggle-limited pattern generation** computes a weighted switching activity (WSA) per pattern and rejects or repairs any pattern exceeding a cap, expressed as a percentage of flops permitted to toggle. It works, and its cost is pattern-count inflation of roughly 5–20 % for the same fault coverage — again paid in test time and tester memory.
 
@@ -878,15 +878,15 @@ Four groups cut the aligned edge current about 4× while moving no energy at all
 
 This is the item that makes power-aware DFT a *signoff* topic rather than a DFT-team topic.
 
-At the capture edge, the chip is pulsed at or near functional speed with a state that has **no functional correlation whatsoever** — it is whatever ATPG needed plus whatever the fill rule wrote. Real workloads have enormous internal correlation: adjacent datapath bits move together, control state machines idle, operands share sign bits. A random scan state has none of it, so the combinational activity in the capture cycle runs **2–3× the functional worst case**, and unlike shift it lands in a single edge.
+At the capture edge, the chip is pulsed at or near functional speed with a state that has **no functional correlation whatsoever** — it is whatever ATPG needed plus whatever the fill rule wrote. Real workloads have enormous internal correlation: adjacent datapath bits move together, control state machines idle, operands share sign bits. A random scan state has none of it, so combinational activity in certain capture patterns can exceed a representative functional case; the factor is design- and pattern-dependent, and unlike shift it lands in a single edge.
 
-Trace what that does. Suppose the functional worst case produces 8 % dynamic droop (72 mV) on top of 3 % static (27 mV). Capture at 2.5× the activity produces ~180 mV of dynamic droop, so the cell sees $0.900 - 0.027 - 0.180 = 0.693$ V. Feed that into §9's alpha-power model:
+Trace what that does. Suppose the functional worst case produces 8 % dynamic droop (72 mV) on top of 3 % static (27 mV). For this **toy linear case** suppose the same spatial/time load shape scales by 2.5×, and the incremental dynamic result scales to 180 mV (in actual analysis activity alone does not imply proportional droop), so the cell sees $0.900 - 0.027 - 0.180 = 0.693$ V. Feed that into §9's alpha-power model:
 
 $$
 \frac{T_d(0.693)}{T_d(0.900)} = \frac{0.693}{0.900}\left(\frac{0.600}{0.393}\right)^{1.3} = 0.770\times1.733 = 1.335
 $$
 
-**The paths being measured are 34 % slower than they will ever be in the product.** A transition-fault pattern timed against a functional-speed capture window fails on a path carrying anything less than 34 % margin — and essentially no path carries 34 % margin, because if it did the chip would be clocked faster. The die is good. The test droop failed it. This is the mechanism behind a whole class of yield loss that looks, from the fallout data, like a real speed problem.
+Under this illustrative uniform-voltage delay model, the delay is about 34% greater than at ideal nominal voltage, not necessarily 34% greater than under functional droop. A transition-fault pattern timed against a functional-speed capture window fails on a path carrying anything less than 34 % margin — and essentially no path carries 34 % margin, because if it did the chip would be clocked faster. The die is good. The test droop failed it. This is the mechanism behind a whole class of yield loss that looks, from the fallout data, like a real speed problem.
 
 The signoff flow is the same machinery as §6 pointed at a different vector set:
 
@@ -907,13 +907,15 @@ flowchart TD
     class J bad
 ```
 
-The flow's contract is that it reuses §6's analysis unchanged and only swaps the stimulus — a capture cycle is electrically indistinguishable from a functional cycle with unusually high activity. Trace one pass: rank 50 000 patterns by WSA, take the worst 20, find 180 mV of droop against a 90 mV limit, apply capture-aware fill to reach 108 mV, and re-run — at which point the delay ratio becomes $\frac{0.765}{0.900}(0.600/0.465)^{1.3} = 0.850\times1.393 = 1.18$, so paths with 20 % margin now pass and the fallout collapses. The trade-off the figure illustrates is the ordering of the ladder: each rung down costs more, and **the last rung is marked as the dangerous one on purpose.** Raising tester $V_{DD}$ to compensate for test droop is the cheapest fix and the one that can ship defects, because over-voltage testing speeds up marginal paths and can hide exactly the weak transistor the test existed to find. It is a business decision — trading a known yield loss against an unknown escape rate — and it belongs in a document with a signature on it, not in a tool script.
+The flow's contract is that it reuses §6's analysis unchanged and only swaps the stimulus — a capture cycle is electrically indistinguishable from a functional cycle with unusually high activity. Trace one pass: in a hypothetical run, rank 50,000 patterns by WSA, select diverse spatial/temporal risk windows (the top 20 may be an initial screening set, not proof of coverage), find 180 mV of droop against a 90 mV illustrative limit, apply capture-aware fill to reach 108 mV, and re-run — at which point the delay ratio becomes $\frac{0.765}{0.900}(0.600/0.465)^{1.3} = 0.850\times1.393 = 1.18$, so a toy data-only path with 20% delay margin might pass; real timing, coverage and yield must be separately checked. The trade-off the figure illustrates is the ordering of the ladder: each rung down costs more, and **the last rung is marked as the dangerous one on purpose.** Raising tester $V_{DD}$ to compensate for test droop is the cheapest fix and the one that can ship defects, because over-voltage testing speeds up marginal paths and can hide exactly the weak transistor the test existed to find. It is a business decision — trading a known yield loss against an unknown escape rate — and it belongs in a document with a signature on it, not in a tool script.
 
 Two boundaries worth naming. Capture-window analysis assumes the **shift clock is off during capture** and vice versa; a design that overlaps them (some compression architectures do) must analyze the overlap explicitly. And a power domain that is *off* in the tested mode still has to prove its isolation and retention behavior, which is a power-intent question rather than a power-analysis one and belongs to [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md). The pattern generation, compression architecture, and fault models this section takes as input are [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md).
 
 ---
 
 ## Numbers to memorize
+
+The numerical values here are illustrative engineering scales and examples from preceding derivations, not technology or signoff specifications. Qualify against actual PDK/deck and product requirements.
 
 | Quantity | Value | Why it matters (section) |
 |---|---|---|
@@ -930,10 +932,10 @@ Two boundaries worth naming. Capture-window analysis assumes the **shift clock i
 | Delay sensitivity to droop | alpha-power, $\alpha=1.3$: −0.106 %/mV → **50 mV ≈ 5.8 % slower** (overdrive-only bound: 8.3 %, 1.45× pessimistic) | couples integrity to timing; always say which model (§9) |
 | Decap sizing | $C \ge I\,\Delta t/\Delta V$ | on-die ~1–5 nF/mm², 5–15 % of cells (§7) |
 | Black's equation | $MTTF=A\,J^{-n}e^{E_a/kT}$, $n$=1–2, $E_a$=0.7–0.9 eV | power-law in $J$, exponential in $T$ (§8) |
-| EM lifetime target | > 10 yr at 105 °C; AC limit ~2× DC | 10 °C rise ≈ halves life; 20 °C ≈ 3.3× (§8) |
+| EM lifetime target | specified by mission profile and qualified EM deck | 10 °C rise ≈ halves life; 20 °C ≈ 3.3× (§8) |
 | Cu DC current-density limit | ~1–3 MA/cm² at 105 °C | sets minimum wire width (§8) |
-| Annotation coverage for signoff | > 80 %, checked *per hierarchy* | a low-coverage watt is a guess (§2.2) |
-| Estimation accuracy vs silicon | architectural ±20–30 % · RTL vectorless ±15–25 % · RTL vectored ±10–20 % · gate pre-route ±10–15 % · post-layout signoff ±5–10 % | one ladder, keyed to *stage*; tools are examples of a stage (§1) |
+| Annotation coverage for signoff | project criteria; hierarchy, clocks, macros, capacitance/activity risk | raw net count is insufficient (§2.2) |
+| Estimation accuracy vs silicon | validate each model at matched workload/PVT/boundary; no universal stage-specific tolerance | evidence ladder keyed to available models (§1) |
 | Clock power fraction | network 20–35 % of dynamic; 35–50 % incl. flop-internal | why clock nets dominate coverage risk (§2.2) |
 | Typical TDP | mobile 2–15 W · desktop 65–250 W · AI accel 300–1000 W | sets total budget (§3) |
 | Power-density ceiling | ~30 W/cm² laptop passive air · ~80 W/cm² desktop air · ~200 W/cm² liquid | thermal envelope; a block over the ceiling must be spread, not just budgeted (§11.3) |
@@ -947,10 +949,10 @@ Two boundaries worth naming. Capture-window analysis assumes the **shift clock i
 | Decap tier ESL (effective) | board ~68 pH · package ~25 pH · on-die < 1 pH | sets each tier's *upper* frequency limit (§7.1) |
 | Decap tier coverage gap | ~57 MHz – 590 MHz uncovered; $f_{res}$ sits in it | why the anti-resonance is structural, not a bug (§7.2) |
 | Package decap needed | ~1–2 µF; on-die equivalent would be 400–2000 mm² | why the tiers are not interchangeable (§7.2) |
-| Blech product | $(J\!\cdot\!L)_{crit}\approx 2000$–5000 A/cm for Cu | short wires are EM-immune; concentrates checking on straps (§8.2) |
-| Which EM current | $I_{avg}$ → wear-out · $I_{rms}$ → self-heating · $I_{peak}$ → instantaneous stress | the "AC ~2× DC" factor applies only to $I_{avg}$ (§8.3) |
+| Blech product | technology and geometry dependent | short-segment qualification is conditional (§8.2) |
+| Which EM current | $I_{avg}$ → wear-out · $I_{rms}$ → self-heating · $I_{peak}$ → instantaneous stress | the allowed polarity, recovery, RMS and peak limits depend on the deck (§8.3) |
 | Scan shift vs functional toggle rate | shift ~0.5/flop/cycle vs functional $\alpha\approx0.1$–0.2 | shift is a *thermal* problem (§12.1) |
-| Capture activity | 2–3× functional worst case, in one edge | capture-window IR drop fails good die (§12.4) |
+| Capture activity | pattern-specific, often concentrated near capture edges | independently verify capture droop and timing (§12.4) |
 
 ---
 
@@ -1045,7 +1047,7 @@ $$
 
 Even a generous 60 die-side capacitors gives 6.7 pH and reaches only 215 MHz. **No.**
 
-(e) So the gap stands and the anti-resonance lives in it. With $L_{pkg,eff}=30$ pH against $C_{die}=30$ nF, $f_{res}=168$ MHz and $Z_0 = \sqrt{30\ \text{pH}/30\ \text{nF}} = 31.6$ mΩ; damped to $Q=0.76$ the peak is 24 mΩ. If ~35 % of the 5 A worst-case step has spectral content there, the droop is $1.75\ \text{A}\times24\ \text{m}\Omega = \mathbf{42\ mV}$ — 4.7 % of $V_{DD}$, inside the 10 % dynamic budget but consuming half of it. **The correct answer to "design out the anti-resonance" is that you cannot; you damp it, you avoid exciting it, and you pay the rest in timing guardband.**
+(e) So the gap stands and the anti-resonance lives in it. With $L_{pkg,eff}=30$ pH against $C_{die}=30$ nF, $f_{res}=168$ MHz and $Z_0 = \sqrt{30\ \text{pH}/30\ \text{nF}} = 31.6$ mΩ; damped to $Q=0.76$ the peak is 24 mΩ. For an assumed 1.75 A sinusoidal amplitude there, the voltage amplitude is $1.75\ \text{A}\times24\ \text{m}\Omega = \mathbf{42\ mV}$ — 4.7 % of $V_{DD}$, inside the 10 % dynamic budget but consuming half of it. The example shows why the resonant peak must be controlled: redesign topology or placement, damp the peak, avoid exciting it when the workload/contract permits, and account for residual voltage uncertainty in timing.
 
 ---
 
@@ -1073,7 +1075,7 @@ $$
 J\cdot L = 3.75\times10^{6}\ \text{A/cm} \times 6\times10^{-4}\ \text{cm} = 2250\ \text{A/cm} \;<\; 3000\ \text{A/cm}
 $$
 
-**Below the critical product, so the wire is EM-immune and the deck exempts it.** Its critical length is $L_c = 3000/3.75\times10^6 = 8\ \mu\text{m}$ — extend the same stub to 9 µm and it violates, with no other change.
+Below this assumed critical product, so the ideal isolated-line criterion passes. A real deck must separately establish eligibility and all other reliability checks. Its critical length is $L_c = 3000/3.75\times10^6 = 8\ \mu\text{m}$ — extend the same stub to 9 µm and it violates, with no other change.
 
 (c) From Black's exponential with $E_a/k = 0.8/8.617\times10^{-5} = 9284$ K:
 
@@ -1081,31 +1083,31 @@ $$
 \frac{MTTF(105)}{MTTF(118)} = \exp\!\left[9284\left(\frac{1}{378}-\frac{1}{391}\right)\right] = e^{0.817} = 2.26
 $$
 
-The 10-year target becomes **4.4 years — a fail.** Since $MTTF \propto J^{-2} \propto w^{2}$ at fixed current, widening by $\sqrt{2.26} = 1.50\times$ recovers it exactly: **1.5 µm → 2.25 µm.** Note what this problem shows about coupling: a *thermal* result (§11.3) changed a *reliability* answer (§8) with no electrical change at all, which is why EM is signed off at the hottest junction corner rather than the nominal one.
+For an assumed calibrated 10-year reference at 105°C, unchanged mechanism and geometry, this model predicts about 4.4 years. With $MTTF \propto J^{-2} \propto w^{2}$ at fixed current, widening by $\sqrt{2.26}=1.50\times$ suggests **1.5 µm → 2.25 µm** as an idealized candidate. Re-extract, re-solve current sharing and recheck temperature/EM; it is not proof of recovery. Note what this problem shows about coupling: a *thermal* result (§11.3) changed a *reliability* answer (§8) with no electrical change at all, which is why EM is signed off at the hottest junction corner rather than the nominal one.
 
 ---
 
 **5 — Test power: passing shift and failing capture.**
 
-*A part has 2 M scan flops, ~60 fF effective per toggling flop, $V_{DD}=0.9$ V, and shifts at 50 MHz. The handler socket has $R_{th}=35$ °C/W at $T_a=30$ °C with $T_{j,max}=100$ °C. Functional worst case gives 3 % static and 8 % dynamic droop. (a) Does random-fill shift power pass? (b) Does adjacent fill fix it? (c) The capture cycle runs 2.5× functional activity — what happens? (d) Rank the fixes.*
+*A part has 2 M scan flops, an illustrative data energy per total transition of $60\,\mathrm{fF}\,V_{DD}^2$ and 0.50 W non-data power, $V_{DD}=0.9$ V, and shifts at 50 MHz. The handler socket has $R_{th}=35$ °C/W at $T_a=30$ °C with $T_{j,max}=100$ °C. Functional worst case gives 3 % static and 8 % dynamic droop. (a) Does random-fill shift power pass? (b) Does adjacent fill fix it? (c) The capture cycle runs 2.5× functional activity — what happens? (d) Rank the fixes.*
 
 (a) Shift power at 50 % toggle probability:
 
 $$
-P_{shift} = 0.5\times 2\times10^{6}\times60\ \text{fF}\times(0.9)^2\times50\ \text{MHz} = 2.43\ \text{W}
+P_{shift,data} = 0.5\times 2\times10^{6}\times60\ \text{fF}\times(0.9)^2\times50\ \text{MHz} = 2.43\ \text{W}
 $$
 
-The socket sustains $(100-30)/35 = 2.0$ W. **Fails by 22 %** — and it fails thermally, over the whole shift-in, which is thousands of cycles and therefore far longer than the ~20 ms die time constant of §11.1. Shift is an *energy* failure.
+The modeled total is 2.93 W. The socket sustains $(100-30)/35 = 2.0$ W. If this average is sustained sufficiently long under the specified socket thermal model, it exceeds the 2.0 W steady limit. A 1,000-cycle shift at 50 MHz lasts 20 µs, much shorter than a 20 ms die time constant. Evaluate the actual repeated pattern train, duty cycle and initial temperature; a single shift can still violate instantaneous PI/current limits.
 
-(b) Adjacent fill at a conservative 5× reduction gives $2.43/5 = \mathbf{0.49\ W}$. **Passes with 4× margin**, at the cost of a few percent more patterns.
+(b) Assuming adjacent fill gives a 5× data-transition reduction, the data term becomes 0.486 W, and total with the fixed 0.50 W is 0.986 W. It passes the illustrative steady limit under those assumptions; check actual patterns, test time, other loads and transient PI.
 
-(c) Capture at 2.5× functional activity turns 8 % dynamic droop into ~20 %, so the cell sees $0.900 - 0.027 - 0.180 = 0.693$ V:
+(c) Assuming in this teaching example the same current shape scales linearly by 2.5×, 8% incremental dynamic droop becomes 20%, so the cell sees $0.900 - 0.027 - 0.180 = 0.693$ V:
 
 $$
 \frac{T_d(0.693)}{T_d(0.900)} = \frac{0.693}{0.900}\left(\frac{0.600}{0.393}\right)^{1.3} = 0.770\times1.733 = \mathbf{1.335}
 $$
 
-**Every path is 34 % slower than it will ever be in the product**, so at-speed transition-fault patterns fail good die. Capture is a *voltage* failure, in one cycle, and it is invisible to any average-power check — including the one in (a) that the design just passed. That is the whole point of the section: (a) and (c) are different failures with different fixes, and passing one says nothing about the other.
+In this toy uniform-voltage model the data-path delay is 34% greater than at ideal nominal voltage. A real capture failure and its yield impact require qualified timing/voltage and test coverage evidence; average shift power cannot establish capture margin. That is the whole point of the section: (a) and (c) are different failures with different fixes, and passing one says nothing about the other.
 
 (d) The ladder, cheapest first: **capture-aware X-fill** (droop to ~108 mV, delay ratio 1.18, so 20 %-margin paths pass; costs patterns), then **WSA-capped ATPG** (5–20 % more patterns), then **lower capture frequency** (loses at-speed coverage — you stop testing for the defects you built the at-speed test to find), then **more decap** (silicon spent for test only), and last **raise tester $V_{DD}$** — cheapest in dollars, and the only rung that can ship a defective part, because over-voltage speeds up exactly the marginal transistor the test existed to catch.
 

@@ -4,7 +4,7 @@
 
 A comprehensive, bottom-up technical reference covering digital IC design end to end: CMOS (complementary metal-oxide-semiconductor) device physics, RISC-V CPU microarchitecture, memory/interconnect, RTL (register-transfer level) and verification methodology, synthesis, physical design, timing/power/DFT (design for test) signoff, fabrication, and packaging.
 
-Built for senior-level and research-position preparation. Target roles include CPU/GPU/NPU and AI-system architecture, RTL and verification, physical design/static timing analysis (STA), design for test (DFT), performance modeling, and accelerator research.
+Built for senior-level and research-position preparation. Target roles include CPU/GPU/NPU and AI-system architecture, RTL and verification, physical design/static timing analysis (STA), chip power modeling/analysis and power-integrity signoff, design for test (DFT), performance modeling, and accelerator research.
 
 **It is also written to be entered from scratch.** If your background is one undergraduate digital-design course — Boolean algebra, K-maps, FSMs, some Verilog — start at **[Start Here — the Learning Path](Start_Here_Learning_Path.md)**. It lays out five capability stages, each with an entry check, an exact reading order, a build-it project, and exit questions, and it names the constraint each stage removes. The premise of the whole notebook is that chip design *is* the systematic removal of the simplifications a first course makes: gates are free, wires are instant, clocks are perfect, area and power do not exist, and passing a testbench means being correct. Every one of those is false in silicon, and each falsehood generates a discipline.
 
@@ -27,6 +27,8 @@ The [November 2026 research updates](Index.md#november-2026-research-updates) co
 | [Chip_Design_Flow_Overview.md](Chip_Design_Flow_Overview.md) | The spine: every stage, hand-off artifact, and iteration loop from spec to silicon |
 | [Index.md](Index.md) | The full page-by-page index with coverage summaries |
 | [Glossary.md](Glossary.md) | Any acronym, defined once, with a pointer to the page that derives it |
+
+For a dedicated chip power engineer curriculum, start at [Power and Low-Power](02_Power_and_Low_Power/00_Index.md), then follow its modeling, characterization, analysis, EM/IR and silicon-correlation chapters and the [integrated power closure case](02_Power_and_Low_Power/18_Chip_Power_Engineering_Closure_and_Case_Studies.md).
 
 Use [Concept_Dependency_Map.md](Concept_Dependency_Map.md) whenever a page assumes something you have not met — it lists what each concept requires, where it is derived, and what specific confusion results from skipping the prerequisite. Authors and reviewers should also use the [Research-Depth and Evidence Standard](Research_Depth_and_Evidence_Standard.md), which defines the required chain from workload to mechanism, theory, measurable evidence, validation, research questions, and an implementation-reconstruction contract.
 
@@ -59,7 +61,10 @@ hardware_design_notebook/
 ├── 02_Power_and_Low_Power/        power physics, domain architecture, reduction, UPF/CPF, signoff,
 │                                  power gating and retention, runtime power management,
 │                                  low-power RTL coding, power-aware verification,
-│                                  CPU/GPU/NPU low-power comparison (11 pages)
+│                                  CPU/GPU/NPU low-power comparison, library/IP power characterization,
+│                                  architecture/RTL power modeling, power analysis workflow,
+│                                  PDN static/dynamic IR, EM/electrothermal and silicon correlation,
+│                                  integrated power closure (18 pages)
 ├── 03_Frontend_RTL_and_Verification/   RTL coding, clocks/CDC, UVM, formal, coverage,
 │                                  design patterns, flow control, arithmetic/memory RTL (16 pages)
 ├── 04_Synthesis/                  RTL -> gates: theory, SDC, standard-cell libraries,
@@ -77,7 +82,7 @@ hardware_design_notebook/
 
 Two folders are **tracks rather than stages**: `02` (power) and `08` (security, safety, methodology, IP reuse). Nothing in them happens at a point in the flow — each is a constraint or a practice that applies at every stage at once.
 
-Pages are numbered in reading order within each domain and subdomain, and every level has a `00_Index.md` defining ownership, reading order, and handoffs. The architecture section is organized as four self-contained CPU, GPU, NPU, and SoC/chiplet books. Each book owns its workload definition, AI-workload mapping and serving analysis, AI compiler/runtime/scheduler/state/operations implementation, performance modeling, design-space exploration, physical implementation, PPA estimation, simulation workflow, evidence standards, and hardware implementation blueprints. Total: **155 flow pages + 12 interview-prep banks**.
+Pages are numbered in reading order within each domain and subdomain, and every level has a `00_Index.md` defining ownership, reading order, and handoffs. The architecture section is organized as four self-contained CPU, GPU, NPU, and SoC/chiplet books. Each book owns its workload definition, AI-workload mapping and serving analysis, AI compiler/runtime/scheduler/state/operations implementation, performance modeling, design-space exploration, physical implementation, PPA estimation, simulation workflow, evidence standards, and hardware implementation blueprints. Total: **162 flow pages + 12 interview-prep banks**.
 
 See [Index.md](Index.md) for the full page-by-page index with coverage summaries.
 

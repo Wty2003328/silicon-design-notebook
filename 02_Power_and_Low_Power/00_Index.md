@@ -2,9 +2,9 @@
 
 *Cross-cutting track: power is budgeted from workloads, partitioned at architecture, captured as power intent, implemented in synthesis/backend, and verified through signoff.*
 
-This is the first of the two cross-cutting tracks — the other is [08 · Cross-Cutting Engineering](../08_Cross_Cutting_Engineering/00_Index.md). Nothing in this folder is a stage in the flow. Power is decided at architecture, spent in RTL, built in the backend, and proved at signoff, and a decision taken in any one of those places constrains all the others. That is why the eleven pages are numbered as a track rather than distributed into the stage folders that consume them.
+This is the first of the two cross-cutting tracks — the other is [08 · Cross-Cutting Engineering](../08_Cross_Cutting_Engineering/00_Index.md). Nothing in this folder is a stage in the flow. Power is decided at architecture, spent in RTL, built in the backend, and proved at signoff, and a decision taken in any one of those places constrains all the others. That is why the eighteen pages are numbered as a track rather than distributed into the stage folders that consume them. Chapters 01–11 establish the mechanisms and overview; Chapters 12–18 reconstruct the work of a chip power engineer across the full lifecycle.
 
-The track answers eight questions in order, and each one is unanswerable without the previous:
+The foundational track answers eight questions; the specialist sequence then makes the model, measurement, electrical signoff, and closure workflows reconstructable:
 
 - **Where does the power actually go, and which term does a proposal move?** — the physics and the budget (01).
 - **Where does the switching activity in that budget come from?** — the workload, and how it becomes a number you can defend (02).
@@ -15,7 +15,7 @@ The track answers eight questions in order, and each one is unanswerable without
 - **How do I prove the power intent, not just describe it?** — power-aware verification (10).
 - **Which of these levers pays in *my* machine?** — CPU, GPU, and NPU compared (11).
 
-The last three are the implementation and proof layer of the track. 01–08 answer *what is true about power*; 09–11 answer *what a front-end engineer does about it on Monday morning* — write the gated RTL, verify the intent, and know which lever the architecture in front of them actually rewards.
+Chapters 09–11 are the low-power RTL implementation and proof layer of the foundational track. 01–08 answer *what is true about power*; 09–11 answer *what a front-end engineer does about it on Monday morning* — write the gated RTL, verify the intent, and know which lever the architecture in front of them actually rewards. Chapters 12–18 extend from modeling to qualified physical checks and silicon correlation: 12 fits the models, 13 establishes their electrical primitives, 14 produces the activity/power evidence, 15 solves rail integrity, 16 closes reliability/thermal/test cases, 17 reconciles silicon measurements, and 18 integrates the full workflow. The sequence is a dependency guide, not a universal organizational chart.
 
 ```mermaid
 %%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
@@ -79,6 +79,38 @@ The arrows are dependency, not schedule. The three that people most often revers
 | 10 | [Power-Aware Verification and UPF Checking](10_Power_Aware_Verification_and_UPF_Checking.md) | The nine claims a power-aware verification plan must prove, each mapped to the method that proves it; the four-method stack — static UPF checks, PA simulation, formal, PA gate-level — and the exact boundary of each; the static rule classes and how to read a violation in four layers; building the PA testbench: power agent, PST predictor, retention scoreboard, X monitor, supply probes, and randomized power sequences; isolation verified through its four independent questions, with the clamp value treated as a protocol decision; level shifting and why RTL simulation structurally cannot see it; retention verified with a scoreboard and its negative test; sequence and PST verification in both directions; the X-debug cookbook with a worked session; the coverage model and its four axes; a bindable checker library; what changes at each implementation stage; a fifteen-entry failure catalogue; and a complete worked UPF lab on a GPU texture slice with three injected bugs | You have to prove the power intent rather than describe it — or debug an X, a hang on wake, or a corrupted register after a power cycle |
 | 11 | [Low Power in CPU, GPU, and NPU](11_Low_Power_in_CPU_GPU_and_NPU.md) | The five workload properties that decide which lever pays, and the two laws that follow — predictability converts clock gating into scheduled gating, replication converts a design cost into a bargain; per-engine power decompositions for a CPU core, a GPU shader core, and an NPU; the CPU's deep-idle ladder, its gating structures, and speculation as a waste term the others do not have; the GPU treated in depth — replication as the structural fact, the register file as *the* structure, the four-level gating hierarchy with its owners and timescales, the memory system, and what a GPU sub-module low-power RTL job actually involves day to day; the NPU's determinism, sparsity and precision levers, dataflow reuse, and the always-on duty-cycled case; the three machines compared side by side, their domain and PST structures, and how their verification plans differ | Someone asks how low-power design differs between architectures, or you are moving between a CPU, GPU, and NPU role and need to know which instincts transfer |
 
+| 12 | [Architectural and RTL Power Modeling](12_Architectural_and_RTL_Power_Modeling.md) | Analytical and counter models, C-model/RTL semantics, coefficient fit/calibration, benchmark and memory-model alignment, held-out error and DVFS scaling | You need a model that predicts pre-silicon power and survives new workloads or RTL revisions |
+| 13 | [Cell, Macro and IP Power Characterization](13_Cell_Macro_and_IP_Power_Characterization.md) | PDK/CDL/SPICE, per-rail supply energy, Liberty internal/leakage/switching, current waveforms, SRAM and hard-IP, PVT/voltage characterization and QA | You need trustworthy power libraries or event energies instead of unexplained coefficients |
+| 14 | [Pre-Silicon Power Analysis Workflow](14_Pre_Silicon_Power_Analysis_Workflow.md) | RTL, emulation and gate-level power workflow; VCD/FSDB/SAIF, hierarchy and annotation; average/peak/glitch/clock, tools and reports, reproducibility, ECO closure | You must produce and debug a report useful to RTL, architecture and signoff |
+| 15 | [PDN, Static and Dynamic IR Drop Analysis](15_PDN_Static_and_Dynamic_IR_Drop_Analysis.md) | VDD/VSS grid extraction, DC and transient RLC, current injection, package/board, impedance and decap, dynamic vector selection, hotspot analysis, voltage-aware STA and a reproducible lab | You must explain why delivered voltage fails and prove a repair under the right current and timing conditions |
+| 16 | [EM, Electrothermal and Reliability Signoff](16_EM_Electrothermal_and_Reliability_Signoff.md) | Line/via EM, current metrics and qualified rules, power-temperature feedback, package/chiplet/DFT cases, scenario matrix, fix and signoff evidence | You need lifetime, thermal and test-mode electrical margin rather than just nominal watts |
+| 17 | [Post-Silicon Power Characterization and Correlation](17_Post_Silicon_Power_Characterization_and_Correlation.md) | Rail measurement, regulator losses and instruments, uncertainty, leakage and V/f shmoo, synchronized counters, model/implementation/silicon correlation, sensors and production qualification | You need to connect measured silicon to models without confusing measurement scopes |
+| 18 | [Chip Power Engineering Closure and Case Studies](18_Chip_Power_Engineering_Closure_and_Case_Studies.md) | Role ownership and handoffs, scenario matrix and power budget, an integrated rail/energy/IR/STA decision case, reproducible regression package and hands-on closure project | You want the whole job workflow and a practical way to reconstruct it |
+
+### Specialist workflow (12–18)
+
+```mermaid
+flowchart TD
+    MODEL["12: Architecture / RTL power model"]
+    CHAR["13: Cell and macro characterization"]
+    POW["14: Activity and power reports"]
+    IR["15: Static and dynamic IR / voltage-aware STA"]
+    EM["16: EM and electrothermal signoff"]
+    SI["17: Silicon rail measurement and correlation"]
+    CASE["18: Closure, debug and case study"]
+    CHAR --> MODEL
+    CHAR --> POW
+    MODEL --> POW
+    POW --> IR
+    POW --> EM
+    IR --> EM
+    POW -. "calibration" .-> MODEL
+    IR --> CASE
+    EM --> CASE
+    CASE --> SI
+    SI -. "matched evidence" .-> MODEL
+```
+
 ## Reading routes
 
 - **"I write RTL and want the power habits":** 01 §§1–2 → 02 §§1–2 and §5 (what a glitch costs) → 04 §2 (clock and data gating) → 03 §5. This is the shortest route to writing RTL whose power cost you can defend, and it is deliberately four partial pages rather than four whole ones.
@@ -92,9 +124,13 @@ The arrows are dependency, not schedule. The three that people most often revers
 - **"I am interviewing for a low-power front-end role":** 01 §§1–2 and §6 → 04 in full → 09 §§1–5 and the drills → 10 §§1–5 and §9 → 11 for the architecture you are interviewing about → 07 §§8, 10, 12 → 08 §§3–4. Then the numbers tables of 09, 10, and 11, which are the recall layer.
 - **"I am moving between CPU, GPU, and NPU work":** 11 in full, then follow its cross-references down into whichever of 03, 04, 07, and 08 the new machine leans on. 11 §6 is the table to reread the night before.
 
+- **"I want to become a chip power engineer (not just a low-power RTL engineer)":** 01–02 → 12–14 (pre-silicon power methodology and characterization) → 06 and 15–16 (electrical, timing, thermal and reliability signoff) → 17 (silicon measurement and calibration) → 18 (integrated case and reconstruction lab); follow 03–05 and 07–11 for the actual power-reduction mechanisms. Read Chapter 18 §1 for role-dependent shortcuts.
+- **"I own power integrity":** 06 overview → 13 supply/PG-current model → 14 current/activity mapping → 15 in full, including the static and dynamic experiments → 16.
+- **"I have a C-model / RTL power-model mismatch":** 02 → 12 for event semantics, fitting, ROI and memory-environment alignment → 14 for the stronger reference and reproducibility → 17 for silicon boundaries.
+
 ## Role-readiness map
 
-For the common low-power front-end job description — *RTL-level low-power coding (clock gating, data gating) on a sub-module, plus support for power-aware simulation, UPF connectivity checks, isolation/level-shifter verification, and power-state-table functional verification* — the two duties map onto this track as follows.
+For the broader chip power engineering role, Chapter [18](18_Chip_Power_Engineering_Closure_and_Case_Studies.md) §1 maps actual responsibilities to the inputs, deliverables and consumer teams. For the common low-power front-end job description — *RTL-level low-power coding (clock gating, data gating) on a sub-module, plus support for power-aware simulation, UPF connectivity checks, isolation/level-shifter verification, and power-state-table functional verification* — the two duties map onto this track as follows.
 
 | Duty in the job description | Owning pages | The specific sections |
 |---|---|---|

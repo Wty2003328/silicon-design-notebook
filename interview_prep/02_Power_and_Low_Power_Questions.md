@@ -2,6 +2,19 @@
 
 Consolidated interview Q&A and worked problems from every page in `02_Power_and_Low_Power/`, moved here to keep topic pages focused on concepts. Each section links back to its source page for full context.
 
+## Chip Power Engineer — End-to-End Interview Cases
+
+The specialist track chapters [12–18](../02_Power_and_Low_Power/00_Index.md) extend the original interview bank. For a detailed exercise and review package start with [Chapter 18](../02_Power_and_Low_Power/18_Chip_Power_Engineering_Closure_and_Case_Studies.md). Numerical ranges elsewhere in this bank are illustrative rather than foundry-qualified limits.
+
+1. **Same PTPX power labels, different C-model/RTL fits. Why?** Begin with event semantics (accepted versus attempted, issued versus retired, replays, beat counts), ROI cycles, memory response timing, reset/warm-up and actual clock/modes. Fit against matching exposure and hold out whole workloads. An architectural-model prediction error is not necessarily an electrical-power-model error. [Chapter 12](../02_Power_and_Low_Power/12_Architectural_and_RTL_Power_Modeling.md).
+2. **How does a gate-level power number come from SPICE?** Identify compact model/PDK, transistor netlist, parasitics, states, PVT and load/slew. Integrate signed supply current to energy, reconcile leakage and external switched-capacitance accounting, generate Liberty internal/leakage/current models, then combine them with mapped activity and parasitics. Check held-out cell/macro energy and current waveforms. [Chapter 13](../02_Power_and_Low_Power/13_Cell_Macro_and_IP_Power_Characterization.md).
+3. **Why do annotation percentages mislead?** Net count does not measure energy/clock/macro coverage. Audit hierarchy mapping, modes, constants, VCD timestamps or SAIF units, zero-delay vs timed traces and default propagation; compare matched work and per-block categories. [Chapter 14](../02_Power_and_Low_Power/14_Pre_Silicon_Power_Analysis_Workflow.md).
+4. **A design passes static IR but fails dynamic IR. Explain and repair.** The DC solution captures resistive drop under a current map. Transient loads, decap, package impedance, clock/wake alignment and return paths determine dynamic Vmin. Use matched time-resolved currents; diagnose spatial/time hotspot, then choose local grid change, decap/damping or legal stagger; rerun voltage-aware STA and EM. [Chapter 15](../02_Power_and_Low_Power/15_PDN_Static_and_Dynamic_IR_Drop_Analysis.md).
+5. **How do IR drop and power relate without double counting?** The source sees its voltage and feed current; the load sees differential local VDD–VSS and its current. At DC the difference includes network I²R loss; transient storage adds endpoint energy differences. Cell activity/energy is voltage-dependent, so a simple ideal V² scaling is not a full-grid estimate. [Chapter 15](../02_Power_and_Low_Power/15_PDN_Static_and_Dynamic_IR_Drop_Analysis.md).
+6. **Zero average signed current; EM safe?** No. The mission, material/geometry and qualified polarity/recovery constraints matter; RMS heating and peak current are independent checks. Short-line/Blech exemptions are conditional and vias need actual sharing/crowding. [Chapter 16](../02_Power_and_Low_Power/16_EM_Electrothermal_and_Reliability_Signoff.md).
+7. **Board power exceeds the gate report. How do you correlate?** Match rail reference, voltage, operating point, firmware, temperature, workload/ROI and completed work. Identify other rails, regulator input/output losses, package transport, instrumentation bandwidth/error and process variation. Separate the residual into measurement, workload, model and implementation hypotheses; do not absorb unknown differences into counter weights. [Chapter 17](../02_Power_and_Low_Power/17_Post_Silicon_Power_Characterization_and_Correlation.md).
+8. **Your power ECO saves 10% watts but takes 12% longer. Ship it?** For unchanged work the energy ratio is 0.90×1.12=1.008; it spends 0.8% more energy and reduces throughput. Evaluate the explicit performance, peak-current, electrical, thermal and functional contracts before deciding. [Chapter 18](../02_Power_and_Low_Power/18_Chip_Power_Engineering_Closure_and_Case_Studies.md).
+
 ---
 
 ## Block Activity Power -- Estimation, Monitoring, and Management
@@ -20,8 +33,7 @@ and attribution. The unifying skill is connecting utilization numbers to watts.
 ### Q2: "Your block's measured silicon power is 30% above the signoff estimate. Debug path?"
 
 **A:** Bisect model vs reality. (1) Check leakage first: measure at idle with clocks
-gated -- if idle power is high, it's leakage (corner/temperature/Vt-mix issue), not
-activity. (2) If dynamic: compare assumed vs real activity -- read activity counters
+gated -- if idle power is high, investigate leakage, always-on and residual clock/control activity; verify the power state and measurement boundary. (2) If dynamic: compare assumed vs real activity -- read activity counters
 during the failing workload; the most common cause is an activity assumption (e.g.,
 40% utilization assumed, 75% real, or clock gating not engaging due to a software/
 driver setting). (3) Check voltage: is AVS (adaptive voltage scaling) delivering the assumed voltage or running

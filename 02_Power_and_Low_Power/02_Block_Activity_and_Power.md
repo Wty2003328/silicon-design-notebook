@@ -486,18 +486,18 @@ Attaching the usual tools and activity sources to those stages:
 | **Post-layout signoff** | the same tools, with extracted parasitics | hours–days | SDF plus extracted $C$: real arrival times *and* real capacitance |
 | *(reference)* **SPICE** | HSPICE, Spectre | impractical above small blocks | actual transient waveforms; characterizes the library the rungs above consume |
 
-Three properties of this ladder are worth stating explicitly because they get assumed wrongly. The two RTL rows differ by **the activity input alone** — same tool, same netlist, 5–10 points of accuracy. The gate-level rows differ by **parasitics alone**, and that step is the largest single improvement available, because both wire capacitance and arrival-time windows (hence glitch, §5.5) become real at the same moment. And SPICE is not the top of a ladder you climb during a project; it is the *characterization* of the cell library that every rung above consumes ([Standard_Cell_Libraries_and_Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md)).
+The ladder describes increasing available evidence, not guaranteed accuracy. Matched vectorless and vectored runs can isolate the effect of the activity input; different synthesis/emulation flows may also change mapping and timing assumptions. Routed extraction improves wire capacitance and delay estimates; whether this closes the dominant error depends on the workload, annotation, timing model, corners, libraries and reference boundary. And SPICE is not the top of a ladder you climb during a project; it is the *characterization* of the cell library that every rung above consumes ([Standard_Cell_Libraries_and_Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md)).
 
 The ladder runs *both* directions, and that is the whole point: you **descend** it as the design firms up — more structure, more real activity, more runtime per data point — while each rung is **calibrated upward** by the one below it.
 
 ```mermaid
 %%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
 flowchart TB
-    ARCH["Architectural — McPAT / Wattch<br/>plus or minus 20 to 30 percent, instant<br/>activity: performance-sim event counts, section 8"]
-    RTLV["RTL vectorless — Joules / PrimePower<br/>plus or minus 15 to 25 percent, minutes<br/>activity: default input statistics, section 3"]
-    RTLA["RTL vectored — same tools, annotated<br/>plus or minus 10 to 20 percent<br/>activity: SAIF or emulation, section 9"]
-    GATE["Gate-level pre-route — PrimePower / Voltus<br/>plus or minus 10 to 15 percent<br/>first rung that sees glitch, section 5"]
-    SIGN["Post-layout signoff with extracted parasitics<br/>plus or minus 5 to 10 percent<br/>real capacitance and real arrival times"]
+    ARCH["Architectural — McPAT / Wattch<br/>fast, parameterized model<br/>activity: performance-sim event counts, section 8"]
+    RTLV["RTL vectorless — Joules / PrimePower<br/>early estimation<br/>activity: default input statistics, section 3"]
+    RTLA["RTL vectored — same tools, annotated<br/>measured activity<br/>activity: SAIF or emulation, section 9"]
+    GATE["Gate-level pre-route — PrimePower / Voltus<br/>mapped implementation<br/>first rung that sees glitch, section 5"]
+    SIGN["Post-layout signoff with extracted parasitics<br/>extracted implementation<br/>real capacitance and real arrival times"]
     SPICE["SPICE — HSPICE / Spectre<br/>characterizes the cell library"]
     SIL["Silicon: on-die power proxy<br/>section 11"]
     ARCH -->|"refine: more detail, more runtime"| RTLV
@@ -517,9 +517,9 @@ flowchart TB
 
 Two things about this ladder carry the design decisions:
 
-**Why shift left.** Discovering a power bust at gate-level signoff is a schedule disaster, so the industry runs RTL power from the moment RTL exists — its $\pm 10$–$20\%$ accuracy with good annotation is enough to *trend* and to catch architecture-level regressions even though it cannot sign off. Mature teams run RTL power on fixed workload snippets at every RTL drop with a per-block budget, so a merge that drops clock-gating efficiency from 78 % to 60 % is flagged like a failing test. The vendor tool you use matters far less than feeding it *realistic activity*: moving from the vectorless row to the vectored row is a bigger accuracy gain than any tool switch, and it costs a simulation, not a license.
+**Why shift left.** Discovering a power bust at gate-level signoff is a schedule disaster, so the industry runs RTL power from the moment RTL exists — a consistently calibrated setup with good activity coverage may be enough to track trends and catch architectural regressions, though it cannot establish physical signoff. Mature teams run RTL power on fixed workload snippets at every RTL drop with a per-block budget, so a merge that drops clock-gating efficiency from 78 % to 60 % is flagged like a failing test. Realistic activity is essential, but neither the direction nor magnitude of the vectorless-to-vectored difference is guaranteed. Compare matched runs and validate against a stronger reference.
 
-**The calibration chain.** Each rung is anchored by the one below it. SPICE characterizes the `.lib` energy and leakage tables; those feed gate-level signoff; gate-level results calibrate the RTL-power models; RTL and silicon results calibrate the architectural coefficients. An un-calibrated McPAT run can be $2\times$ off — the same trap as an un-validated cycle-accurate performance model — because a bottom-up architectural model is a stack of assumptions with no measurement holding it down. The chain continues past tape-out: in silicon the same weighted-activity idea reappears as an on-die **power proxy** ($\hat P = w_0 + \sum_i w_i\,\text{event}_i$, weights fit against measured power), closing the loop by feeding real activity back to re-anchor the models. **§11 builds that proxy** — event selection, weight fitting, accuracy, and the handoff to the runtime governor.
+**The calibration chain.** Each rung is anchored by the one below it. SPICE characterizes the `.lib` energy and leakage tables; those feed gate-level signoff; gate-level results calibrate the RTL-power models; RTL and silicon results calibrate the architectural coefficients. An uncalibrated analytical model such as McPAT is a stack of circuit, technology, configuration and workload assumptions. Its errors can be substantial and need validation on the target implementation. The chain continues past tape-out: in silicon the same weighted-activity idea reappears as an on-die **power proxy** ($\hat P = w_0 + \sum_i w_i\,\text{event}_i$, weights fit against measured power), closing the loop by feeding real activity back to re-anchor the models. **§11 builds that proxy** — event selection, weight fitting, accuracy, and the handoff to the runtime governor.
 
 The mechanics of the activity files themselves — the SAIF field structure, forward versus backward annotation, VCD and FSDB capture, and the annotation-coverage metric that gates the credibility of the watts — are **§9 of this page**. The signoff *criteria* built on top of them (the coverage threshold, per-hierarchy reading, test-mode power) are [Power_Analysis_and_Signoff §2.2](06_Power_Analysis_and_Signoff.md). Composing these per-block estimates into a full chip, with the contention and DVFS (dynamic voltage and frequency scaling) budget layers that make it more than a sum, is [Full_Chip_Modeling](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md).
 
@@ -537,15 +537,15 @@ $$
 
 where $U$ = unit occupancy (fraction of cycles the unit is issued work), $\alpha_{active}$ = average per-net activity *during* an active cycle, $\kappa$ = the fraction of that activity that persists on idle cycles, $C_{tot}$ = total switched capacitance of the unit's combinational nets, and $\bar\alpha$ = the workload-average activity the power equation wants.
 
-1. **Occupancy from the performance model.** Divide the event rate by the structural capacity. This is arithmetic and it is the easy step.
+1. **Occupancy from the performance model.** Divide the event rate by the structural capacity. This is arithmetic only after the event semantics are established: issued or executed operations, not automatically retired instructions, and capacity in the same units.
 2. **Conditional activity, given the unit is busy.** This is a *measurement*, not a derivation — it is data-dependent and it includes glitch (§5). One short vectored run of the unit in isolation, with representative operands, produces it. Deriving it instead ("assume random data, so $\alpha=0.25$") is the shortcut that puts a datapath estimate 2× off, because real operands are correlated (§4) and because unbalanced arithmetic pushes the number the *other* way (§5).
 3. **Idle-cycle leakage of activity, $\kappa$.** What the unit's nets do on the cycles it is *not* doing useful work. This is the step that has no counterpart anywhere in the performance model, and §8.3 is about why it is the one that breaks.
-4. **Switched capacitance.** Nets $\times$ average per-net capacitance, or an area-scaled estimate before there is a netlist. Available from synthesis to within 10–20 % long before layout.
+4. **Switched capacitance.** Nets $\times$ average per-net capacitance, or an area-scaled estimate before there is a netlist. Synthesis offers an early capacitance estimate; the actual error depends on placement, routing, cell selection and characterization.
 5. **Multiply.** And keep clock and memory separate, because their activity does not come from $U$ at all (§6).
 
 ### 8.2 Worked: a four-wide integer execution cluster
 
-A performance model reports, on the workload of interest: **IPC** (instructions per cycle) of $1.8$, of which **42 %** are integer ALU operations. The cluster has **4 ALUs**, runs at **2.5 GHz** at **0.75 V**, and synthesis reports **120,000** combinational nets in the four ALUs plus **3,200** flip-flops in their pipeline registers.
+A performance model reports, on the workload of interest: **IPC** (instructions per cycle) of $1.8$, of which **42 %** are integer ALU operations. For this toy calculation assume each retired integer ALU instruction corresponds to one issued operation, no speculative or replay executions, and one operation per ALU cycle. A real out-of-order core requires issued/executed counters instead. The cluster has **4 ALUs**, runs at **2.5 GHz** at **0.75 V**, and synthesis reports **120,000** combinational nets in the four ALUs plus **3,200** flip-flops in their pipeline registers.
 
 **Step 1 — occupancy.**
 
@@ -555,7 +555,7 @@ $$
 
 Each ALU is issued an operation on **18.9 %** of cycles. Note what this number already is not: it is a time-average over the whole run, and it is per-ALU only because the scheduler balances them, which it does not always do.
 
-**Step 2 — conditional activity.** A short gate-level run of one ALU driven with operand traces captured from the same workload gives an average per-net activity, over active cycles, of $\alpha_{active} = 0.19$. That is below the $0.25$ uncorrelated ceiling despite including glitch, because real integer operands are heavily correlated — small values, sign extension, repeated addresses.
+**Step 2 — conditional activity.** A short gate-level run of one ALU driven with operand traces captured from the same workload gives an average per-net activity, over active cycles, of $\alpha_{active} = 0.19$. That is below the iid balanced-data reference activity $0.25$ despite including glitch, because real integer operands are heavily correlated — small values, sign extension, repeated addresses.
 
 **Step 3 — the idle cycles.** Two extreme assumptions, both defensible on paper:
 
@@ -585,7 +585,7 @@ so the combinational power is $0.1130 \times 0.270 = \mathbf{30.5\ mW}$ un-isola
 
 $$P_{clk,\ \text{ungated}} = 9.6\ \text{pF} \times 0.5625 \times 2.5\ \text{GHz} = 13.5\ \text{mW}$$
 
-The tempting move is to assume clock gating removes the idle fraction, giving $13.5 \times 0.189 = 2.6$ mW. It does not, because gating granularity is coarser than issue granularity — one integrated clock-gating cell covers a whole pipeline stage, and it stays on if *any* flop under it needs the clock. Measured clock-gating efficiency (CGE) is typically 60–90 % of the ideal. At CGE $=0.7$ the clock is actually off for $0.811 \times 0.7 = 0.568$ of cycles:
+The tempting move is to assume clock gating removes the idle fraction, giving $13.5 \times 0.189 = 2.6$ mW. It does not, because gating granularity is coarser than issue granularity — one integrated clock-gating cell covers a whole pipeline stage, and it stays on if *any* flop under it needs the clock. Assume an illustrative measured clock-gating efficiency (CGE) of 70% of ideal. At CGE $=0.7$ the clock is actually off for $0.811 \times 0.7 = 0.568$ of cycles:
 
 $$P_{clk} = 13.5 \times (1 - 0.568) = \mathbf{5.8\ mW}$$
 
@@ -610,8 +610,13 @@ Entry 6 deserves one more sentence because it is the subtlest. Averaging occupan
 
 ### 8.4 What an architectural power coefficient actually is
 
-This is the whole reason the calibration arrows in §7 point the way they do. When McPAT or an in-house spreadsheet says "this unit costs $E_{op}$ joules per operation," that coefficient is exactly $\alpha_{active}\,C_{tot}\,V^2 \times [\,U + (1-U)\kappa\,]/U$ collapsed into one number — steps 2, 3, and 4 of §8.1 pre-multiplied together, measured once on a real implementation, and then reused. It is a *measurement wearing a model's clothes*. That has two consequences worth internalizing: an architectural model is only as good as the implementation it was calibrated against, so a coefficient measured on the previous generation's ALU is wrong by whatever the ALU's operand-isolation strategy changed; and re-deriving the coefficient from a *new* gate-level run is a few hours of work that removes the largest error term in the entire architectural estimate. Teams that do this routinely hold $\pm 20$–$30\%$; teams that do not are the ones who find McPAT $2\times$ off.
+This is the reason the calibration arrows in §7 point backward. For this particular toy unit the combinational energy per issued operation is
 
+$$
+e_{op}=\alpha_{active}C_{tot}V^2\frac{U+(1-U)\kappa}{U}
+$$
+
+when $U>0$ and one slot/cycle is available (use aggregate slot capacity in the denominator for replicated units). It is **not** a constant if idle activity persists and occupancy changes. A useful model separates active energy, idle/clock-active-cycle energy, and leakage. McPAT constructs parametric architectural/circuit/technology estimates; its values are not necessarily empirical regression coefficients. An in-house fitted model can instead calibrate coefficients to matched gate-level/RTL labels and later silicon measurements. Their validity depends on feature definitions, physical implementation, workload distribution, voltage/temperature and the reference boundary. See [Architectural and RTL Power Modeling](12_Architectural_and_RTL_Power_Modeling.md) for fitting, normalization, validation and debugging mismatches; see [Cell, Macro and IP Power Characterization](13_Cell_Macro_and_IP_Power_Characterization.md) for how the underlying electrical tables are produced.
 ---
 
 ## 9. Activity annotation in practice: VCD, FSDB, SAIF, and coverage
@@ -894,7 +899,7 @@ $$
 
 Three practical constraints turn this from a textbook exercise into something that works on unseen software:
 
-- **Non-negativity.** Energy per event cannot be negative. Unconstrained least squares will happily produce negative weights that fit the training noise and then produce absurd estimates on new code. Solve it as **NNLS** (non-negative least squares) instead of OLS (ordinary least squares).
+- **Non-negativity.** Independent physical energy contributions should be nonnegative. NNLS is a useful baseline for such features, but correlated effective features, interactions and correction terms are not necessarily independently identifiable physical energies. Enforce nonnegativity only where the feature definition warrants it. Compare NNLS, OLS and regularized alternatives on held-out workloads, not just the training fit.
 - **Collinearity.** On ordinary code, micro-ops issued and L1 accesses correlate at $r>0.9$; the normal equations become ill-conditioned and the fit assigns two enormous weights that cancel. Ridge regression (an $L_2$ penalty on $w$) or explicit orthogonalization is standard, and the diagnostic is the condition number of the design matrix, not the training error — a collinear fit has excellent training error.
 - **Corner coverage in the training set.** The model interpolates well and extrapolates terribly, so the training set must *span* the activity space rather than sample a typical workload: an all-FMA kernel, an all-load streaming kernel, a pointer-chasing kernel that is almost entirely stalled, a branch-mispredict torture loop, an idle loop, and the §10 virus at the top corner. Ten well-chosen kernels beat a hundred applications.
 
@@ -907,30 +912,30 @@ from scipy.optimize import nnls
 E = np.column_stack([np.ones(len(P)), uops_per_cyc, l1_acc, llc_acc,
                      mem_txn, mispred, fma_ops, clk_on_frac])
 
-w, resid = nnls(E, P)                 # non-negative energy-per-event weights
+w, resid = nnls(E, P)                 # illustrative nonnegative fitted weights; units depend on each feature
 P_hat    = E @ w
 err      = (P_hat - P) / P
-print("cond(E) =", np.linalg.cond(E))            # collinearity diagnostic
+print("cond(E) =", np.linalg.cond(E))            # rescale columns for quantitative conditioning analysis
 print("max |err| = %.1f%%" % (100 * np.abs(err).max()))
 ```
 
-Read the condition number before the error. A condition number above roughly $10^3$ means the weights are not individually meaningful even when $\hat P$ is accurate, which matters because the weights are also the thing you want to feed back into the architectural model (§8.4).
+Read the condition number before the error. Condition number depends on column scales and feature definition; inspect the scaled design matrix, rank, correlation and coefficient stability. Power labels in watts fitted against event rates (events/s) can give J/event weights; events/cycle and activity fractions instead yield power per such feature unit. Only a sufficiently identified coefficient can be given a physical interpretation. See [Chapter 12](12_Architectural_and_RTL_Power_Modeling.md) for a matched, held-out fit.
 
 ### 11.3 The static term is not a constant
 
-$w_0$ is written as a constant in the equation and is not one. Leakage doubles roughly every 10 °C ([Power_Fundamentals](01_Power_Fundamentals.md) owns that derivation) and varies 3–5× part to part from process spread, so a fixed $w_0$ is wrong by more than the entire dynamic estimate at a hot corner. Real implementations compute it as a small lookup on two inputs: the on-die temperature sensor reading, and a per-part **leakage class** measured at wafer test and burned into fuses. Only the dynamic part is the weighted event sum. A proxy that omits the temperature term will report a chip getting *more* efficient as it heats up, because dynamic activity falls under thermal throttling while the leakage it is not counting rises.
+$w_0$ is written as a constant in the equation and is not one. Leakage can be strongly temperature- and process-dependent; a local doubling-per-10 °C approximation is not a universal law. A fixed intercept may become invalid as the operating point moves. A platform may use temperature, voltage, power state and a per-part leakage class or other characterized parameters to estimate it; available sensors and model details vary. Only the dynamic part is the weighted event sum. A proxy that omits the temperature term can underestimate a hot/throttled regime when leakage increases and activity falls.
 
 ### 11.4 Accuracy, and where it stops working
 
-Typical accuracy against a real power measurement is **5–15 %** inside the trained region — the same band as post-layout signoff, which is worth pausing on: a few thousand gates of counters and a fitted linear model do as well as a full gate-level analysis, *provided the workload resembles the training set*. Outside it the model is a linear extrapolation with no physics in it, and the error is unbounded. Three consequences follow:
+Proxy accuracy is specific to the implementation, operating point, validation workloads, telemetry bandwidth and measurement scope. A low-cost counter model can be valuable for control and trend prediction, but it does not replace gate-level or physical signoff. Extrapolation outside training conditions requires independent validation. Three consequences follow:
 
-- **The proxy is much better at relative changes than at absolute values.** A 10 % rise in $\hat P$ is trustworthy even when the absolute number is 12 % off, because the bias is common to both readings. This is exactly what a control loop needs, and it is why proxies are good enough to govern with ([Runtime_Power_Management §13](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md)).
+- **The proxy may track relative changes better than absolute values** when bias is common between readings. Validate that property on matched workload/operating-point changes; it is not guaranteed. This is exactly what a control loop needs, and it is why proxies are good enough to govern with ([Runtime_Power_Management §13](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md)).
 - **Sampling rate is bounded by the loop it feeds, not by the model.** Sustained power limits average over seconds, burst limits over milliseconds, and current limits over tens of microseconds; the proxy must be readable fast enough for the fastest of those and infrequently enough not to disturb idle states.
 - **Some parts also carry true current sensing** — a sense device in an on-die regulator, or the external regulator's own telemetry — which is more accurate and much coarser in both time and spatial resolution. The two are complements: the sensor calibrates the proxy, and the proxy provides the resolution the sensor cannot.
 
 ### 11.5 Closing both loops
 
-Forward, into the running chip: $\hat P$ is the input to every power-capping loop, and page 08 owns what the governor does with it. Backward, into the next design: the fitted weights $w_i$ *are* per-event energies measured on real silicon under real workloads, which is precisely the quantity §8.4 said an architectural power coefficient secretly is. Feeding them back replaces a coefficient derived through the whole error-accumulating calibration chain of §7 with one measured directly — which is why the dashed arrow from silicon in that figure skips every intermediate rung. A team that ships a chip without extracting its proxy weights has thrown away the best-calibrated activity data it will ever have.
+Forward, into the running chip: $\hat P$ is the input to every power-capping loop, and page 08 owns what the governor does with it. Backward, into the next design: the fitted weights $w_i$ can have units of energy/event if the features are event rates and the label is power. They are effective correlated model parameters, not necessarily separately measured physical energies. Feeding properly validated data back can recalibrate architectural coefficients — which is why the dashed arrow from silicon in that figure skips every intermediate rung. A team that ships a chip without extracting its proxy weights has thrown away the best-calibrated activity data it will ever have.
 
 The other thing to know about the proxy is that it is a **side channel**: fine-grained power readings correlate with the data being processed, and unprivileged access to them has been shown to leak cryptographic keys. The access-control and quantization mitigations that followed are developed in [Runtime_Power_Management §13](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md); design the telemetry with an explicit answer to who may read it and at what resolution.
 
@@ -941,7 +946,7 @@ The other thing to know about the proxy is that it is a **side channel**: fine-g
 | Quantity | Value | Why (section) |
 |---|---|---|
 | Activity factor definition | $\alpha=P(0\!\to\!1)=p(1-p)$, memoryless | §1 |
-| Memoryless ceiling on a data net | $\alpha_{\max}=0.25$ at $p=0.5$; **above it means glitch** | §1, §9.3 |
+| IID balanced Bernoulli data net | $\alpha=0.25$ for 0→1 events per cycle; correlation or multiple transitions can exceed this | §1, §9.3 |
 | $\alpha$, datapath nets under uncorrelated data | $0.15$–$0.35$ | §1 |
 | $\alpha$, average net in random control logic | $0.05$–$0.15$ | §1 |
 | $\alpha$, clock net | $1.0$ (one charging edge per cycle) | §1, §6 |
@@ -999,7 +1004,7 @@ Density: propagated $D(n_1)=D(n_2)=0.5$ and the XOR passes both, giving $D_y = 1
 
 Pairwise repair: $n_1=1\Rightarrow b=1\Rightarrow n_2=1$, so $P(n_1\wedge n_2)=P(n_1)=0.25$ and $\rho = 0.25/(0.25\times0.75) = 1.333$. The corrected XOR rule gives $p_y = 0.25+0.75-2(0.25) = 0.500$ — exact, for the cost of one stored number.
 
-Decision: at $\phi_{rc}=0.08$ and $\varepsilon_{net}=33\%$ the block-level error is $0.08\times0.33 = \mathbf{2.7\%}$ — far inside the $\pm15$–$25\%$ error bar of the vectorless rung, so it is not worth a runtime. A 20-input supergate would cost $2^{20} \approx 1.05$ million enumerations to buy back 2.7 %, and it would exceed most tools' frontier cap anyway, silently reverting to independence across the cut. The decision flips only when the reconvergent cones hold most of the capacitance: at $\phi_{rc}=0.60$ the same per-net error is $20\%$ at block level — the entire accuracy budget — and the right response is not a bigger supergate but *annotation* (§9), which gets correlation for free.
+Decision: at $\phi_{rc}=0.08$ and $\varepsilon_{net}=33\%$ the block-level error is $0.08\times0.33 = \mathbf{2.7\%}$ — small if the project's validated tolerance is greater than 2.7%, so it is not worth a runtime. A 20-input supergate would cost $2^{20} \approx 1.05$ million enumerations to buy back 2.7 %, and it would exceed most tools' frontier cap anyway, silently reverting to independence across the cut. The decision flips only when the reconvergent cones hold most of the capacitance: at $\phi_{rc}=0.60$ the same per-net error is $20\%$ at block level — potentially larger than the project's tolerance — and the right response is not a bigger supergate but *annotation* (§9), which gets correlation for free.
 
 ---
 
