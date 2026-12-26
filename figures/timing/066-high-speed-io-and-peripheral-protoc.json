@@ -1,0 +1,32 @@
+{
+  "signal": [
+    {
+      "name": "SCL (bus)",
+      "wave": "1.01010.101.",
+      "node": "......a.b..."
+    },
+    {
+      "name": "SDA (bus)",
+      "wave": "10=.=.0..0.1",
+      "data": [
+        "A6",
+        "A5"
+      ]
+    },
+    {},
+    {
+      "name": "target drives SCL",
+      "wave": "z.....0.z..."
+    },
+    {
+      "name": "target drives SDA",
+      "wave": "z.....0..z.."
+    }
+  ],
+  "edge": [
+    "a<->b target holds SCL low: clock stretching"
+  ],
+  "head": {
+    "text": "I2C: START, two address bits, target ACK with clock stretching, STOP"
+  }
+}

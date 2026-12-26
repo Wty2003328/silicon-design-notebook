@@ -1,0 +1,60 @@
+{
+  "signal": [
+    {
+      "name": "pmu_req",
+      "wave": "01........",
+      "node": ".a........"
+    },
+    {
+      "name": "sw_chain",
+      "wave": "0.1.......",
+      "node": "..b......."
+    },
+    {
+      "name": "pg",
+      "wave": "0...1.....",
+      "node": "....c....."
+    },
+    {
+      "name": "clk_en",
+      "wave": "0....1....",
+      "node": ".....d...."
+    },
+    {
+      "name": "ret_n",
+      "wave": "0....1...."
+    },
+    {
+      "name": "iso_n",
+      "wave": "0.....1...",
+      "node": "......e..."
+    },
+    {
+      "name": "clk_div",
+      "wave": "x.....3.4.",
+      "data": [
+        "div4",
+        "div1"
+      ],
+      "node": "......f.g."
+    },
+    {
+      "name": "load_A",
+      "wave": "x.....=.=.",
+      "data": [
+        "0.4 A",
+        "1.3 A"
+      ]
+    }
+  ],
+  "edge": [
+    "a~>b 0.10 us decide",
+    "b~>c 0.90 us rail ramp",
+    "c~>d 0.50 us power-good",
+    "d~>e 0.08 us reset+restore",
+    "f~>g 12 us load ramp"
+  ],
+  "head": {
+    "text": "NPU wake: 1.6 us to first instruction, 13.6 us to full throughput"
+  }
+}

@@ -1,9 +1,13 @@
 # Power Delivery Networks and Static/Dynamic IR Drop — From a Workload to a Voltage Map You Can Sign Off
 
-> **Prerequisites:** [Power Fundamentals](01_Power_Fundamentals.md), [Block Activity and Power](02_Block_Activity_and_Power.md), [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md), [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md), and [STA](../06_Signoff/01_STA.md).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A shared 20 mΩ supply segment carries 0.6 A. How much voltage does it lose?**
+
+> **Prerequisites** · [Power Fundamentals](01_Power_Fundamentals.md), [Block Activity and Power](02_Block_Activity_and_Power.md), [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md), [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md), and [STA](../06_Signoff/01_STA.md).
 > **Ownership:** §06 introduces the signoff questions; this chapter owns the electrical models, data preparation, solving, diagnosis, mitigation, and signoff handoff for the power-delivery network (PDN). Reliability and thermal analysis consume the same current and voltage evidence, but use different time windows and pass criteria. The examples here are analytical or synthetic teaching cases, not measured silicon or foundry qualification results.
 
-## 0. Why this page exists: a good power report can coexist with a failed chip
+## 0. The design problem: a good power report can coexist with a failed chip
 
 A chip-level report says 120 W, 10 W below budget. An SRAM near a macro corner fails only when a neighboring accelerator begins a burst. The report is not necessarily wrong. It answers a different question: how much energy a workload consumed over the measurement interval. The SRAM fails because the *local supply difference at a particular time* was too small. The power engineer must reconstruct where the current went, through which physical conductors, and which timing or circuit operation was active when the disturbance arrived.
 
@@ -121,21 +125,7 @@ With fixed current sinks and positive resistances the reduced grounded conductan
 
 One 0.800 V source and ideal 0 V return feed two regions:
 
-```tikz
-\begin{document}
-\begin{circuitikz}[american, scale=0.9]
-\draw (0,0) node[ground]{} to[V,l=$V_s$] (0,4)
-      to[R,l=$20\,\mathrm{m}\Omega$] (3,4) node[circ,label=above:$v_t$]{}
-      to[R,l=$30\,\mathrm{m}\Omega$] (6,4) node[circ,label=above:$v_A$]{};
-\draw (3,4) -- (3,5.6) to[R,l=$40\,\mathrm{m}\Omega$] (9,5.6) -- (9,4) node[circ,label=above right:$v_B$]{};
-\draw (0,0) to[R,l=$10\,\mathrm{m}\Omega$] (3,0) node[circ,label=below:$g_t$]{}
-      to[R,l=$20\,\mathrm{m}\Omega$] (6,0) node[circ,label=below:$g_A$]{};
-\draw (3,0) -- (3,-1.6) to[R,l=$30\,\mathrm{m}\Omega$] (9,-1.6) -- (9,0) node[circ,label=below right:$g_B$]{};
-\draw (6,4) to[I,l=$I_A=0.4\,\mathrm A$] (6,0);
-\draw (9,4) to[I,l=$I_B=0.2\,\mathrm A$] (9,0);
-\end{circuitikz}
-\end{document}
-```
+![Two loads share supply and return resistance](../figures/circuits/two-rail-grid.png)
 
 This circuit is a toy steady-state two-rail grid, not a proposed chip geometry. A and B are two concentrations of load; the trunk is shared by both. The grounds labeled $g_t,g_A,g_B$ are node voltages in volts, not conductances. VDD matrix entries in siemens are
 
@@ -205,7 +195,6 @@ For a grid with such nonlinear loads, solve $Gv=b_s+j(v,T,m)$ where $m$ denotes 
 - **Fingerprint:** record layout hash, extraction model, RC/temperature corner, PVT, power-state intent, source locations, current file, and solver/tool configuration. Otherwise a later ECO comparison is worthless.
 
 A converged numerical solution proves the solved equations, not the adequacy of the chosen current sinks, geometry or source boundary. Those are separate validation gates.
-
 
 ---
 
@@ -292,17 +281,7 @@ Static analysis leaves no place to store energy. A current change instantly beco
 
 Begin with a **differential loop** representation in which R and L already include the modeled supply and return path. Only use this one-node representation when the supply and return can be combined meaningfully. For spatial multi-rail timing and cross-domain ground bounce, retain both physical networks.
 
-```tikz
-\begin{document}
-\begin{circuitikz}[american, scale=0.9]
-\draw (0,0) node[ground]{} to[V,l=$V_s$] (0,3)
-  to[R,l=$R$] (2.5,3) to[L,l=$L$,i>^=$i_s$] (5,3)
-  -- (7,3) node[circ,label=above:$v$]{};
-\draw (5,3) to[C,l=$C$] (5,0) -- (0,0);
-\draw (7,3) to[I,l=$i_{\rm load}$] (7,0) -- (5,0);
-\end{circuitikz}
-\end{document}
-```
+![Series R and L supply a local capacitor and load](../figures/circuits/dynamic-droop.png)
 
 KVL (Kirchhoff's voltage law) along the series path and KCL at the load yield
 
@@ -473,7 +452,6 @@ Practical checks:
 - Record context for each min/max: instance pin, rail, x-y coordinate and layer/node, time, waveform ID, OPP/temperature, clock/operation at that timestamp, upstream source and uncertainty.
 
 One global "99th percentile" map is insufficient. The 99th percentile across cells is different from the fraction of time one cell spent above a limit. Neither alone guarantees all timing-sensitive events pass.
-
 
 ---
 
@@ -689,7 +667,6 @@ The outcome of voltage analysis should therefore be at least:
 
 If a circuit fails, verify architectural recovery or prevent entry to the scenario. Do not lower design requirements by labeling failed function as power saving.
 
-
 ---
 
 ## 8. Debugging a voltage hotspot: from symptom to fix
@@ -899,6 +876,12 @@ A real chip program is an iteration loop. Early on, the power engineer and archi
 
 Day-to-day examples: diagnose a voltage violation near a switching SRAM; review rail-level current for an OPP transition; compare an activity-driven gate-level current map against an RTL estimator; advise PD on a via bottleneck; help firmware adjust a wake sequence without violating latency or handshake requirements; check that a package model covers the intended bump and return ports; hand voltage-aware timing data to the STA owner; validate post-layout ECO regression; reconcile rail power/droop telemetry and characterize the model's residual errors for the next design. Roles may be specialized across teams, but a chip power engineer needs to understand these handoffs and distinguish what is proved at each.
 
+## How the static rail solver builds its matrix
+
+Each resistor of conductance g adds g to both endpoint diagonals and −g to both off-diagonals. Move known supply voltages to the right-hand side. Solve the sparse current-balance equations for unknown node voltages. A floating island lacks a voltage reference.
+
+**Try it.** Connect a node through two 0.1 Ω paths to 1 V and draw 0.2 A. The equation is 20V = 20 − 0.2, so V = 0.99 V. Each branch supplies 0.1 A. Remove one path and the drop doubles. Compare source assumptions with [OpenROAD IR analysis](https://openroad.readthedocs.io/en/latest/main/openroad/psm/README.html).
+
 ## Worked problems and interview checks
 
 1. **Rail drop versus effective voltage.** A cell has VDD 0.742 V, VSS 0.021 V and nominal VDD 0.800 V. What drop is relevant for a local differential supply check? **Answer:** $V_{\rm eff}=0.721$ V, so total loss vs nominal is 79 mV, not $0.8-0.742=58$ mV. Whether it fails depends on the IP/timing limit and duration. Explain why two reports using different VSS references cannot simply be combined.
@@ -935,6 +918,10 @@ Day-to-day examples: diagnose a voltage violation near a switching SRAM; review 
 | $I_{\rm load}\approx P_{\rm char}/V_{\rm char}$ | Fixed-current conversion at characterized voltage; not constant physical current at changed voltage |
 | $Z_{\rm target}\sim\Delta V/\Delta I$ | Early impedance budget under stated current bound; multiport transient verification still required |
 | $\Delta S_{\rm setup}=\Delta t^C_c-\Delta t^L_c-\Delta(t_{cq,\max}+d_{\max}+t_{setup})-\Delta u$ | Simple clock/data correlation; sign does not generalize without actual timing topology |
+
+## Design check
+
+The shared loss is 12 mV. Add the local branch drop and return rise to obtain the reduction in voltage actually seen by the cell.
 
 ## References and further reading
 

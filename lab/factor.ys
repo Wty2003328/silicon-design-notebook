@@ -1,0 +1,27 @@
+# Prove the two RTL expressions equal for all binary inputs.
+read_verilog factor.v
+prep -top compare -flatten
+sat -verify -prove mismatch 0 -show-inputs
+design -reset
+
+# Measure the expanded form before and after ABC with a restricted gate set.
+read_verilog factor.v
+hierarchy -top expanded
+proc
+opt
+techmap
+opt
+stat
+abc -g AND,OR
+clean
+stat
+write_verilog -noattr mapped.v
+
+# Verify what was emitted, independently of the original comparison.
+design -reset
+read_verilog mapped.v
+rename expanded emitted
+read_verilog factor.v
+miter -equiv -flatten factored emitted verify_mapping
+hierarchy -top verify_mapping
+sat -verify -prove trigger 0 -show-inputs

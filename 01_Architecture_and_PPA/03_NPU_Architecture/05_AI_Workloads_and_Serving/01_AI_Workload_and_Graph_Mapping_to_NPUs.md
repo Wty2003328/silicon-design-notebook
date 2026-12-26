@@ -1,10 +1,12 @@
 # AI Workload and Graph Mapping to Neural Processing Units — From Model Semantics to Device Schedule
 
-> **First-time reader orientation:** A neural-network model is not submitted to a neural processing unit (NPU) as Python source or as a list of layer names. A framework captures tensor operations and their dependencies, a compiler proves and rewrites shapes/layouts/precision, a backend selects NPU implementations, and a scheduler assigns tiles, buffers, transfers, engines, and events. Performance depends on every transformation, so a research result must preserve evidence from the original model to the executed command stream.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** artificial intelligence (AI); neural processing unit (NPU); central processing unit (CPU); graphics processing unit (GPU); intermediate representation (IR); machine learning (ML); Open Neural Network Exchange (ONNX); general matrix multiplication (GEMM); general matrix-vector multiplication (GEMV); multiply-accumulate (MAC); processing element (PE); convolutional neural network (CNN); large language model (LLM); key–value (KV) cache; mixture of experts (MoE); direct memory access (DMA); static random-access memory (SRAM); dynamic random-access memory (DRAM); high-bandwidth memory (HBM); network on chip (NoC); input/output (I/O); fast Fourier transform (FFT); single program, multiple data (SPMD); just in time (JIT); ahead of time (AOT).
+**One unsupported operator forces a CPU fallback. Why can a small operator dominate latency?**
 
-> **Prerequisites:** [NPU Accelerators](../01_Compute_Dataflows/01_NPU_Accelerators.md), [Tensor Tiling and Data Movement](../02_Mapping_and_Memory/01_Tensor_Tiling_and_Data_Movement.md), and [Sparsity, Quantization, and Compression](../02_Mapping_and_Memory/02_Sparsity_Quantization_and_Compression.md).
+A neural-network model is not submitted to a neural processing unit (NPU) as Python source or as a list of layer names. A framework captures tensor operations and their dependencies, a compiler proves and rewrites shapes/layouts/precision, a backend selects NPU implementations, and a scheduler assigns tiles, buffers, transfers, engines, and events. Performance depends on every transformation, so a research result must preserve evidence from the original model to the executed command stream.
+
+> **Prerequisites** · [NPU Accelerators](../01_Compute_Dataflows/01_NPU_Accelerators.md), [Tensor Tiling and Data Movement](../02_Mapping_and_Memory/01_Tensor_Tiling_and_Data_Movement.md), and [Sparsity, Quantization, and Compression](../02_Mapping_and_Memory/02_Sparsity_Quantization_and_Compression.md).
 
 ---
 
@@ -401,6 +403,40 @@ Four independent decode batches can occupy four partitions concurrently. This su
 | a dynamic graph is “supported” | shape guards/buckets, programmable path, or graph partition | padding efficiency plus fallback boundary cost | selected executable, padded work, compile-cache events, fallback time/transfers | sweep shape/control distribution; fails when rare shapes recompile, overpad, or synchronize across devices |
 
 Open research questions include joint compiler–microarchitecture optimization of partitionable arrays, shape bucketing under changing serving traffic, automatic fusion constrained by bank/liveness proofs, topology-aware sparse/MoE mapping, and portable NPU IRs that preserve enough layout/dataflow intent without freezing one implementation. A result should state the workload distribution over which its mapping wins and the first regime where it loses.
+
+## Design check
+
+Trace both boundary crossings, conversions, synchronization and lost fusion. Compare total graph time with a device-side decomposition.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| AOT | ahead of time |
+| CNN | convolutional neural network |
+| CPU | central processing unit |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| FFT | fast Fourier transform |
+| GEMM | general matrix multiplication |
+| GEMV | general matrix-vector multiplication |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| I/O | input/output |
+| IR | intermediate representation |
+| JIT | just in time |
+| KV cache | key–value cache |
+| LLM | large language model |
+| MAC | multiply-accumulate |
+| ML | machine learning |
+| MoE | mixture of experts |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| ONNX | Open Neural Network Exchange |
+| PE | processing element |
+| SPMD | single program, multiple data |
+| SRAM | static random-access memory |
 
 ## References
 

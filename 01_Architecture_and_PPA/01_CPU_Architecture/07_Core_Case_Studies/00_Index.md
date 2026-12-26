@@ -1,6 +1,6 @@
 # Central Processing Unit (CPU) Architecture › Core Case Studies
 
-> **Abbreviation key — skim now and return as needed:** reduced instruction set computer (RISC).
+[Architecture](../../00_Index.md) · [First chapter](01_Xiangshan_CPU_Design.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Read a real processor as a sequence of constrained design decisions instead of a collection of feature names.
 
@@ -22,3 +22,9 @@ Read the mechanism chapters before using the case study as evidence.
 ---
 
 [CPU Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| RISC | reduced instruction set computer |

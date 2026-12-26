@@ -1,6 +1,8 @@
 # AI Platform Verification, Operations, and Deployment Blueprint
 
-> **Abbreviation key:** artificial intelligence (AI); central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); service-level objective (SLO); time to first token (TTFT); time per output token (TPOT); key-value (KV) cache; error-correcting code (ECC); continuous integration/continuous deployment (CI/CD).
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**A partial rollout mixes incompatible firmware and runtime versions. Where should it fail?**
 
 *What and why: verification, operations, and deployment are one release path—an artifact serves users only after it clears compatibility, tests, and SLO and resilience qualification, and any regression drains live traffic back to a validated rollback. The pipeline below is that path end to end; the sections that follow detail each stage.*
 
@@ -16,7 +18,7 @@ flowchart TD
     RB --> V
 ```
 
-## 0. Purpose and design ideology
+## 0. Design goals and constraints
 
 This chapter validates and operates the heterogeneous AI platform as one system. The design ideology is **prove local semantics, then composition, then failure recovery under realistic load**. A device-only benchmark cannot validate placement, storage, networking, state transfer, routing, control reconciliation, or fleet rollout.
 
@@ -160,5 +162,24 @@ The platform is implementation-reconstructable when another team can define arti
 ← [Distributed AI Serving Data Plane](05_Distributed_AI_Serving_Data_Plane_and_State_Implementation_Blueprint.md) · [SoC/Chiplet AI Index](00_Index.md)
 
 ---
+
+## Design check
+
+Validate compatibility before admitting work. Exercise rollback with live requests and check that incompatible state is drained, translated or rejected explicitly.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| CI/CD | continuous integration/continuous deployment |
+| CPU | central processing unit |
+| ECC | error-correcting code |
+| GPU | graphics processing unit |
+| KV cache | key-value cache |
+| NPU | neural processing unit |
+| SLO | service-level objective |
+| TPOT | time per output token |
+| TTFT | time to first token |
 
 ⬅ prev [Distributed AI Serving Data-Plane and State Implementation Blueprint](05_Distributed_AI_Serving_Data_Plane_and_State_Implementation_Blueprint.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md)

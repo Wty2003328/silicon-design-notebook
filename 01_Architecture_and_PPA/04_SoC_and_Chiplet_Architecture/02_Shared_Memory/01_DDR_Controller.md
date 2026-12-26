@@ -1,25 +1,20 @@
 # Double Data Rate (DDR) Memory Controller — Why Dynamic RAM Needs a Scheduler
 
-> **First-time reader orientation:** Dynamic random-access memory (DRAM) stores bits as charge that must be sensed and refreshed. Double data rate interfaces transfer data on both clock edges. A memory controller translates read/write requests into legal activate, read, write, precharge, and refresh commands while scheduling banks to balance latency, locality, fairness, and bandwidth.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); system on chip (SoC); register-transfer level (RTL);
-> memory-level parallelism (MLP); design-space exploration (DSE); out-of-order (OoO); reorder buffer (ROB); static random-access memory (SRAM);
-> dynamic random-access memory (DRAM); high-bandwidth memory (HBM); error-correcting code (ECC); single-error correction, double-error detection (SECDED); quality of service (QoS);
-> direct memory access (DMA); Advanced eXtensible Interface (AXI); Advanced High-performance Bus (AHB); Advanced Peripheral Bus (APB); Coherent Hub Interface (CHI);
-> first come, first served (FCFS); dynamic voltage and frequency scaling (DVFS); Compute Express Link (CXL); Peripheral Component Interconnect Express (PCIe); reliability, availability, and serviceability (RAS);
-> complementary metal-oxide-semiconductor (CMOS); finite-state machine (FSM); artificial intelligence (AI); exclusive OR (XOR); non-uniform memory access (NUMA);
-> physical-layer interface (PHY); kilobyte (KB); gigabyte (GB).
+**A read targets the wrong open row in a DRAM bank. Which commands are needed?**
 
-> **Prerequisites:** [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) (the 1T1C cell, charge sharing, sense amplifier, refresh *physics* this page treats as given), [CMOS_Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (signal integrity, the power-grid droop that timing constraints protect), [Cache_Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (the row buffer read as a one-entry cache).
-> **Hands off to:** [DRAM_Simulators](../06_Simulation/01_DRAM_Simulators.md) (the same timing, policies, and queueing turned into an executable model), [AHB_AXI_APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) (the AXI/CHI bus the requestors arrive on), [CPU_Architecture](../../01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) (the memory stalls this latency becomes).
+Dynamic random-access memory (DRAM) stores bits as charge that must be sensed and refreshed. Double data rate interfaces transfer data on both clock edges. A memory controller translates read/write requests into legal activate, read, write, precharge, and refresh commands while scheduling banks to balance latency, locality, fairness, and bandwidth.
+
+> **Prerequisites** · [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) (the 1T1C cell, charge sharing, sense amplifier, refresh *physics* this page treats as given), [CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (signal integrity, the power-grid droop that timing constraints protect), [Cache Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (the row buffer read as a one-entry cache).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 **"Random Access Memory" is a lie for DRAM.** The load/store abstraction the core issues — a flat array with uniform latency and no history — describes an SRAM. A DRAM *device* is a stateful, timing-constrained, self-erasing, shared analog machine, and it violates every clause of the flat-RAM contract: its access latency depends on what it did last, its commands are illegal unless spaced by device physics, reading it destroys the data, its cells forget on a millisecond clock, and one channel is fought over by every core, the GPU, and the DMA (direct memory access) engines at once.
 
-The memory controller is the entire apparatus that manufactures the flat-RAM illusion on top of that device — and the *imperfection* of the illusion **is** the memory-system performance model. This page derives the controller from the four ways DRAM breaks the abstraction (§1), then builds up the structures each break forces: the bank as a state machine whose row-hit/miss/conflict split sets the whole cost model (§2), the Joint Electron Device Engineering Council (JEDEC) timing constraints as the *physics each one protects* rather than a parameter table (§3), open-vs-closed page as a locality *prediction* (§4), first-ready, first-come, first-served (FR-FCFS) scheduling as the resolution of a locality-vs-fairness trade (§5), refresh as a mandatory background tax (§6), and the achieved-bandwidth-and-loaded-latency model that ties it together with the same queueing intuition the ROB (reorder buffer) uses (§7). ECC/RAS (reliability, availability, serviceability) (§8) and DDR5/low-power DDR generation 5X (LPDDR5X) (§9) close it out as concepts. What is deliberately *cut*: the command-encoding truth tables, the per-signal pin lists, the controller-FSM RTL, and the address-bit dumps — none of them teach *why* the controller is shaped the way it is. The executable form of everything here lives on the [DRAM_Simulators](../06_Simulation/01_DRAM_Simulators.md) page; this page is the hardware and the physics.
+The memory controller is the entire apparatus that manufactures the flat-RAM illusion on top of that device — and the *imperfection* of the illusion **is** the memory-system performance model. This page derives the controller from the four ways DRAM breaks the abstraction (§1), then builds up the structures each break forces: the bank as a state machine whose row-hit/miss/conflict split sets the whole cost model (§2), the Joint Electron Device Engineering Council (JEDEC) timing constraints as the *physics each one protects* rather than a parameter table (§3), open-vs-closed page as a locality *prediction* (§4), first-ready, first-come, first-served (FR-FCFS) scheduling as the resolution of a locality-vs-fairness trade (§5), refresh as a mandatory background tax (§6), and the achieved-bandwidth-and-loaded-latency model that ties it together with the same queueing intuition the ROB (reorder buffer) uses (§7). ECC/RAS (reliability, availability, serviceability) (§8) and DDR5/low-power DDR generation 5X (LPDDR5X) (§9) close it out as concepts. What is deliberately *cut*: the command-encoding truth tables, the per-signal pin lists, the controller-FSM RTL, and the address-bit dumps — none of them teach *why* the controller is shaped the way it is. The executable form of everything here lives on the [DRAM Simulators](../06_Simulation/01_DRAM_Simulators.md) page; this page is the hardware and the physics.
 
 ---
 
@@ -80,7 +75,7 @@ flowchart TB
 
 ### 2.1 Why the row buffer exists at all
 
-The row buffer is not a cache someone *added* for speed — it is the **sense-amplifier array, which is mandatory**, repurposed. A DRAM read is destructive charge sharing: a cell's tiny storage capacitor ($C_s \approx 20\text{–}30$ fF) dumps onto a much larger bitline capacitance ($C_{bl} \gg C_s$), developing only tens of millivolts, which a cross-coupled sense amp must regeneratively latch to full rail before anything is readable ([SoC/chiplet DRAM physical implementation](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md#3-dram-1t1c-sensing-and-refresh)). Having paid to sense an *entire row* (~8 KB) at once, leaving it latched to serve further column accesses is free spatial locality. So the row buffer is the physical consequence of the sense operation, and it behaves as **a fully-associative cache of exactly one entry per bank** — the analogy the [Cache_Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) page makes rigorous.
+The row buffer is not a cache someone *added* for speed — it is the **sense-amplifier array, which is mandatory**, repurposed. A DRAM read is destructive charge sharing: a cell's tiny storage capacitor ($C_s \approx 20\text{–}30$ fF) dumps onto a much larger bitline capacitance ($C_{bl} \gg C_s$), developing only tens of millivolts, which a cross-coupled sense amp must regeneratively latch to full rail before anything is readable ([SoC/chiplet DRAM physical implementation](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md#3-dram-1t1c-sensing-and-refresh)). Having paid to sense an *entire row* (~8 KB) at once, leaving it latched to serve further column accesses is free spatial locality. So the row buffer is the physical consequence of the sense operation, and it behaves as **a fully-associative cache of exactly one entry per bank** — the analogy the [Cache Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) page makes rigorous.
 
 ### 2.2 The bank FSM and the three cases that are the whole cost model
 
@@ -136,13 +131,9 @@ Everything else on this page is a lever on the ratio of these three cases. A hit
 
 A datasheet lists dozens of `t`-parameters; memorizing them teaches nothing. Every one is a guard that says *"a physical event must finish before the next command is safe,"* and there are only a few distinct physical events. Learn the events and the parameters follow — and, crucially, so does *which knob moves which number*.
 
-```wavedrom
-{ "signal": [
-  { "name": "CK",  "wave": "p..........." },
-  { "name": "CMD", "wave": "x3..4.....5x", "data": ["ACT", "READ", "PRE"] },
-  { "name": "DQ",  "wave": "x.......3..x", "data": ["read burst"] }
-], "head": { "text": "Qualitative row read: ACT → tRCD → READ → CL → DQ burst → PRE" } }
-```
+![Qualitative row read: ACT → tRCD → READ → CL → DQ burst → PRE](../../../figures/timing/040-ddr-controller.svg)
+
+Qualitative row read: ACT → tRCD → READ → CL → DQ burst → PRE
 
 The empty command slots are enforced delays, not idle work the controller may freely reclaim: `ACT` must precede `READ` by at least $t_{RCD}$, data follows `READ` after column latency (CL), and `PRE` is legal only after restoration and bus-related constraints permit closing the row. The waveform is qualitative; the exact cycle counts come from the selected memory speed bin and command mode.
 
@@ -372,7 +363,7 @@ $$
 \bar{T}_{load}=\frac{\bar{T}_{service}}{1-\rho}
 $$
 
-where $\bar{T}_{service}$ = mean time to actually serve a request once at the head and $\rho$ = offered load ÷ service rate. As traffic approaches saturation the $1/(1-\rho)$ term explodes: at $\rho=0.8$ the loaded latency is $5\times$ the service time, pushing an effective ~28 ns service toward ~100+ ns of observed latency. **This queueing singularity is the memory wall** — bandwidth and latency are not independent, and a memory system run near its bandwidth limit delivers punishing latency. It is exactly why big OoO windows exist (to tolerate the *loaded* latency, not the datasheet latency) and why a fixed-latency memory model is optimistic by construction — the point the [DRAM_Simulators](../06_Simulation/01_DRAM_Simulators.md) page formalizes as the reason cycle-level DRAM models exist at all.
+where $\bar{T}_{service}$ = mean time to actually serve a request once at the head and $\rho$ = offered load ÷ service rate. As traffic approaches saturation the $1/(1-\rho)$ term explodes: at $\rho=0.8$ the loaded latency is $5\times$ the service time, pushing an effective ~28 ns service toward ~100+ ns of observed latency. **This queueing singularity is the memory wall** — bandwidth and latency are not independent, and a memory system run near its bandwidth limit delivers punishing latency. It is exactly why big OoO windows exist (to tolerate the *loaded* latency, not the datasheet latency) and why a fixed-latency memory model is optimistic by construction — the point the [DRAM Simulators](../06_Simulation/01_DRAM_Simulators.md) page formalizes as the reason cycle-level DRAM models exist at all.
 
 ---
 
@@ -405,7 +396,13 @@ When one channel is not enough, three approaches extend the controller's reach w
 
 ---
 
-## Numbers to memorize
+## How a controller chooses the next DRAM command
+
+Keep per-bank row state and earliest legal command times. Filter out commands that violate a bank, bank-group, bus or refresh constraint. Rank only legal candidates by the scheduling policy. After issue, update all affected deadlines.
+
+**Try it.** A row hit is ready at 12. An older request needs a precharge legal at 14. A ready-first scheduler can issue the hit at 12, but that read can move the precharge deadline. Log the blocking timing rule and the oldest request age after each decision.
+
+## Estimates and design rules
 
 Load-bearing values for DDR4-3200 and DDR5-5600, with the reason each matters. Timings in ns unless noted.
 
@@ -452,10 +449,58 @@ Load-bearing values for DDR4-3200 and DDR5-5600, with the reason each matters. T
 
 ---
 
+## Design check
+
+Close the old row when permitted, activate the new row and issue the read after the required delay. Compare with a hit that skips the first two commands.
+
+**Read next**
+
+- [DRAM Simulators](../06_Simulation/01_DRAM_Simulators.md) (the same timing, policies, and queueing turned into an executable model)
+- [AHB AXI APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) (the AXI/CHI bus the requestors arrive on)
+- [CPU Architecture](../../01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) (the memory stalls this latency becomes)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AHB | Advanced High-performance Bus |
+| AI | artificial intelligence |
+| APB | Advanced Peripheral Bus |
+| AXI | Advanced eXtensible Interface |
+| CHI | Coherent Hub Interface |
+| CMOS | complementary metal-oxide-semiconductor |
+| CPU | central processing unit |
+| CXL | Compute Express Link |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| DSE | design-space exploration |
+| DVFS | dynamic voltage and frequency scaling |
+| ECC | error-correcting code |
+| FCFS | first come, first served |
+| FSM | finite-state machine |
+| GB | gigabyte |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| KB | kilobyte |
+| MLP | memory-level parallelism |
+| NPU | neural processing unit |
+| NUMA | non-uniform memory access |
+| OoO | out-of-order |
+| PCIe | Peripheral Component Interconnect Express |
+| PHY | physical-layer interface |
+| QoS | quality of service |
+| RAS | reliability, availability, and serviceability |
+| ROB | reorder buffer |
+| RTL | register-transfer level |
+| SECDED | single-error correction, double-error detection |
+| SoC | system on chip |
+| SRAM | static random-access memory |
+| XOR | exclusive OR |
+
 ## Cross-references
 
-- **Down the stack (what this controller is built on):** [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) — the 1T1C cell, charge sharing, sense amplifier, and refresh physics that §2–§3 treat as timing constants; [CMOS_Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) — the signal integrity and power-grid droop that $t_{RCD}$, $t_{RP}$, and $t_{FAW}$ protect (§3).
-- **Up the stack (what builds on it):** [DRAM_Simulators](../06_Simulation/01_DRAM_Simulators.md) — the same bank FSM, JEDEC guards, FR-FCFS, and queueing model as an *executable* cycle-level tool (its §8 formalizes §7.3 here); [Cache_Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) — the row buffer as a one-entry cache and the 64 B line that sets burst granularity (§9.1); [OoO_Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) — the ROB/MLP window sized against the *loaded* DRAM latency of §7.3; [AHB_AXI_APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) — the AXI/CHI interface and `AxQOS` the requestors and §5.2 QoS ride on; [CPU_Architecture](../../01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) — where this latency becomes a pipeline stall.
+- **Down the stack (what this controller is built on):** [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) — the 1T1C cell, charge sharing, sense amplifier, and refresh physics that §2–§3 treat as timing constants; [CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) — the signal integrity and power-grid droop that $t_{RCD}$, $t_{RP}$, and $t_{FAW}$ protect (§3).
+- **Up the stack (what builds on it):** [DRAM Simulators](../06_Simulation/01_DRAM_Simulators.md) — the same bank FSM, JEDEC guards, FR-FCFS, and queueing model as an *executable* cycle-level tool (its §8 formalizes §7.3 here); [Cache Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) — the row buffer as a one-entry cache and the 64 B line that sets burst granularity (§9.1); [OoO Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) — the ROB/MLP window sized against the *loaded* DRAM latency of §7.3; [AHB AXI APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) — the AXI/CHI interface and `AxQOS` the requestors and §5.2 QoS ride on; [CPU Architecture](../../01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) — where this latency becomes a pipeline stall.
 - **Adjacent:** [SoC/chiplet workload and performance methods](../00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md) uses these delivered-bandwidth, latency, bank-parallelism, and queueing mechanisms in system design-space exploration; [GPU Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) and [NPU Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) apply GDDR/HBM and LPDDR variants under different bandwidth/energy objectives.
 
 ---

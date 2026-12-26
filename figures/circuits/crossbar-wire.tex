@@ -1,0 +1,10 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[scale=1.0]
+  \draw (0,0) to[R=$R_w/2$] (2,0) to[R=$R_w/2$] (4,0);
+  \draw (2,0) to[C=$C_w$] (2,-1.5) node[ground]{};
+  \draw (0,0) node[left] {mux output};
+  \draw (4,0) node[right] {output register};
+\end{circuitikz}
+\end{document}

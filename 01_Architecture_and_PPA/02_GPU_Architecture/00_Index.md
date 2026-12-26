@@ -1,6 +1,6 @@
 # Graphics Processing Unit (GPU) Architecture
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); neural processing unit (NPU); system on chip (SoC); single instruction, multiple threads (SIMT); high-bandwidth memory (HBM); key-value (KV); time to first token (TTFT); time per output token (TPOT).
+[Architecture](../00_Index.md) · [First chapter](00_Design_Methodology/01_GPU_Workloads_Performance_and_DSE.md) · [How the tools work](../../Tool_Theory.md)
 
 A GPU is a throughput-oriented processor: it keeps many threads resident so another ready group can run while one waits. This book keeps the core, high-bandwidth memory, multi-GPU communication, and GPU simulation together because their limits are coupled.
 
@@ -41,3 +41,16 @@ flowchart LR
 ---
 
 ← [CPU Architecture](../01_CPU_Architecture/00_Index.md) · [Architecture book](../00_Index.md) · [NPU Architecture](../03_NPU_Architecture/00_Index.md) →
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CPU | central processing unit |
+| HBM | high-bandwidth memory |
+| KV | key-value |
+| NPU | neural processing unit |
+| SIMT | single instruction, multiple threads |
+| SoC | system on chip |
+| TPOT | time per output token |
+| TTFT | time to first token |

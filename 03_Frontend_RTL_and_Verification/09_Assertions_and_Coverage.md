@@ -1,5 +1,9 @@
 # SystemVerilog Assertions and Coverage — Observability and Completeness
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A request-implies-response assertion never fails. Has a request ever occurred?**
+
 ```mermaid
 flowchart TD
     REQ["requirement"] --> PROP["temporal property / assertion"]
@@ -15,12 +19,11 @@ flowchart TD
     FIX --> DUT
 ```
 
-> **Prerequisites:** [Data_Types_and_Basics](02_Data_Types_and_Basics.md) and [Procedural_Processes_and_IPC](03_Procedural_Processes_and_IPC.md) (the language, the 4-state `x`, and the event scheduler these mechanisms sample), [OOP_and_Randomization](08_OOP_and_Randomization.md) (the constrained-random stimulus that fills functional coverage).
-> **Hands off to:** [UVM_Methodology](10_UVM_Methodology.md) (the testbench that orchestrates checkers and collectors), [Verification_Planning_and_Coverage_Closure](11_Verification_Planning_and_Coverage_Closure.md) (the closure loop that consumes coverage), [Formal_Verification](12_Formal_Verification.md) (where an assertion becomes a proof target instead of a monitor).
+> **Prerequisites** · [Data Types and Basics](02_Data_Types_and_Basics.md) and [Procedural Processes and IPC](03_Procedural_Processes_and_IPC.md) (the language, the 4-state `x`, and the event scheduler these mechanisms sample), [OOP and Randomization](08_OOP_and_Randomization.md) (the constrained-random stimulus that fills functional coverage).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A directed test that passes tells you almost nothing. It says *one* stimulus produced *no error you happened to be watching for* — and both halves of that sentence are blind spots. This page is about the two mechanisms that close them, and it treats them as duals, not as a list of syntax:
 
@@ -28,7 +31,7 @@ A directed test that passes tells you almost nothing. It says *one* stimulus pro
 
 - **Passing tests say nothing about what you did *not* exercise.** A green regression is silent about the FIFO-full-during-reset corner you never hit. **Coverage** measures which behaviors the stimulus actually reached, converting "the tests pass" into the far stronger "we know what we tested." This is a **completeness** problem, and coverage is the map of where the stimulus has and has not been.
 
-Everything below is derived from those two purposes. The old version of this page was a signal-and-operator reference — every repetition operator, every `$past` gating form, three full protocol-checker modules, a 170-line AXI4 dump. That content is *lookup*, not understanding; the operator table belongs in the LRM, and the mechanical closure loop belongs in [Verification_Planning](11_Verification_Planning_and_Coverage_Closure.md). Here we build the concepts a senior engineer reasons *with*: why an assertion localizes a bug, why it is simultaneously a spec and a formal target, why 100% code coverage is necessary but not sufficient, and why coverage closure is a coupon-collector problem that random simulation cannot finish on its own.
+Everything below is derived from those two purposes. The old version of this page was a signal-and-operator reference — every repetition operator, every `$past` gating form, three full protocol-checker modules, a 170-line AXI4 dump. That content is *lookup*, not understanding; the operator table belongs in the LRM, and the mechanical closure loop belongs in [Verification Planning](11_Verification_Planning_and_Coverage_Closure.md). Here we build the concepts a senior engineer reasons *with*: why an assertion localizes a bug, why it is simultaneously a spec and a formal target, why 100% code coverage is necessary but not sufficient, and why coverage closure is a coupon-collector problem that random simulation cannot finish on its own.
 
 ---
 
@@ -223,7 +226,7 @@ property p_no_ovf;    @(posedge clk) disable iff(!rst_n) full  |-> !wr_en;      
 property p_vld_stbl;  @(posedge clk) disable iff(!rst_n) (vld && !rdy) |=> vld;      endproperty   // handshake
 ```
 
-(The `disable iff(!rst_n)` clause exempts reset — a standard reset gate; the AXI valid/ready contract these encode lives in [AHB_AXI_APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md).)
+(The `disable iff(!rst_n)` clause exempts reset — a standard reset gate; the AXI valid/ready contract these encode lives in [AHB AXI APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md).)
 
 Where assertions **do not** pay: deep *datapath* correctness — "did this 3,000-cycle DSP pipeline compute the right transform?" is not a local temporal invariant, and forcing it into SVA is painful. That is a **scoreboard / reference-model** job: mirror the DUT in behavioral code and compare results (the FIFO data-integrity check is the small end of this — a `queue` reference model comparing read data against expected). Assertions check *rules*; reference models check *values*. Knowing which a property is keeps you from abusing either.
 
@@ -325,7 +328,7 @@ $$
 \text{run random} \;\to\; \text{measure coverage} \;\to\; \text{find holes} \;\to\; \underbrace{\text{tighten constraints / add directed test}}_{\text{raise }p\text{ for that bin}} \;\to\; \text{repeat}
 $$
 
-Each hole is diagnosed (is it *reachable*? if not, `ignore_bins` it with justification; if so, what stimulus reaches it?) and closed by *raising the probability* of the missing behavior — biasing constraints toward it, or writing a directed test that hits it deterministically ($p=1$). That is how verification *ends*: not when random runs stop failing, but when the curated, reachable coverage model is full. The full triage decision tree and sign-off criteria are the subject of [Verification_Planning_and_Coverage_Closure](11_Verification_Planning_and_Coverage_Closure.md) §3, §5; the concept to carry there is that closure is a *sampling* problem with a heavy tail, which is why it needs directed intervention and cannot be brute-forced.
+Each hole is diagnosed (is it *reachable*? if not, `ignore_bins` it with justification; if so, what stimulus reaches it?) and closed by *raising the probability* of the missing behavior — biasing constraints toward it, or writing a directed test that hits it deterministically ($p=1$). That is how verification *ends*: not when random runs stop failing, but when the curated, reachable coverage model is full. The full triage decision tree and sign-off criteria are the subject of [Verification Planning and Coverage Closure](11_Verification_Planning_and_Coverage_Closure.md) §3, §5; the concept to carry there is that closure is a *sampling* problem with a heavy tail, which is why it needs directed intervention and cannot be brute-forced.
 
 ---
 
@@ -357,7 +360,13 @@ A property with an assertion *and* a cover on its antecedent is the fully-formed
 
 ---
 
-## 6. Numbers to memorize
+## How a temporal assertion runs
+
+Each triggering sample starts a separate obligation. A monitor tracks the allowed response window for every live attempt and discards completed attempts. The implication can pass vacuously when no sample triggers it.
+
+**Try it.** For a response required one or two cycles later, requests at 4 and 5 create windows 5–6 and 6–7. An untagged response at 6 may satisfy both. Use transaction identity or a queue if responses must be one-to-one.
+
+## 6. Estimates and design rules
 
 | Concept | Value / rule | Why (section) |
 |---|---|---|
@@ -379,11 +388,21 @@ A property with an assertion *and* a cover on its antecedent is the fully-formed
 
 ---
 
+## Design check
+
+Cover the triggering request and the complete sequence. Disable the responder in a negative test and confirm that the property can fail.
+
+**Read next**
+
+- [UVM Methodology](10_UVM_Methodology.md) (the testbench that orchestrates checkers and collectors)
+- [Verification Planning and Coverage Closure](11_Verification_Planning_and_Coverage_Closure.md) (the closure loop that consumes coverage)
+- [Formal Verification](12_Formal_Verification.md) (where an assertion becomes a proof target instead of a monitor)
+
 ## Cross-references
 
-- **Down the stack (what these mechanisms observe and are built from):** [RTL_Design_Methodology](01_RTL_Design_Methodology.md) (the DUT whose invariants become assertions), [Data_Types_and_Basics](02_Data_Types_and_Basics.md) (the 4-state `x` that `$isunknown` checks), [Procedural_Processes_and_IPC](03_Procedural_Processes_and_IPC.md) (the event scheduler and regions that define *sampled* semantics), [AHB_AXI_APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) (the valid/ready protocol contract the interface assertions of §3 encode).
-- **Up the stack (what builds on this):** [OOP_and_Randomization](08_OOP_and_Randomization.md) (the constrained-random stimulus that fills the coverage model of §4), [UVM_Methodology](10_UVM_Methodology.md) (the components — subscribers, scoreboards — that orchestrate checkers and collectors), [Verification_Planning_and_Coverage_Closure](11_Verification_Planning_and_Coverage_Closure.md) (the vplan and the closure loop of §4.4), [Formal_Verification](12_Formal_Verification.md) (the same assertions proven exhaustively, and true unbounded liveness, §2.4–2.5).
-- **Adjacent / prerequisite:** [Async_Design_and_CDC](06_Async_Design_and_CDC.md) (the metastability physics behind CDC checks — assert in the *destination* domain, after the synchronizer, never on the metastable crossing net), [Lint_CDC_RDC_Signoff](07_Lint_CDC_RDC_Signoff.md) (static structural checking, the complement to these dynamic assertions), [Gate_Level_Sim_and_Emulation](13_Gate_Level_Sim_and_Emulation.md) (where a subset of assertions carries into gate-level and emulation runs).
+- **Down the stack (what these mechanisms observe and are built from):** [RTL Design Methodology](01_RTL_Design_Methodology.md) (the DUT whose invariants become assertions), [Data Types and Basics](02_Data_Types_and_Basics.md) (the 4-state `x` that `$isunknown` checks), [Procedural Processes and IPC](03_Procedural_Processes_and_IPC.md) (the event scheduler and regions that define *sampled* semantics), [AHB AXI APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) (the valid/ready protocol contract the interface assertions of §3 encode).
+- **Up the stack (what builds on this):** [OOP and Randomization](08_OOP_and_Randomization.md) (the constrained-random stimulus that fills the coverage model of §4), [UVM Methodology](10_UVM_Methodology.md) (the components — subscribers, scoreboards — that orchestrate checkers and collectors), [Verification Planning and Coverage Closure](11_Verification_Planning_and_Coverage_Closure.md) (the vplan and the closure loop of §4.4), [Formal Verification](12_Formal_Verification.md) (the same assertions proven exhaustively, and true unbounded liveness, §2.4–2.5).
+- **Adjacent / prerequisite:** [Async Design and CDC](06_Async_Design_and_CDC.md) (the metastability physics behind CDC checks — assert in the *destination* domain, after the synchronizer, never on the metastable crossing net), [Lint CDC RDC Signoff](07_Lint_CDC_RDC_Signoff.md) (static structural checking, the complement to these dynamic assertions), [Gate Level Sim and Emulation](13_Gate_Level_Sim_and_Emulation.md) (where a subset of assertions carries into gate-level and emulation runs).
 
 ---
 

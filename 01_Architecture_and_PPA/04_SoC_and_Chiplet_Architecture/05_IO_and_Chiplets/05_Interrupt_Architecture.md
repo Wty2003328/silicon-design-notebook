@@ -1,11 +1,14 @@
 # Interrupt Architecture — from a wire or a message to a running handler
 
-> **Prerequisites:** [High-Speed I/O and Peripheral Protocols](03_High_Speed_IO_and_Peripheral_Protocols.md) — you need the peripheral event sources of its §9-§10 (a first-in-first-out buffer crossing a threshold, a general-purpose input/output pin toggling, a timer comparator firing), the two-flop synchronizer discipline of its §9.4, and the posted-write hazard it names in §10.2. [AHB, AXI, APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) — you need the idea of a posted write that is accepted before it lands, of a register access split into address and data phases, and of a low-speed control bus hanging off a bridge; every register in this page is reached that way.
-> **Hands off to:** [Privileged Architecture, CSRs, and Traps](../../01_CPU_Architecture/01_Core_Foundations/04_Privileged_Architecture_CSRs_and_Traps.md) — it owns everything that happens *inside* the core once this page's controller has raised a request and the core has decided to take it: the control-and-status registers that record the cause, the vector table, the privilege transition, and the return instruction. This page stops at the moment the core acknowledges.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**Why can clearing a pending bit cause an immediate second interrupt?**
+
+> **Prerequisites** · [High-Speed I/O and Peripheral Protocols](03_High_Speed_IO_and_Peripheral_Protocols.md) — you need the peripheral event sources of its §9-§10 (a first-in-first-out buffer crossing a threshold, a general-purpose input/output pin toggling, a timer comparator firing), the two-flop synchronizer discipline of its §9.4, and the posted-write hazard it names in §10.2. [AHB, AXI, APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) — you need the idea of a posted write that is accepted before it lands, of a register access split into address and data phases, and of a low-speed control bus hanging off a bridge; every register in this page is reached that way.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 An interrupt controller is one of the two or three most heavily specified intellectual-property (IP) blocks on a modern system-on-chip (SoC), and it is the one most often treated as a footnote. The Arm Generic Interrupt Controller version 3 architecture specification is several hundred pages. The RISC-V Advanced Interrupt Architecture is two specifications and adds a second, message-based delivery mechanism on top of a wired one. The x86 local Advanced Programmable Interrupt Controller has accreted three generations of programming interface and a fourth for virtualization. None of that complexity is decoration: every clause exists because a simpler design lost an interrupt, took one twice, delivered one to a powered-down core, let a malicious device inject one into another security domain, or deadlocked a fabric.
 
@@ -280,21 +283,12 @@ This is the failure mode that makes edge triggering dangerous, and it has two in
 
 **Cause one: the pulse is narrower than the sampling interval.** A flop clocked at $f$ can only observe a signal that is present at a clock edge. A pulse that begins after one edge and ends before the next is never sampled at all. The rule is unforgiving: **an asynchronous pulse must be at least two destination clock periods wide to be guaranteed captured**, because a pulse of exactly one period may straddle a single edge and violate setup at it, and the flop's resolution then decides the outcome.
 
-```wavedrom
-{ "signal": [
-  {"name": "clk_ctrl",       "wave": "0.1.0.1.0.1.0.1.0.1."},
-  {},
-  {"name": "src_async",      "wave": "0.1......0.1.0......", "node": "..a........b........"},
-  {"name": "meta_q",         "wave": "0.....1...0........."},
-  {"name": "stable_q",       "wave": "0.........1...0....."},
-  {"name": "prev_q",         "wave": "0.............1...0."},
-  {"name": "rise",           "wave": "0.........1...0....."},
-  {"name": "pending_q",      "wave": "0.............1.....", "node": ".............c......"}
- ],
- "edge": ["a~>c capture costs three sampling edges", "b never sampled"],
- "head": {"text": "A pulse shorter than one controller clock period can fall entirely between two sampling edges and is lost with no trace"}
-}
-```
+![A pulse shorter than one controller clock period can fall entirely between two sampling edges and is lost with no trace](../../../figures/timing/069-interrupt-architecture.svg)
+
+A pulse shorter than one controller clock period can fall entirely between two sampling edges and is lost with no trace
+
+- `a~>c` capture costs three sampling edges
+- `b` pulse missed
 
 Read it left to right. The first pulse is two clock periods wide, so it is present at a sampling edge, propagates through the synchronizer, produces a one-cycle `rise`, and sets `pending_q` three sampling edges after it began. The second pulse is half a clock period wide and lands between two edges: `meta_q` never moves, so no `rise` is generated and no pending bit is set. There is no error, no status bit, and no counter anywhere in the system that records this. The event simply did not happen, as far as every piece of logic downstream is concerned. This is the defining property of edge triggering and the reason it must be chosen deliberately rather than by default.
 
@@ -302,20 +296,11 @@ The fixes, in order of preference: **make the source hold the pulse for at least
 
 **Cause two: the clear races the next event.** The second WaveDrom shows a bug that is entirely in software and produces the identical symptom.
 
-```wavedrom
-{ "signal": [
-  {"name": "clk",                     "wave": "p............."},
-  {},
-  {"name": "device event",            "wave": "0.10....10...."},
-  {"name": "controller pending bit",  "wave": "0..1......0...", "node": "...x......y..."},
-  {"name": "handler running",         "wave": "0...1.....0..."},
-  {"name": "handler reads the device","wave": "0....10......."},
-  {"name": "handler clears pending",  "wave": "0........10..."}
- ],
- "edge": ["x~>y one clear erases two events"],
- "head": {"text": "Clear-after-service: an event arriving between the device read and the pending clear is destroyed"}
-}
-```
+![Clear-after-service: an event arriving between the device read and the pending clear is destroyed](../../../figures/timing/070-interrupt-architecture.svg)
+
+Clear-after-service: an event arriving between the device read and the pending clear is destroyed
+
+- `x~>y` one clear erases two events
 
 The handler reads the device's data at cycle 5, a second event arrives at cycle 8, and the handler clears the pending bit at cycle 9. The second event's data was never read and its pending bit is now gone. The miss rate scales with the handler's duration, which is why this bug is load-dependent and why adding a print statement to the handler makes it worse — a diagnostic detail that is often the first real clue. **The rule that removes it: clear the pending bit before servicing the device, not after.** A spurious extra handler invocation (because you cleared a bit for an event you then serviced) is harmless; a lost event is not. Worked problem 6 diagnoses a case where both causes are present at once.
 
@@ -343,24 +328,7 @@ The design rule that follows: **glitch filtering belongs at the pad, debounce be
 
 Multiple devices frequently share one interrupt wire, either because pins are scarce (a board with eight peripherals and four interrupt inputs) or because the protocol mandates it (conventional PCI's four shared, level-triggered, open-drain lines per slot). The electrical realization is a wired-OR: every device can pull the line low, a single pull-up resistor returns it high, and the line is low if *any* device is asserting.
 
-```tikz
-\begin{document}
-\begin{circuitikz}[scale=1.0]
-  \draw (0,4) node[left]{VDD} -- (7,4);
-  \draw (0,0) node[left]{VSS} -- (7,0);
-  \draw (1,4) to[R=$R_{pu}$] (1,2.5);
-  \draw (1,2.5) -- (6.5,2.5) node[right]{nIRQ};
-  \draw (3,1.2) node[nmos](A){};
-  \draw (A.drain) -- (3,2.5);
-  \draw (A.source) -- (3,0);
-  \draw (A.gate) -- (1.8,1.2) node[left]{dev A};
-  \draw (5.5,1.2) node[nmos](B){};
-  \draw (B.drain) -- (5.5,2.5);
-  \draw (B.source) -- (5.5,0);
-  \draw (B.gate) -- (4.3,1.2) node[left]{dev B};
-\end{circuitikz}
-\end{document}
-```
+![Open-drain interrupt line with a common pull-up](../../../figures/circuits/wired-irq.png)
 
 The contract of this circuit is that the line is asserted (low) if either transistor is on, and released (high) only when both are off. That is precisely the OR of two conditions with no active driver contention — which is the whole reason open-drain is used for shared lines instead of push-pull, where two drivers fighting would produce a short. The trade-off is that the rise time is set by $R_{pu}$ and the total line capacitance, exactly as in the I2C analysis of [High-Speed I/O and Peripheral Protocols](03_High_Speed_IO_and_Peripheral_Protocols.md) §9.1: adding devices adds capacitance, slows the rise, and eventually pushes the deassertion edge past the point where the controller can see the line return high between two interrupts.
 
@@ -1698,7 +1666,7 @@ Everything from here on belongs to [Privileged Architecture, CSRs, and Traps](..
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1943,12 +1911,18 @@ Note what the corrected design looks like: drain-until-empty plus clear-before-s
 
 ---
 
+## Design check
+
+For a level-sensitive source, the device condition may still be asserted. Trace device service, deassertion and controller completion in the specified order.
+
+**Read next** · [Privileged Architecture, CSRs, and Traps](../../01_CPU_Architecture/01_Core_Foundations/04_Privileged_Architecture_CSRs_and_Traps.md) — it owns everything that happens *inside* the core once this page's controller has raised a request and the core has decided to take it: the control-and-status registers that record the cause, the vector table, the privilege transition, and the return instruction. This page stops at the moment the core acknowledges.
+
 ## Cross-references
 
 - **Down the stack (what this consumes):** [High-Speed I/O and Peripheral Protocols](03_High_Speed_IO_and_Peripheral_Protocols.md) — the peripheral event sources of §9-§10, the synchronizer discipline of §9.4, and the posted-write hazard its §10.2 names; this page supersedes that subsection's treatment of the controller. [AHB, AXI, APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) — every register in this page is reached over that bus, and the posted-write model behind §3.5 and §11.3 is derived there. [QoS, Ordering, and I/O Coherence](01_QoS_Ordering_and_IO_Coherence.md) — owns the fabric ordering that makes §4.2 work, the service classes that §11.4 needs for interrupt writes, and the IOMMU interaction behind §5.8 and §13.1. [Async Design and CDC](../../../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) — the synchronizer and its mean-time-between-failures argument, assumed throughout §3. [Logic Building Blocks](../../../00_Fundamentals/02_Logic_Building_Blocks.md) — the priority encoder and leading-zero counter that §14.2 sizes.
 - **Up the stack (what consumes this):** [Privileged Architecture, CSRs, and Traps](../../01_CPU_Architecture/01_Core_Foundations/04_Privileged_Architecture_CSRs_and_Traps.md) — takes the request line and the acknowledge/completion operations and owns everything inside the core from there: cause registers, vectoring, privilege transition, and return. [Retirement, Recovery, and Precise State](../../01_CPU_Architecture/03_Out_of_Order_Backend/03_Retirement_Recovery_and_Precise_State.md) — owns how a pipeline chooses an instruction boundary and takes a precise trap, and the machine-check path for the imprecise events of §1.5. [TLB and Virtual Memory](../../01_CPU_Architecture/05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) — the shootdown cost model that makes inter-processor interrupt latency a memory-management parameter (§10.4). [Page Walkers, IOMMUs and Virtualization](../../01_CPU_Architecture/05_Virtual_Memory/02_Page_Walkers_IOMMUs_and_Virtualization.md) — the translation machinery the ITS and interrupt remapping parallel. [RISC-V ISA](../../01_CPU_Architecture/01_Core_Foundations/02_RISC_V_ISA.md) — the trap CSRs and the CLINT/PLIC bounds that §6 builds on.
 - **Adjacent (where this lands in someone else's flow):** [PCI Express Protocol Deep Dive](04_PCIe_Protocol_Deep_Dive.md) §11 — owns MSI and MSI-X as PCIe capabilities, the vector table, and the pending bit array; this page owns what happens to the message after it lands. [Memory Consistency and Atomics](../../01_CPU_Architecture/06_Coherence_and_Consistency/02_Memory_Consistency_and_Atomics.md) — the barriers behind the read-back rule of §3.5 and the exclusive-monitor livelock of §11.6. [Routing, Flow Control and Deadlock](../04_On_Chip_Networks/02_Routing_Flow_Control_and_Deadlock.md) — the dependency-cycle theory behind §11.6. [Low-Power Architecture and Domain Partitioning](../../../02_Power_and_Low_Power/03_Low_Power_Architecture_and_Domain_Partitioning.md) and [Power Reduction Techniques](../../../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) — the retention, gating, and break-even machinery of §12. [Hardware Security Architecture](../../../08_Cross_Cutting_Engineering/01_Hardware_Security_Architecture.md) — the world model and the attack surface of §13. [Functional Safety and Reliability Engineering](../../../08_Cross_Cutting_Engineering/02_Functional_Safety_and_Reliability_Engineering.md) — the protected-source and escalation arguments of §13.7. [IP Reuse, Integration and Register Automation](../../../08_Cross_Cutting_Engineering/04_IP_Reuse_Integration_and_Register_Automation.md) — how the register map of §15.3 should be generated. [Assertions and Coverage](../../../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md), [Verification Planning and Coverage Closure](../../../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md), and [Formal Verification](../../../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) — the methodology behind §14.4 and §14.5. [Tapeout and Post-Silicon Bringup](../../../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) and the [Full-Chip Integration, Verification and Bringup Blueprint](../08_Implementation_Blueprints/03_Full_Chip_Integration_Verification_and_Bringup_Blueprint.md) — where §14.6's ladder is actually walked. [Architecture and PPA interview questions](../../../interview_prep/01_Architecture_and_PPA_Questions.md) and the [Glossary](../../../Glossary.md).
-- **Section index:** [00_Index](00_Index.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

@@ -1,15 +1,16 @@
 # Topology Selection and Performance Analysis — predicting a network's throughput before you build it
 
-> **First-time reader orientation:** A topology is the graph of routers and channels. Its quality is not a picture but a set of numbers: how many hops a packet takes, how much traffic each channel must carry, how many wires the graph demands across the middle of the die, and how much silicon the routers cost. This page derives those numbers, shows how to compute the throughput a topology can deliver *under a stated traffic pattern* before any RTL exists, and turns that computation into a selection procedure.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** network on chip (NoC); virtual channel (VC); virtual network (VN); dimension-order routing (DOR); uniform random (UR); universal globally-adaptive load-balanced routing (UGAL); randomized oblivious multi-phase minimal routing (ROMM); back end of line (BEOL — the metal stack above the transistors); non-default rule (NDR); through-silicon via (TSV); wavelength-division multiplexing (WDM); memory controller (MC); last-level cache (LLC); home node (HN); coherent mesh network (CMN); Coherent Hub Interface (CHI); Advanced eXtensible Interface (AXI); Universal Chiplet Interconnect Express (UCIe); die-to-die (D2D); electronic design automation (EDA); register-transfer level (RTL); static timing analysis (STA); mixed-integer linear program (MILP); dynamic random-access memory (DRAM); joule (J); picojoule (pJ); gigabit per second (Gb/s); gigabyte per second (GB/s); terabyte per second (TB/s).
+**Which is faster, a shorter path with long wires or a longer path with short links?**
 
-> **Prerequisites:** [Network on Chip](01_Network_on_Chip.md) (why a bus and a crossbar stop scaling, what bisection and diameter mean, the zero-load latency formula this page decomposes), [Routing, Flow Control, and Deadlock](02_Routing_Flow_Control_and_Deadlock.md) (the deadlock theorems that decide whether a topology's *required* routing is legal, and the credit/VC machinery whose cost this page prices).
-> **Hands off to:** [Router Microarchitecture](03_Router_Microarchitecture.md) (implements the router radix, channel width, and VC count this page's selection produces, and determines what fraction of ideal throughput is actually delivered), [NoC and Coherence Simulation](../../01_CPU_Architecture/08_Simulation/02_NoC_and_Coherence_Simulation.md) (measures the curve whose *analytical prediction* this page owns — simulation validates this model, it does not replace it).
+A topology is the graph of routers and channels. Its quality is not a picture but a set of numbers: how many hops a packet takes, how much traffic each channel must carry, how many wires the graph demands across the middle of the die, and how much silicon the routers cost. This page derives those numbers, shows how to compute the throughput a topology can deliver *under a stated traffic pattern* before any RTL exists, and turns that computation into a selection procedure.
+
+> **Prerequisites** · [Network on Chip](01_Network_on_Chip.md) (why a bus and a crossbar stop scaling, what bisection and diameter mean, the zero-load latency formula this page decomposes), [Routing, Flow Control, and Deadlock](02_Routing_Flow_Control_and_Deadlock.md) (the deadlock theorems that decide whether a topology's *required* routing is legal, and the credit/VC machinery whose cost this page prices).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 There is a question every interconnect engineer is asked in the first week of a project and cannot answer by simulation, because at that point nothing exists to simulate: *given 256 agents, this floorplan, this metal stack, and this traffic, which topology should we build, and what throughput will it sustain?* The honest answer is a number with an error bar, and it comes from a calculation that takes about twenty minutes with a pencil. That calculation is **channel load analysis**: for a stated traffic pattern and routing function, find the most heavily loaded channel in the network, and divide its bandwidth by that load. The result, $\Theta_{ideal} = b/\gamma_{max}$, is the throughput ceiling of the topology-plus-routing pair, independent of buffers, allocators, clock frequency, and every microarchitectural detail. It is the number a simulation must be *validated against*, not the number a simulation produces.
 
@@ -245,17 +246,7 @@ The near-invariance of the first three is not luck. Total wire is $\sum \ell_c w
 
 The link cost above assumed a wire can simply be made longer. It cannot, without repeaters. A wire of length $\ell$ with per-micron resistance $r$ and capacitance $c$ behaves as a distributed RC ladder:
 
-```tikz
-\begin{document}
-\begin{circuitikz}[scale=1.0]
-  \draw (0,0) node[left]{$v_{in}$} to[R=$r\Delta$] (2,0)
-        to[R=$r\Delta$] (4,0) to[R=$r\Delta$] (6,0) node[right]{$v_{out}$};
-  \draw (2,0) to[C=$c\Delta$] (2,-1.5) node[ground]{};
-  \draw (4,0) to[C=$c\Delta$] (4,-1.5) node[ground]{};
-  \draw (6,0) to[C=$c\Delta$] (6,-1.5) node[ground]{};
-\end{circuitikz}
-\end{document}
-```
+![Distributed RC model of a wire](../../../figures/circuits/repeated-wire.png)
 
 The contract of this figure: each segment of length $\Delta$ contributes series resistance $r\Delta$ and shunt capacitance $c\Delta$, and the Elmore delay of the ladder is $\approx 0.4\,rc\,\ell^2$ — **quadratic in length.** Trace it on M8 ($r=2.3\ \Omega/\mu$m, $c=0.20$ fF/$\mu$m from the stack table): for $\ell=1.25$ mm, $0.4 \times 2.3 \times 0.2\times10^{-15} \times (1250)^2 = 0.29$ ns; double the length to 2.5 mm and the delay is $1.15$ ns, four times larger. The trade-off it illustrates is the reason every long on-chip wire is broken into repeated segments: inserting inverters every few hundred microns makes delay *linear* in length at roughly **0.2–0.4 ns/mm on the 4×/6× tiers**, at the cost of repeater area, repeater power, and a placement blockage every segment. Two consequences propagate through this page. A 1.25 mm mesh link fits a single 0.5 ns cycle at 2 GHz with little margin. A 2.5 mm folded-torus link does not, and needs two cycles or a pipeline flop — which §6.3 shows exactly cancels the torus's hop-count advantage.
 
@@ -613,17 +604,9 @@ The curve is easy to generate incorrectly. The standard protocol:
 
 Point 5 is the one that produces published nonsense, so make it concrete:
 
-```wavedrom
-{ "signal": [
-  {"name": "clk",                "wave": "p........."},
-  {"name": "gen at source",      "wave": "0101010101"},
-  {"name": "inject to network",  "wave": "010101.0.."},
-  {"name": "source queue depth", "wave": "=.=.=.=.=.", "data": ["0","0","1","2","4"]},
-  {"name": "measurement window", "wave": "0..1......"}
- ],
- "head": {"text": "past saturation the injection rate falls below the generation rate and the source queue grows without bound"}
-}
-```
+![past saturation the injection rate falls below the generation rate and the source queue grows without bound](../../../figures/timing/065-topology-selection-and-performance.svg)
+
+past saturation the injection rate falls below the generation rate and the source queue grows without bound
 
 The figure's contract: `gen` is what the experiment asked for and `inject` is what the network took. Trace it — for the first six cycles they match and the source queue stays near zero, so offered equals accepted and the latency sample is meaningful. From cycle seven the network stops accepting every other cycle, `inject` thins out, and the queue depth climbs 1, 2, 4 with no bound. The failure it illustrates: if latency is measured from *generation*, it includes an unbounded source-queue wait and the reported latency diverges even though the network is behaving perfectly; if measured from *injection*, it stays flat and the network looks fine while half the traffic never entered. Both are wrong, and the resolution is to report accepted throughput as the x-axis and generation-to-delivery latency as the y-axis, plotting only points where accepted tracks offered within a few percent.
 
@@ -1305,7 +1288,7 @@ Run these before believing any result, yours or a tool's.
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1503,13 +1486,56 @@ On a 250 W part, A is 10 % of the budget — consistent with the 5–15 % rule, 
 
 ---
 
+## Design check
+
+Add router and link cycles, convert to time at each design’s frequency, then compare under the same offered traffic. Hop count alone misses both effects.
+
+**Read next**
+
+- [Router Microarchitecture](03_Router_Microarchitecture.md) (implements the router radix, channel width, and VC count this page's selection produces, and determines what fraction of ideal throughput is actually delivered)
+- [NoC and Coherence Simulation](../../01_CPU_Architecture/08_Simulation/02_NoC_and_Coherence_Simulation.md) (measures the curve whose *analytical prediction* this page owns — simulation validates this model, it does not replace it)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AXI | Advanced eXtensible Interface |
+| BEOL — the metal stack above the transistors | back end of line |
+| CHI | Coherent Hub Interface |
+| CMN | coherent mesh network |
+| D2D | die-to-die |
+| DOR | dimension-order routing |
+| DRAM | dynamic random-access memory |
+| EDA | electronic design automation |
+| Gb/s | gigabit per second |
+| GB/s | gigabyte per second |
+| HN | home node |
+| J | joule |
+| LLC | last-level cache |
+| MC | memory controller |
+| MILP | mixed-integer linear program |
+| NDR | non-default rule |
+| NoC | network on chip |
+| pJ | picojoule |
+| ROMM | randomized oblivious multi-phase minimal routing |
+| RTL | register-transfer level |
+| STA | static timing analysis |
+| TB/s | terabyte per second |
+| TSV | through-silicon via |
+| UCIe | Universal Chiplet Interconnect Express |
+| UGAL | universal globally-adaptive load-balanced routing |
+| UR | uniform random |
+| VC | virtual channel |
+| VN | virtual network |
+| WDM | wavelength-division multiplexing |
+
 ## Cross-references
 
 - **Down the stack (what this consumes):** [Routing and Parasitic Extraction](../../../05_Backend_Physical_Design/06_Routing_and_Parasitic_Extraction.md) (the metal stack, track pitches, and the 0.2 fF/µm constant that turn a bisection into a wire budget, §2, §11), [Floorplanning and Power Planning](../../../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) (block positions that fix average physical distance, §10, §11.2), [CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the RC wire model behind the repeated-link delay of §2.5), [Power Fundamentals](../../../02_Power_and_Low_Power/01_Power_Fundamentals.md) (the $CV^2$ switching-energy framework of §11.1), [IC Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md) (bump pitch and beachfront density behind §9.1), [Constraints SDC](../../../04_Synthesis/02_Constraints_SDC.md) and [STA](../../../06_Signoff/01_STA.md) (the link pipelining a generated fabric must produce constraints for, §13.1).
 - **Sideways (what this coordinates with):** [Routing, Flow Control, and Deadlock](02_Routing_Flow_Control_and_Deadlock.md) (owns whether a routing function is legal; this page owns how fast it is, §3.5, §7.4), [Router Microarchitecture](03_Router_Microarchitecture.md) (owns the derate between $\Theta_{ideal}$ and delivered throughput, §3.6, §5.3), [Network on Chip](01_Network_on_Chip.md) (the bus/crossbar scaling argument and the topology table this page supersedes and extends).
 - **Up the stack (what consumes this):** [NoC and Coherence Simulation](../../01_CPU_Architecture/08_Simulation/02_NoC_and_Coherence_Simulation.md) (validates this page's analytical prediction with protocol traffic; §4.4 and §14 define the handoff), [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (the message classes whose virtual-network requirement multiplies the VC costs of §7.4, §8.2), [AHB, AXI, APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) (the transaction protocols the hierarchical fabrics of §8 bridge between), [QoS, Ordering, and I/O Coherence](../05_IO_and_Chiplets/01_QoS_Ordering_and_IO_Coherence.md) (the regulation applied at the bridges §8.3 identifies as bottlenecks), [Chiplets, CXL, and Die-to-Die](../05_IO_and_Chiplets/02_Chiplets_CXL_and_Die_to_Die.md) (the package-level context for §9), [DDR Controller](../02_Shared_Memory/01_DDR_Controller.md) (the interleaving and hashing that shape the traffic matrix of §10.2), [NoC, QoS, I/O, and Chiplet Integration Blueprint](../08_Implementation_Blueprints/02_NoC_QoS_IO_and_Chiplet_Integration_Blueprint.md) (the implementation checklist for a chosen topology), [SoC and Chiplet Workloads, Performance, and DSE](../00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md) (where the traffic matrix that §14 step 1 demands actually comes from), [Full-Chip Modeling](../01_System_Modeling/01_Full_Chip_Modeling.md) (system-level models that consume $T_0$ and $\Theta_{ideal}$).
 - **Adjacent applications:** [GPU Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) (L2-slice hashing as the same traffic-shaping decision as §10.2), [Multi-GPU Interconnect and Execution](../../02_GPU_Architecture/03_Scale_Up/01_Multi_GPU_Interconnect_and_Execution.md) (where the high-radix families of §7 are actually deployed), [Systolic, Spatial, and Vector Dataflows](../../03_NPU_Architecture/01_Compute_Dataflows/02_Systolic_Spatial_and_Vector_Dataflows.md) (accelerator fabrics where the NoC *is* the dataflow and neighbor traffic dominates), [IP Reuse, Integration, and Register Automation](../../../08_Cross_Cutting_Engineering/04_IP_Reuse_Integration_and_Register_Automation.md) (the integration discipline that makes a generated fabric's inputs trustworthy, §13.4).
-- **Section index:** [00_Index](00_Index.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

@@ -1,6 +1,6 @@
 # System-on-Chip (SoC) and Chiplet Architecture › Shared Memory
 
-> **Abbreviation key — skim now and return as needed:** dynamic random-access memory (DRAM); double data rate (DDR); atomic memory operation (AMO); Peripheral Component Interconnect Express (PCIe); Compute Express Link (CXL).
+[Architecture](../../00_Index.md) · [First chapter](01_DDR_Controller.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Explain how many agents share dense off-chip main memory whose electrical rules require command timing and scheduling, and how they serialize against each other when they touch the same address.
 
@@ -41,3 +41,13 @@
 ---
 
 [SoC and Chiplet Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AMO | atomic memory operation |
+| CXL | Compute Express Link |
+| DDR | double data rate |
+| DRAM | dynamic random-access memory |
+| PCIe | Peripheral Component Interconnect Express |

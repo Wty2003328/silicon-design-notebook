@@ -1,6 +1,6 @@
 # System-on-Chip (SoC) and Chiplet Architecture › On-Chip Networks
 
-> **Abbreviation key — skim now and return as needed:** network on chip (NoC); virtual channel (VC).
+[Architecture](../../00_Index.md) · [First chapter](01_Network_on_Chip.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Explain how packet transport replaces long shared buses when many chip blocks must communicate concurrently.
 
@@ -33,3 +33,10 @@
 ---
 
 [SoC and Chiplet Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| NoC | network on chip |
+| VC | virtual channel |

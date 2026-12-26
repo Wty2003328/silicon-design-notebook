@@ -1,8 +1,10 @@
 # CPU Artificial-Intelligence Software-Stack Implementation Blueprint
 
-> **Abbreviation key:** central processing unit (CPU); artificial intelligence (AI); intermediate representation (IR); application binary interface (ABI); just-in-time compilation (JIT); non-uniform memory access (NUMA); single instruction, multiple data (SIMD); input/output (I/O); graphics processing unit (GPU); neural processing unit (NPU).
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-## 0. Purpose and design ideology
+**A compiler fuses two operators. What must be checked before counting the saved memory traffic?**
+
+## 0. Design goals and constraints
 
 This chapter reconstructs the software between a model artifact and CPU instructions or accelerator submissions. The CPU AI stack owns more than arithmetic: model validation, graph capture, tensor metadata, operator dispatch, weight transformation, memory placement, thread pools, kernel selection, dynamic-shape handling, fallback, device submission, and completion.
 
@@ -138,5 +140,24 @@ The stack is reconstructable when artifacts, IR, passes, plan, ABI, buffers, tas
 ← [Performance and Research](03_Performance_Analysis_Profiling_and_Research_Frontiers.md) · next → [CPU Serving Runtime, Scheduler, and State](05_CPU_Serving_Runtime_Scheduler_and_State_Implementation_Blueprint.md)
 
 ---
+
+## Design check
+
+Compare outputs on boundary shapes and awkward strides, inspect the lowered loop and check intermediate reads and writes. A spill can erase the expected saving.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ABI | application binary interface |
+| AI | artificial intelligence |
+| CPU | central processing unit |
+| GPU | graphics processing unit |
+| I/O | input/output |
+| IR | intermediate representation |
+| JIT | just-in-time compilation |
+| NPU | neural processing unit |
+| NUMA | non-uniform memory access |
+| SIMD | single instruction, multiple data |
 
 ⬅ prev [Central Processing Unit AI Performance Analysis, Profiling, and Research Frontiers](03_Performance_Analysis_Profiling_and_Research_Frontiers.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md) · next ➡ [CPU Serving Runtime, Scheduler, and State Implementation Blueprint](05_CPU_Serving_Runtime_Scheduler_and_State_Implementation_Blueprint.md)

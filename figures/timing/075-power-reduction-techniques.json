@@ -1,0 +1,32 @@
+{
+  "signal": [
+    {
+      "name": "CLK",
+      "wave": "hhllhhllhh"
+    },
+    {
+      "name": "EN",
+      "wave": "01........",
+      "node": ".a........"
+    },
+    {
+      "name": "GCLK naive AND",
+      "wave": "010.1.0.1.",
+      "node": ".b........"
+    },
+    {
+      "name": "ENL latched",
+      "wave": "0.1......."
+    },
+    {
+      "name": "GCLK from ICG",
+      "wave": "0...1.0.1."
+    }
+  ],
+  "edge": [
+    "a~>b runt pulse: half-width edge, violates minimum pulse width"
+  ],
+  "head": {
+    "text": "one tick = one half clock phase; EN changes mid-high-phase"
+  }
+}

@@ -1,5 +1,9 @@
 # CPU Power, Performance, Area, and Physical Implementation
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**An extra register-file port raises IPC by 5% and lengthens the period by 8%. Is it worth adding for speed?**
+
 ```mermaid
 flowchart TD
     UARCH["CPU microarchitecture parameters"] --> STRUCT["queues / CAMs / register files / caches / bypass"]
@@ -11,9 +15,7 @@ flowchart TD
     PERF -. "architecture feedback" .-> UARCH
 ```
 
-> **First-time reader orientation:** A CPU block diagram hides the structures that determine silicon cost. A larger reorder buffer is an array plus age/ready logic, a wider issue machine multiplies register-file and bypass ports, and a larger cache changes wire delay and hit latency. This chapter turns CPU features into a physical resource ledger and an uncertainty-aware PPA estimate.
-
-> **Abbreviation key — skim now and return as needed:** power, performance, and area (PPA); reorder buffer (ROB); issue queue (IQ); load-store queue (LSQ); physical register file (PRF); register-transfer level (RTL); static random-access memory (SRAM); content-addressable memory (CAM); error-correcting code (ECC); arithmetic logic unit (ALU); branch-prediction unit (BPU); translation lookaside buffer (TLB); miss-status holding register (MSHR); last-level cache (LLC); dynamic voltage and frequency scaling (DVFS); process, voltage, and temperature (PVT); voltage threshold (Vth); standard deviation ($\sigma$).
+A CPU block diagram hides the structures that determine silicon cost. A larger reorder buffer is an array plus age/ready logic, a wider issue machine multiplies register-file and bypass ports, and a larger cache changes wire delay and hit latency. This chapter turns CPU features into a physical resource ledger and an uncertainty-aware PPA estimate.
 
 > **Prerequisite:** [CPU Workloads, Performance Modeling, and DSE](01_CPU_Workloads_Performance_and_DSE.md). **Hands off to:** [CPU Simulation Methodology and Evidence](03_CPU_Simulation_Methodology_and_Evidence.md) and the mechanism chapters that define each structure.
 
@@ -327,6 +329,33 @@ If simulation shows only 3% speedup, while implementation estimates +12% core ar
 - Keep CPI and achievable frequency coupled.
 - Record uncertainty ranges and the parameters most likely to reverse ranking.
 - Calibrate relative trends against a synthesized or measured reference point.
+
+## Design check
+
+At fixed instruction count the time ratio is 1.08/1.05 ≈ 1.029. Ask for a routed timing comparison before spending area on the port.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| $\sigma$ | standard deviation |
+| ALU | arithmetic logic unit |
+| BPU | branch-prediction unit |
+| CAM | content-addressable memory |
+| DVFS | dynamic voltage and frequency scaling |
+| ECC | error-correcting code |
+| IQ | issue queue |
+| LLC | last-level cache |
+| LSQ | load-store queue |
+| MSHR | miss-status holding register |
+| PPA | power, performance, and area |
+| PRF | physical register file |
+| PVT | process, voltage, and temperature |
+| ROB | reorder buffer |
+| RTL | register-transfer level |
+| SRAM | static random-access memory |
+| TLB | translation lookaside buffer |
+| Vth | voltage threshold |
 
 ## Cross-references
 

@@ -1,25 +1,18 @@
 # Graphics Processing Unit (GPU) Architecture — The Throughput Machine
 
-> **First-time reader orientation:** A GPU is designed to complete large amounts of parallel work rather than minimize the latency of one control-heavy thread. A streaming multiprocessor (SM) holds many thread groups, register state, schedulers, and arithmetic lanes. When one group waits, another ready group can use the execution pipelines.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); neural processing unit (NPU); instruction set architecture (ISA); instruction-level parallelism (ILP); memory-level parallelism (MLP);
-> design-space exploration (DSE); out-of-order (OoO); reorder buffer (ROB); miss status holding register (MSHR); load-store queue (LSQ);
-> physical register file (PRF); arithmetic logic unit (ALU); load-store unit (LSU); register file (RF); single instruction, multiple data (SIMD);
-> single instruction, multiple threads (SIMT); static random-access memory (SRAM); dynamic random-access memory (DRAM); high-bandwidth memory (HBM); double data rate (DDR);
-> level-one cache (L1); level-two cache (L2); level-three cache (L3); network on chip (NoC); direct memory access (DMA);
-> dynamic voltage and frequency scaling (DVFS); general matrix multiplication (GEMM); general-purpose computing on graphics processing units (GPGPU); Parallel Thread Execution (PTX); NVIDIA native machine instructions (SASS);
-> Peripheral Component Interconnect Express (PCIe); program counter (PC); streaming multiprocessor (SM); artificial intelligence (AI); fused multiply-add (FMA);
-> floating-point operation (FLOP); tera floating-point operations per second (TFLOP); kilobyte (KB); megabyte (MB); gigabyte (GB);
-> terabyte (TB); gigahertz (GHz).
+**A branch splits 32 lanes evenly between two equal-length paths. What happens to useful work per issued instruction?**
 
-> **Prerequisites:** [OoO_Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (the latency-hiding machine this page is defined *against* — the "which structure saturates first" framing and the ROB "derive what it must hold" method), [Cache_Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (MSHRs, sectored lines, banking), [Memory](../00_Design_Methodology/02_GPU_PPA_and_Physical_Implementation.md) (banked / multi-ported SRAM and register-file arrays), [GPU workload and performance methods](../00_Design_Methodology/01_GPU_Workloads_Performance_and_DSE.md) (the roofline / occupancy model).
-> **Hands off to:** [Full-Chip Modeling §4.3](../../04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) (GPU power/occupancy modeling and the power-cap/DVFS loop), [GPU Simulators](../04_Simulation/01_GPU_Simulators.md), and the self-contained [AI Workloads and Serving](../05_AI_Workloads_and_Serving/00_Index.md) section for operator mapping, tensor-core pipelines, KV-cache behavior, multi-GPU inference, and service-level analysis. The companion **AI-infra notebook** [silicon-to-serving](https://github.com/Wty2003328/silicon-to-serving) remains optional product- and software-stack reading rather than a prerequisite.
+A GPU is designed to complete large amounts of parallel work rather than minimize the latency of one control-heavy thread. A streaming multiprocessor (SM) holds many thread groups, register state, schedulers, and arithmetic lanes. When one group waits, another ready group can use the execution pipelines.
+
+> **Prerequisites** · [OoO Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (the latency-hiding machine this page is defined *against* — the "which structure saturates first" framing and the ROB "derive what it must hold" method), [Cache Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (MSHRs, sectored lines, banking), [Memory](../00_Design_Methodology/02_GPU_PPA_and_Physical_Implementation.md) (banked / multi-ported SRAM and register-file arrays), [GPU workload and performance methods](../00_Design_Methodology/01_GPU_Workloads_Performance_and_DSE.md) (the roofline / occupancy model).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
-The CPU book describes a **latency machine**: a CPU core spends substantial hardware on rename, a reorder buffer (ROB), issue queues, branch prediction, and large caches ([OoO_Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md)) to reduce the time to finish *one* instruction stream. A GPU inverts the objective. It does not optimize one control-heavy thread for minimum latency; it makes the *aggregate* fast by keeping thousands of independent threads in flight so that whenever one stalls on memory, another is ready to issue. That change of goal — **throughput per watt and per mm², not single-thread latency** — drives the warp, the SIMT stack, the enormous banked register file, the coalescer, and occupancy limits.
+The CPU book describes a **latency machine**: a CPU core spends substantial hardware on rename, a reorder buffer (ROB), issue queues, branch prediction, and large caches ([OoO Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md)) to reduce the time to finish *one* instruction stream. A GPU inverts the objective. It does not optimize one control-heavy thread for minimum latency; it makes the *aggregate* fast by keeping thousands of independent threads in flight so that whenever one stalls on memory, another is ready to issue. That change of goal — **throughput per watt and per mm², not single-thread latency** — drives the warp, the SIMT stack, the enormous banked register file, the coalescer, and occupancy limits.
 
 This page takes the notebook's hardware-design lens ("*what must this block do or hold, and why — then what does that cost*", the method used for the ROB in [OoO Execution §3](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md)) and applies it to the GPU. It derives the generic SM, matrix-instruction path, memory hierarchy, and occupancy rules. Generation-specific instruction encodings and capacities vary, but the architectural roles remain: hide latency with resident parallelism, amortize control through SIMT, and keep reusable tensor data near the execution pipelines.
 
@@ -213,7 +206,7 @@ Trace one `x = a[i]` load: 32 threads compute 32 addresses → one warp load iss
 
 The **warp** (NVIDIA: 32 threads; AMD wavefront: 32 or 64) is the load-bearing design decision. One instruction is fetched, decoded, and scheduled *once* and executed on 32 datapath lanes in lock-step — Single-Instruction, Multiple-Thread. SIMT is *not* the same bargain as SIMD (single-instruction, multiple-data):
 
-- **SIMD** (a CPU vector unit, [CPU_Architecture](../../01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md)) exposes the vector *width to the programmer/compiler*: you write a 512-bit operation and are responsible for masking, alignment, and remainder loops.
+- **SIMD** (a CPU vector unit, [CPU Architecture](../../01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md)) exposes the vector *width to the programmer/compiler*: you write a 512-bit operation and are responsible for masking, alignment, and remainder loops.
 - **SIMT** exposes a *scalar thread* programming model; the hardware groups threads into warps and lock-steps them. Each lane has its **own registers and its own memory address**, so lanes can follow data-dependent addresses and (with a cost, §3) data-dependent control flow. This is what makes GPUs pleasant to program relative to hand-vectorized SIMD, and it is a *hardware* choice: the SM builds per-lane register addressing and per-lane address generation into the datapath.
 
 From "one instruction drives 32 lanes," derive what the hardware must hold for each warp:
@@ -459,7 +452,7 @@ A GPU's hierarchy is shaped, like everything else, by throughput. From the lane 
 
 - **Registers** (§5) — per-thread, the only truly cheap operand.
 - **Shared memory / L1** — a per-SM banked SRAM, split (configurably, up to ~228 KB as shared memory on Hopper-class parts out of a 256 KB structure) between a **software-managed scratchpad** (explicit reuse/tiling — the programmer stages a tile once and reuses it, saving HBM traffic) and a **hardware L1 cache**. The scratchpad half is a GPU-specific idea: because the compiler/programmer knows the reuse pattern of a GEMM tile, an *addressed* SRAM beats a cache that would thrash.
-- **L2** — one **shared, sliced/banked** cache across all SMs (tens of MB), address-hashed across slices to avoid a few hot slices serializing traffic (partition camping), the on-die analogue of DRAM bank-hashing ([DDR_Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md)); traffic to it crosses the on-chip crossbar/NoC ([Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md)).
+- **L2** — one **shared, sliced/banked** cache across all SMs (tens of MB), address-hashed across slices to avoid a few hot slices serializing traffic (partition camping), the on-die analogue of DRAM bank-hashing ([DDR Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md)); traffic to it crosses the on-chip crossbar/NoC ([Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md)).
 - **HBM** — stacked DRAM behind many controllers, delivering **multi-TB/s** of bandwidth that is a **single pool shared by every SM**. It is the first-class resource of the whole design, and the reason the memory hierarchy exists at all is to keep as much traffic as possible *off* it.
 
 These levels **nest spatially, and the nesting *is* the sharing domain**: each level is shared by — and contended by the traffic of — more lanes than the one it contains, which is exactly why it is larger and slower. A **graphics processing cluster (GPC)** groups several SMs under the chip-wide L2; inside an SM the ~4 sub-partitions each own a register-file slice and 32 lanes. Reading a lane's operand *outward* walks this ladder, each rung wider-scoped and costlier than the last, the final rung off-chip to HBM being the **bandwidth cliff** the whole hierarchy exists to avoid:
@@ -719,7 +712,7 @@ The diagnosis order follows the datapath: first find unused issue or lane slots,
 
 ---
 
-## 10. Numbers to memorize
+## 10. Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -754,14 +747,70 @@ The diagnosis order follows the datapath: first find unused issue or lane slots,
 
 ---
 
+## Design check
+
+Under serialized masked execution, each path uses 16 of 32 lanes. Half the lane slots do useful work during the split, excluding control overhead.
+
+**Read next**
+
+- [Full-Chip Modeling §4.3](../../04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) (GPU power/occupancy modeling and the power-cap/DVFS loop)
+- [GPU Simulators](../04_Simulation/01_GPU_Simulators.md), and the self-contained [AI Workloads and Serving](../05_AI_Workloads_and_Serving/00_Index.md) section for operator mapping, tensor-core pipelines, KV-cache behavior, multi-GPU inference, and service-level analysis. The companion **AI-infra notebook** [silicon-to-serving](https://github.com/Wty2003328/silicon-to-serving) remains optional product- and software-stack reading rather than a prerequisite
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| ALU | arithmetic logic unit |
+| CPU | central processing unit |
+| DDR | double data rate |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| DSE | design-space exploration |
+| DVFS | dynamic voltage and frequency scaling |
+| FLOP | floating-point operation |
+| FMA | fused multiply-add |
+| GB | gigabyte |
+| GEMM | general matrix multiplication |
+| GHz | gigahertz |
+| GPGPU | general-purpose computing on graphics processing units |
+| HBM | high-bandwidth memory |
+| ILP | instruction-level parallelism |
+| ISA | instruction set architecture |
+| KB | kilobyte |
+| L1 | level-one cache |
+| L2 | level-two cache |
+| L3 | level-three cache |
+| LSQ | load-store queue |
+| LSU | load-store unit |
+| MB | megabyte |
+| MLP | memory-level parallelism |
+| MSHR | miss status holding register |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| OoO | out-of-order |
+| PC | program counter |
+| PCIe | Peripheral Component Interconnect Express |
+| PRF | physical register file |
+| PTX | Parallel Thread Execution |
+| RF | register file |
+| ROB | reorder buffer |
+| SASS | NVIDIA native machine instructions |
+| SIMD | single instruction, multiple data |
+| SIMT | single instruction, multiple threads |
+| SM | streaming multiprocessor |
+| SRAM | static random-access memory |
+| TB | terabyte |
+| TFLOP | tera floating-point operations per second |
+
 ## Cross-references
 
 - **Advanced GPU core machinery:** [SIMT Scheduling and Occupancy](02_SIMT_Scheduling_and_Occupancy.md) → [Operand Collectors, Register Files, and Scoreboards](03_Operand_Collectors_Register_Files_and_Scoreboards.md) → [Independent-Thread Scheduling and Asynchronous Pipelines](04_Independent_Thread_Scheduling_and_Asynchronous_Pipelines.md).
 
-- **Numerics and sparsity (§4.2):** [Floating_Point](../../../00_Fundamentals/04_Floating_Point.md) (the range/precision trade, the $O(p^2)$ multiplier cost, and the multiply-narrow/accumulate-wide rule the format ladder rests on), [Sparsity, Quantization, and Compression](../../03_NPU_Architecture/02_Mapping_and_Memory/02_Sparsity_Quantization_and_Compression.md) (the 2:4 select datapath, unstructured sparsity, and metadata alignment).
+- **Numerics and sparsity (§4.2):** [Floating Point](../../../00_Fundamentals/04_Floating_Point.md) (the range/precision trade, the $O(p^2)$ multiplier cost, and the multiply-narrow/accumulate-wide rule the format ladder rests on), [Sparsity, Quantization, and Compression](../../03_NPU_Architecture/02_Mapping_and_Memory/02_Sparsity_Quantization_and_Compression.md) (the 2:4 select datapath, unstructured sparsity, and metadata alignment).
 
-- **Down the stack:** [Memory](../00_Design_Methodology/02_GPU_PPA_and_Physical_Implementation.md) (the banked / multi-ported SRAM and register-file arrays the RF and shared memory are built from), [Cache_Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (MSHRs and sectored lines behind L1/L2), [DDR_Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) (the HBM/GDDR device and controller behind the bandwidth pool), [Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (the SM↔L2 crossbar/mesh contention layer).
-- **Up / across the stack:** [OoO_Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (the latency machine this is defined against, and the "derive what it must hold / which structure saturates first" method borrowed here), [GPU workload and performance methods](../00_Design_Methodology/01_GPU_Workloads_Performance_and_DSE.md) (the roofline/occupancy model), [Full_Chip_Modeling §4.3](../../04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) (**GPU power/occupancy modeling** — the HBM knee under the power-cap/DVFS loop; SM→GPC→chip roll-up in §4.1), [GPU_Simulators](../04_Simulation/01_GPU_Simulators.md) (**how a GPU is simulated** — GPGPU-Sim/Accel-Sim SIMT-core timing, coalescer, occupancy), [Root Index](../../../Index.md).
+- **Down the stack:** [Memory](../00_Design_Methodology/02_GPU_PPA_and_Physical_Implementation.md) (the banked / multi-ported SRAM and register-file arrays the RF and shared memory are built from), [Cache Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (MSHRs and sectored lines behind L1/L2), [DDR Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) (the HBM/GDDR device and controller behind the bandwidth pool), [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (the SM↔L2 crossbar/mesh contention layer).
+- **Up / across the stack:** [OoO Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (the latency machine this is defined against, and the "derive what it must hold / which structure saturates first" method borrowed here), [GPU workload and performance methods](../00_Design_Methodology/01_GPU_Workloads_Performance_and_DSE.md) (the roofline/occupancy model), [Full_Chip_Modeling §4.3](../../04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) (**GPU power/occupancy modeling** — the HBM knee under the power-cap/DVFS loop; SM→GPC→chip roll-up in §4.1), [GPU Simulators](../04_Simulation/01_GPU_Simulators.md) (**how a GPU is simulated** — GPGPU-Sim/Accel-Sim SIMT-core timing, coalescer, occupancy), [Root Index](../../../Index.md).
 - **AI workload and serving depth:** [AI Workloads and Serving](../05_AI_Workloads_and_Serving/00_Index.md) maps GEMM, attention, KV state, quantization, MoE, and serving schedules onto the machinery derived here. The companion [silicon-to-serving](https://github.com/Wty2003328/silicon-to-serving) notebook is optional further reading for product-specific generations and programming examples.
 
 ---

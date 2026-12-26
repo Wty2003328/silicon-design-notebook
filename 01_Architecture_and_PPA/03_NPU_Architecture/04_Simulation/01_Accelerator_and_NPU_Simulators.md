@@ -1,20 +1,16 @@
 # Accelerator, Deep Neural Network (DNN), and Neural Processing Unit (NPU) Simulators
 
-> **First-time reader orientation:** Accelerator simulators connect a neural-network layer, a hardware description, and a mapping. They estimate cycles, utilization, traffic, energy, or area at different fidelity. A processing element (PE) is one repeated compute unit; a mapping assigns tensor-loop work and data to PEs, time, and memory levels. Tool outputs are conditional on those inputs.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); reduced instruction set computer (RISC); register-transfer level (RTL); power, performance, and area (PPA);
-> design-space exploration (DSE); reorder buffer (ROB); register file (RF); static random-access memory (SRAM); dynamic random-access memory (DRAM);
-> high-bandwidth memory (HBM); double data rate (DDR); network on chip (NoC); direct memory access (DMA); first come, first served (FCFS);
-> dynamic voltage and frequency scaling (DVFS); processing element (PE); multiply-accumulate (MAC); general matrix multiplication (GEMM); output stationary (OS);
-> artificial intelligence (AI); Open Neural Network Exchange (ONNX); intermediate representation (IR); integer 8-bit (INT8); 8-bit floating point (FP8); key-value (KV) cache; comma-separated values (CSV); tensor processing unit (TPU); compute-in-memory (CIM); million instructions per second (MIPS); service-level objective (SLO);
-> kilobyte (KB); gigabyte (GB); terabyte (TB); gigahertz (GHz).
+**How would you validate a simulated accelerator’s memory stalls?**
 
-> **Prerequisites:** [NPU simulation methodology](../00_Design_Methodology/03_NPU_Simulation_Methodology_and_Evidence.md) (graph lowering, count/event models, evidence, and validation), [NPU workload and performance methods](../00_Design_Methodology/01_NPU_Workloads_Performance_and_DSE.md) (systolic-array cycles, dataflow/reuse, roofline, engine balance, graph scheduling, and scale-out communication).
-> **Hands off to:** [Full_Chip_Modeling §4](../../04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) (composing a PE→array→chip→pod NPU model with power/thermal), the companion AI-infra notebook for GPU/TPU microarchitecture.
+Accelerator simulators connect a neural-network layer, a hardware description, and a mapping. They estimate cycles, utilization, traffic, energy, or area at different fidelity. A processing element (PE) is one repeated compute unit; a mapping assigns tensor-loop work and data to PEs, time, and memory levels. Tool outputs are conditional on those inputs.
+
+> **Prerequisites** · [NPU simulation methodology](../00_Design_Methodology/03_NPU_Simulation_Methodology_and_Evidence.md) (graph lowering, count/event models, evidence, and validation), [NPU workload and performance methods](../00_Design_Methodology/01_NPU_Workloads_Performance_and_DSE.md) (systolic-array cycles, dataflow/reuse, roofline, engine balance, graph scheduling, and scale-out communication).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A DNN accelerator has almost no branches, no speculation, and a tiny instruction set — so the CPU-simulator machinery ([NPU simulation methodology](../00_Design_Methodology/03_NPU_Simulation_Methodology_and_Evidence.md)) is the wrong tool. What decides an NPU's performance and energy is instead a **mapping problem**: given a layer (a loop nest over tensor dimensions) and a fixed array of MACs (multiply-accumulate units) with a small SRAM hierarchy, *which loop tiling, loop order, and spatial unrolling* you pick sets the data-movement volume, the array utilization, and therefore the latency and — dominantly — the energy. Accelerator simulators are built around that mapping problem, and they split into three paradigms that answer different questions at different cost. This page explains the shared mechanism (how a layer plus a mapping becomes a latency and an energy number), the dataflow taxonomy that mapping expresses, and the tools — analytical (Timeloop/Accelergy, MAESTRO), cycle-accurate (SCALE-Sim v3), and operator-level industrial (NeuSim, ONNXim) — and when each is the right one.
 
@@ -406,7 +402,7 @@ Its outputs are the ones only a cycle model produces: **total cycles, compute cy
 
 Version 3 is the one to cite because it closes the gaps that made v1/v2 optimistic on real systems:
 
-- **Cycle-accurate DRAM via Ramulator** — replaces v2's flat bandwidth assumption with a real bank/rank/channel plus Joint Electron Device Engineering Council (JEDEC) timing and an FR-FCFS model ([DDR_Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md)), so $\text{stall}_{\text{mem}}$ reflects actual DRAM scheduling, not an average.
+- **Cycle-accurate DRAM via Ramulator** — replaces v2's flat bandwidth assumption with a real bank/rank/channel plus Joint Electron Device Engineering Council (JEDEC) timing and an FR-FCFS model ([DDR Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md)), so $\text{stall}_{\text{mem}}$ reflects actual DRAM scheduling, not an average.
 - **Multi-core** — spatio-temporal partitioning of a layer across multiple arrays with a shared hierarchical memory, so contention for shared SRAM/DRAM is modeled.
 - **Sparsity** — layer-wise and row-wise sparse GEMM, so the MAC count and traffic reflect skipped zeros.
 - **Energy/power via Accelergy** — the same action-count × ERT overlay as §4, so v3 emits energy alongside cycles.
@@ -710,7 +706,13 @@ The **384×** is the event-count face of the same argument. A $D{=}128$ array re
 
 ---
 
-## Numbers to memorize
+## How an array simulator exposes bubbles
+
+Build a dependency graph from the mapped operations. An operation starts no earlier than the latest of operand readiness, available execution slot and available destination buffer. Reserve the resources, enqueue completion and wake successors.
+
+**Try it.** Operands arrive at cycles 3 and 5. The engine is free at 4, but the output buffer frees at 7. A three-cycle operation finishes at 10. Doubling arithmetic capacity cannot improve that particular start time.
+
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -731,6 +733,52 @@ The **384×** is the event-count face of the same argument. A $D{=}128$ array re
 | Three-paradigm convergence | analytical ≈ operator-level (peak/capped BW); cycle-accurate $+\sim\!20\%$ (FR-FCFS/refresh) | disagreement *localizes* the missing physics (§7) |
 
 ---
+
+## Design check
+
+Run a single tile with known addresses, count bytes and outstanding bursts, then vary only memory latency. Compare hand-predicted idle cycles with the trace.
+
+**Read next** · [Full_Chip_Modeling §4](../../04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) (composing a PE→array→chip→pod NPU model with power/thermal), the companion AI-infra notebook for GPU/TPU microarchitecture.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| CIM | compute-in-memory |
+| CPU | central processing unit |
+| CSV | comma-separated values |
+| DDR | double data rate |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| DSE | design-space exploration |
+| DVFS | dynamic voltage and frequency scaling |
+| FCFS | first come, first served |
+| FP8 | 8-bit floating point |
+| GB | gigabyte |
+| GEMM | general matrix multiplication |
+| GHz | gigahertz |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| INT8 | integer 8-bit |
+| IR | intermediate representation |
+| KB | kilobyte |
+| KV cache | key-value cache |
+| MAC | multiply-accumulate |
+| MIPS | million instructions per second |
+| NoC | network on chip |
+| ONNX | Open Neural Network Exchange |
+| OS | output stationary |
+| PE | processing element |
+| PPA | power, performance, and area |
+| RF | register file |
+| RISC | reduced instruction set computer |
+| ROB | reorder buffer |
+| RTL | register-transfer level |
+| SLO | service-level objective |
+| SRAM | static random-access memory |
+| TB | terabyte |
+| TPU | tensor processing unit |
 
 ## Cross-references
 

@@ -1,5 +1,7 @@
 # Neural Processing Unit (NPU) Architecture › Mapping and Memory
 
+[Architecture](../../00_Index.md) · [First chapter](01_Tensor_Tiling_and_Data_Movement.md) · [How the tools work](../../../Tool_Theory.md)
+
 **Plain-language purpose:** Translate a tensor operation into tiles that fit local storage and expose enough reuse and parallel work.
 
 ## Terms introduced here

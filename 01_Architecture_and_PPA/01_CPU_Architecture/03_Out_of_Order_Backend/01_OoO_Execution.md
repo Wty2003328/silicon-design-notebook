@@ -1,24 +1,16 @@
 # Out-of-Order Execution — Datapath Design Deep Dive
 
-> **First-time reader orientation:** Out-of-order execution lets a ready younger instruction run while an older instruction waits, but results still become architectural in program order. Register renaming removes false name dependencies; an issue queue finds ready work; a reorder buffer (ROB) holds speculative instructions until retirement. The chapter builds these structures from the correctness requirement.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); instruction set architecture (ISA); reduced instruction set computer (RISC); instructions per cycle (IPC); cycles per instruction (CPI);
-> instruction-level parallelism (ILP); memory-level parallelism (MLP); misses per thousand instructions (MPKI); design-space exploration (DSE); out-of-order (OoO);
-> translation lookaside buffer (TLB); reorder buffer (ROB); load-store queue (LSQ); load queue (LQ); store queue (SQ);
-> issue queue (IQ); physical register file (PRF); register alias table (RAT); address-generation unit (AGU); arithmetic logic unit (ALU);
-> common data bus (CDB); single instruction, multiple data (SIMD); simultaneous multithreading (SMT); static random-access memory (SRAM); dynamic random-access memory (DRAM);
-> content-addressable memory (CAM); first in, first out (FIFO); level-one cache (L1); level-two cache (L2); level-three cache (L3);
-> last-level cache (LLC); tagged geometric-history-length predictor (TAGE); program counter (PC); operating system (OS); complementary metal-oxide-semiconductor (CMOS);
-> fan-out-of-four (FO4); floating point (FP); fused multiply-add (FMA); Microprocessor without Interlocked Pipeline Stages (MIPS) architecture; read after write (RAW);
-> write after read (WAR); write after write (WAW); control and status register (CSR); initiation interval (II); kilobyte (KB);
-> terabyte (TB); gigahertz (GHz).
+**Two instructions write the same architectural register. How can the younger one finish first?**
 
-> **Prerequisites:** [CPU_Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (in-order pipeline, hazards), [Adders_and_Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md), [RISC_V_ISA](../01_Core_Foundations/02_RISC_V_ISA.md).
-> **Hands off to:** [Branch_Prediction_Deep_Dive](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md), [Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md), [Xiangshan_CPU_Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md).
+Out-of-order execution lets a ready younger instruction run while an older instruction waits, but results still become architectural in program order. Register renaming removes false name dependencies; an issue queue finds ready work; a reorder buffer (ROB) holds speculative instructions until retirement. The chapter builds these structures from the correctness requirement.
+
+> **Prerequisites** · [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (in-order pipeline, hazards), [Adders and Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md), [RISC-V ISA](../01_Core_Foundations/02_RISC_V_ISA.md).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Out-of-order (OoO) execution is one idea applied relentlessly: **a program is written as a total order, but the only ordering the hardware must actually respect is the true data-dependence (RAW) partial order.** Everything else — the reuse of register names, the program-order sequencing of independent instructions, the in-order arrival of loads and stores — is a constraint the *language* imposes, not the *computation*. An OoO core spends its transistors relaxing those false constraints while preserving the illusion that it did not.
 
@@ -584,7 +576,7 @@ $$
 \text{IPC}_{eff} = \frac{\text{IPC}_{ideal}}{1 + \dfrac{\text{MPKI}}{1000}\times \text{Penalty}}
 $$
 
-where Penalty = cycles from the branch entering the pipe to correct-path fetch resuming, dominated by pipeline depth. A core at MPKI $=$ 10 with a 15-cycle penalty loses $\approx 13\%$ of ideal IPC — and the loss scales with *both* MPKI and depth, which is why deep, wide cores invest so heavily in prediction ([Branch_Prediction_Deep_Dive](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md)) and in resolving branches *early*. The penalty grows sharply when a branch depends on a load that misses (resolution waits for the miss), which is the worst case the store-set and value mechanisms elsewhere on this page try to avoid.
+where Penalty = cycles from the branch entering the pipe to correct-path fetch resuming, dominated by pipeline depth. A core at MPKI $=$ 10 with a 15-cycle penalty loses $\approx 13\%$ of ideal IPC — and the loss scales with *both* MPKI and depth, which is why deep, wide cores invest so heavily in prediction ([Branch Prediction Deep Dive](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md)) and in resolving branches *early*. The penalty grows sharply when a branch depends on a load that misses (resolution waits for the miss), which is the worst case the store-set and value mechanisms elsewhere on this page try to avoid.
 
 | Resolution point | Typical penalty |
 |---|---|
@@ -598,7 +590,7 @@ Mitigations all attack one of the two factors: **resolve earlier** (evaluate the
 
 ## 7. Execution units as a latency/throughput menu
 
-To the scheduler an execution unit is a triple — **latency** (when its result can wake dependents), **throughput / initiation interval** (how often it accepts a new op), and whether it is **pipelined**. Those three numbers, not the internal circuits, are what OoO scheduling reasons about: latency sets speculative-wakeup timing (§4.3), throughput bounds how many independent ops of a type overlap, and a non-pipelined unit serialises its class. The circuit design of the adders and multipliers themselves lives in [Adders_and_Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md) and [Floating_Point](../../../00_Fundamentals/04_Floating_Point.md); here we care about the numbers and *why* they are what they are.
+To the scheduler an execution unit is a triple — **latency** (when its result can wake dependents), **throughput / initiation interval** (how often it accepts a new op), and whether it is **pipelined**. Those three numbers, not the internal circuits, are what OoO scheduling reasons about: latency sets speculative-wakeup timing (§4.3), throughput bounds how many independent ops of a type overlap, and a non-pipelined unit serialises its class. The circuit design of the adders and multipliers themselves lives in [Adders and Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md) and [Floating Point](../../../00_Fundamentals/04_Floating_Point.md); here we care about the numbers and *why* they are what they are.
 
 | Unit | Count (4-wide) | Latency | Throughput | Pipelined |
 |---|---|---|---|---|
@@ -615,7 +607,7 @@ To the scheduler an execution unit is a triple — **latency** (when its result 
 
 **Why divide is slow and not pipelined.** Division is a **digit recurrence**: each step selects a quotient digit and subtracts a multiple of the divisor from the remainder, and the next step depends on *this* step's remainder — an inherently serial data dependence that will not flatten into a feed-forward tree. Radix-4 SRT retires ~2 quotient bits per step, so a 64-bit divide is 30+ dependent steps → 10–40 cycles, and the recurrence makes the unit *blocking* (one divide at a time). Because divides are ~1 % of dynamic instructions, cores rationally leave the unit slow and unpipelined and schedule around its latency. FP division uses the same SRT recurrence or a multiplicative Newton–Raphson / Goldschmidt reciprocal that *doubles* precision per iteration.
 
-**FPU and AGU.** FADD/FMUL/FMA are 3–6-cycle pipelined units (the FMA fuses multiply-add under a single rounding, which is why it is a primitive rather than two ops); FDIV/FSQRT are long and blocking like integer divide. RISC-V renames the F registers in a *separate* physical pool because they are a separate architectural namespace. The AGU is simply an adder forming base+offset (or base+index×scale); its 1-cycle latency and 2/cycle throughput set the load/store issue rate, and it hands the virtual address to the TLB and LSQ ([TLB_and_Virtual_Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md)).
+**FPU and AGU.** FADD/FMUL/FMA are 3–6-cycle pipelined units (the FMA fuses multiply-add under a single rounding, which is why it is a primitive rather than two ops); FDIV/FSQRT are long and blocking like integer divide. RISC-V renames the F registers in a *separate* physical pool because they are a separate architectural namespace. The AGU is simply an adder forming base+offset (or base+index×scale); its 1-cycle latency and 2/cycle throughput set the load/store issue rate, and it hands the virtual address to the TLB and LSQ ([TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md)).
 
 ---
 
@@ -703,7 +695,7 @@ The trade-offs on this page explain every row. Golden Cove's **512 ROB** is the 
 
 ---
 
-## 12. Numbers to memorize
+## 12. Estimates and design rules
 
 Typical parameters for a modern high-performance 4-to-6-wide OoO core (early 2020s):
 
@@ -740,13 +732,75 @@ Typical parameters for a modern high-performance 4-to-6-wide OoO core (early 202
 
 ---
 
+## Design check
+
+Rename the destinations to different physical registers. Track which mapping each consumer reads and reclaim the previous mapping only when recovery no longer needs it.
+
+**Read next**
+
+- [Branch Prediction Deep Dive](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md)
+- [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md)
+- [Xiangshan CPU Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AGU | address-generation unit |
+| ALU | arithmetic logic unit |
+| CAM | content-addressable memory |
+| CDB | common data bus |
+| CMOS | complementary metal-oxide-semiconductor |
+| CPI | cycles per instruction |
+| CPU | central processing unit |
+| CSR | control and status register |
+| DRAM | dynamic random-access memory |
+| DSE | design-space exploration |
+| FIFO | first in, first out |
+| FMA | fused multiply-add |
+| FO4 | fan-out-of-four |
+| FP | floating point |
+| GHz | gigahertz |
+| II | initiation interval |
+| ILP | instruction-level parallelism |
+| IPC | instructions per cycle |
+| IQ | issue queue |
+| ISA | instruction set architecture |
+| KB | kilobyte |
+| L1 | level-one cache |
+| L2 | level-two cache |
+| L3 | level-three cache |
+| LLC | last-level cache |
+| LQ | load queue |
+| LSQ | load-store queue |
+| MIPS architecture | Microprocessor without Interlocked Pipeline Stages architecture |
+| MLP | memory-level parallelism |
+| MPKI | misses per thousand instructions |
+| OoO | out-of-order |
+| OS | operating system |
+| PC | program counter |
+| PRF | physical register file |
+| RAT | register alias table |
+| RAW | read after write |
+| RISC | reduced instruction set computer |
+| ROB | reorder buffer |
+| SIMD | single instruction, multiple data |
+| SMT | simultaneous multithreading |
+| SQ | store queue |
+| SRAM | static random-access memory |
+| TAGE | tagged geometric-history-length predictor |
+| TB | terabyte |
+| TLB | translation lookaside buffer |
+| WAR | write after read |
+| WAW | write after write |
+
 ## Cross-references
 
 - **Advanced continuations:** [Speculative Execution](../02_Frontend_and_Prediction/03_Speculative_Execution.md) unifies the prediction/validation/recovery contract; [Advanced Scheduling, Wakeup, and Replay](04_Advanced_Scheduling_Wakeup_and_Replay.md) covers distributed queues, speculative wakeup cancellation, operand delivery, writeback conflicts, and selective replay.
 
-- **Down the stack (what this datapath is built from):** [Adders_and_Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md) (the ALU/MUL/DIV circuits behind §7's latency menu), [Floating_Point](../../../00_Fundamentals/04_Floating_Point.md) (FPU/FMA, SRT/Goldschmidt division), [CMOS_Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the FO4 unit and dynamic CAM cells that bound §4.3).
-- **Up the stack (what builds on it):** [Branch_Prediction_Deep_Dive](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md) (drives the front end and sets the §3.2 branch horizon and §6 penalty), [Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) & [TLB_and_Virtual_Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (the memory system the LSQ and AGU talk to; the $L_{miss}$ of §3.2), [Xiangshan_CPU_Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a complete open OoO core composing every structure here), [CPU workload and performance methods](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md) (where these window-sizing models feed design-space exploration — the Little's-law ROB floor and MLP overlap of §3.2 are the microarchitectural origin of its §2.1 exposed-penalty/overlap factor, and the $S\,W^2$ wakeup cost of §4.3 is the origin of its §2.4/§6 super-linear width cost).
-- **Adjacent / prerequisite:** [CPU_Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (the in-order pipeline and hazards this relaxes), [RISC_V_ISA](../01_Core_Foundations/02_RISC_V_ISA.md) (the architectural namespace being renamed and the trap model of §9).
+- **Down the stack (what this datapath is built from):** [Adders and Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md) (the ALU/MUL/DIV circuits behind §7's latency menu), [Floating Point](../../../00_Fundamentals/04_Floating_Point.md) (FPU/FMA, SRT/Goldschmidt division), [CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the FO4 unit and dynamic CAM cells that bound §4.3).
+- **Up the stack (what builds on it):** [Branch Prediction Deep Dive](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md) (drives the front end and sets the §3.2 branch horizon and §6 penalty), [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) & [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (the memory system the LSQ and AGU talk to; the $L_{miss}$ of §3.2), [Xiangshan CPU Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a complete open OoO core composing every structure here), [CPU workload and performance methods](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md) (where these window-sizing models feed design-space exploration — the Little's-law ROB floor and MLP overlap of §3.2 are the microarchitectural origin of its §2.1 exposed-penalty/overlap factor, and the $S\,W^2$ wakeup cost of §4.3 is the origin of its §2.4/§6 super-linear width cost).
+- **Adjacent / prerequisite:** [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (the in-order pipeline and hazards this relaxes), [RISC-V ISA](../01_Core_Foundations/02_RISC_V_ISA.md) (the architectural namespace being renamed and the trap model of §9).
 
 ---
 

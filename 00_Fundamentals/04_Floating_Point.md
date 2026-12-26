@@ -1,5 +1,9 @@
 # Floating Point — From a Carry Adder to Add, Multiply, FMA, Divide, and SFUs
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**In binary32, what does adding 2⁻²⁴ to 1 produce under round-to-nearest, ties-to-even?**
+
 ```mermaid
 flowchart TB
   IN["encoded operands"] --> UN["unpack sign, exponent,<br/>and significand"]
@@ -12,8 +16,7 @@ flowchart TB
   PK --> ER["encoded result"]
 ```
 
-> **Prerequisites:** [Adders_and_Multipliers](03_Adders_and_Multipliers.md) (the mantissa $p\times p$ multiplier, the final CPA, and the SRT/Goldschmidt recurrences this page reuses), [Logic_Building_Blocks](02_Logic_Building_Blocks.md) (barrel shifter, leading-zero count, priority encoder), [CMOS_Fundamentals](01_CMOS_Fundamentals.md) (the area→energy argument behind §6).
-> **Hands off to:** [NPU_Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) and [GPU_Architecture](../01_Architecture_and_PPA/02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) (where these formats become MAC density and TOPS), [OoO_Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) §7 (the FPU/FMA/divide latency menu the scheduler reasons about).
+> **Prerequisites** · [Adders and Multipliers](03_Adders_and_Multipliers.md) (the mantissa $p\times p$ multiplier, the final CPA, and the SRT/Goldschmidt recurrences this page reuses), [Logic Building Blocks](02_Logic_Building_Blocks.md) (barrel shifter, leading-zero count, priority encoder), [CMOS Fundamentals](01_CMOS_Fundamentals.md) (the area→energy argument behind §6).
 
 **First-use vocabulary.** A **floating-point unit (FPU)** executes floating-point arithmetic. A **unit in the last place (ULP)** is the spacing between adjacent representable numbers near a value. **Guard, round, and sticky (GRS)** are the three summary bits used to decide rounding. **Round to nearest, ties to even (RNE)** is IEEE 754's usual rounding rule. A **fused multiply-add (FMA)** computes a product plus an addend with one final rounding. **NaN** means “not a number.” **Flush to zero (FTZ)** and **denormals are zero (DAZ)** replace tiny subnormal results or inputs with zero. A **multiply–accumulate (MAC)** repeatedly forms products and adds them into a running sum.
 
@@ -21,7 +24,7 @@ flowchart TB
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A real computation spans an enormous dynamic range — a gravitational simulation touches $10^{-30}$ and $10^{30}$ in the same loop, a neural-net gradient and its weight differ by six orders of magnitude — but the hardware has a **fixed bit budget**. Fixed-point spends every bit on a fixed set of powers of two, so it can be either fine-grained *or* wide-ranging, never both. Floating point escapes by spending the budget on **two competing resources at once**: some bits become an **exponent** (which buys *range* — how far the number line reaches) and the rest become a **mantissa** (which buys *precision* — how finely it is resolved). That single allocation is the whole subject.
 
@@ -238,7 +241,7 @@ with a **single** rounding of the *exact* product-plus-addend, versus $fl(fl(a\c
 
 The true answer is $0.0001$; the separate path lost it *entirely* by truncating the product to the format before $c$ could cancel the leading digits, while the FMA's single rounding kept it. This is the "never round the intermediate product" point made numeric — and exactly why the §8.3 datapath carries the full $2p$-bit product into the add.
 
-**Why the FMA costs more than a bare multiplier.** The addend $c$ must align against the full $2p$-bit product before rounding. The internal fixed-point window, alignment network, cancellation handling, final CPA, and normalization logic are therefore wider than the destination significand. Exact width and pipeline latency depend on format support, subnormal policy, alignment scheme, and timing target; determine them from the chosen architecture and synthesis, not a universal cycle count. The multiplier tree feeding it is derived in [Adders_and_Multipliers](03_Adders_and_Multipliers.md) §7.
+**Why the FMA costs more than a bare multiplier.** The addend $c$ must align against the full $2p$-bit product before rounding. The internal fixed-point window, alignment network, cancellation handling, final CPA, and normalization logic are therefore wider than the destination significand. Exact width and pipeline latency depend on format support, subnormal policy, alignment scheme, and timing target; determine them from the chosen architecture and synthesis, not a universal cycle count. The multiplier tree feeding it is derived in [Adders and Multipliers](03_Adders_and_Multipliers.md) §7.
 
 ---
 
@@ -275,7 +278,7 @@ $$
 \quad\text{(stochastic)},
 $$
 
-where $t_i$ are terms and $u$ is the accumulator's unit roundoff. Error grows with reduction length and conditioning, so directly accumulating a long dot product at FP8 input precision is usually unacceptable. **Swamping** occurs when the next term lies below the running sum's ULP and rounds away. Hardware therefore commonly multiplies at low precision and accumulates in a wider floating-point or fixed-point representation, often FP32-like but always defined by the instruction. Kahan/compensated summation is a software-side technique for recovering lost addition information; exact error bounds still depend on the summation algorithm and data. The MAC array is covered in [NPU_Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) §2.
+where $t_i$ are terms and $u$ is the accumulator's unit roundoff. Error grows with reduction length and conditioning, so directly accumulating a long dot product at FP8 input precision is usually unacceptable. **Swamping** occurs when the next term lies below the running sum's ULP and rounds away. Hardware therefore commonly multiplies at low precision and accumulates in a wider floating-point or fixed-point representation, often FP32-like but always defined by the instruction. Kahan/compensated summation is a software-side technique for recovering lost addition information; exact error bounds still depend on the summation algorithm and data. The MAC array is covered in [NPU Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) §2.
 
 ---
 
@@ -308,7 +311,7 @@ so MXFP4 costs $4.25$ bits/element yet spans a useful range. Variants MXFP8/6/4 
 | Inference, throughput | FP8 / MXFP4 / INT4 | density opportunity; accuracy requires calibration/QAT and workload validation |
 | Scientific / HPC | FP64 | convergence needs $\sim16$ digits |
 
-Two rules survive every format above and are the takeaways to keep: **the multiplier shrinks roughly as $p^2$ (§6), and long reductions normally use an accumulator wider than their inputs—often FP32 or an equivalent wide fixed-point accumulator.** How these formats turn into MAC density, TOPS, and roofline behavior is [NPU_Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) and [GPU_Architecture](../01_Architecture_and_PPA/02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md); this page's job is the arithmetic that makes them safe.
+Two rules survive every format above and are the takeaways to keep: **the multiplier shrinks roughly as $p^2$ (§6), and long reductions normally use an accumulator wider than their inputs—often FP32 or an equivalent wide fixed-point accumulator.** How these formats turn into MAC density, TOPS, and roofline behavior is [NPU Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) and [GPU Architecture](../01_Architecture_and_PPA/02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md); this page's job is the arithmetic that makes them safe.
 
 ---
 
@@ -1374,7 +1377,7 @@ These encodings keep exceptional data flowing through a pipelined interface whil
 
 ---
 
-## 10. Numbers to memorize
+## 10. Estimates and design rules
 
 | Quantity | Value | Note |
 |---|---|---|
@@ -1397,11 +1400,20 @@ These encodings keep exceptional data flowing through a pipelined interface whil
 
 ---
 
+## Design check
+
+Spacing above 1 is 2⁻²³. The exact sum is halfway to the next value. The low stored bit of 1 is even, so the rounded result is 1 and the operation is inexact.
+
+**Read next**
+
+- [NPU Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) and [GPU Architecture](../01_Architecture_and_PPA/02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) (where these formats become MAC density and TOPS)
+- [OoO Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) §7 (the FPU/FMA/divide latency menu the scheduler reasons about)
+
 ## 11. Cross-references
 
-- **Down the stack (what this is built from):** [Adders_and_Multipliers](03_Adders_and_Multipliers.md) (the $p\times p$ Booth+Dadda mantissa multiplier and final CPA whose $p^2$ area is §6, the CSA accumulation, and the SRT/Goldschmidt recurrences of §8), [Logic_Building_Blocks](02_Logic_Building_Blocks.md) (barrel shifter for alignment, leading-zero count/anticipator for the close path, priority encoder), [CMOS_Fundamentals](01_CMOS_Fundamentals.md) (the area→energy relation and FO4 timing behind the cost model).
-- **Up the stack (what builds on this):** [NPU_Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) and [GPU_Architecture](../01_Architecture_and_PPA/02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) (where §6–§7's mantissa-$p^2$ economics and FP32-accumulate rule become MAC density, tensor-core throughput, and roofline behavior), [OoO_Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) §7 (the FPU/FMA/divide entries of the latency/throughput menu the scheduler reasons about).
-- **Adjacent / prerequisite:** [RISC_V_ISA](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/02_RISC_V_ISA.md) (the F/D extension, `frm` rounding-mode field, and FCVT conversion semantics that expose this hardware), [CPU_Architecture](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) (the separate FP register namespace and pipeline this unit plugs into).
+- **Down the stack (what this is built from):** [Adders and Multipliers](03_Adders_and_Multipliers.md) (the $p\times p$ Booth+Dadda mantissa multiplier and final CPA whose $p^2$ area is §6, the CSA accumulation, and the SRT/Goldschmidt recurrences of §8), [Logic Building Blocks](02_Logic_Building_Blocks.md) (barrel shifter for alignment, leading-zero count/anticipator for the close path, priority encoder), [CMOS Fundamentals](01_CMOS_Fundamentals.md) (the area→energy relation and FO4 timing behind the cost model).
+- **Up the stack (what builds on this):** [NPU Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) and [GPU Architecture](../01_Architecture_and_PPA/02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) (where §6–§7's mantissa-$p^2$ economics and FP32-accumulate rule become MAC density, tensor-core throughput, and roofline behavior), [OoO Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) §7 (the FPU/FMA/divide entries of the latency/throughput menu the scheduler reasons about).
+- **Adjacent / prerequisite:** [RISC-V ISA](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/02_RISC_V_ISA.md) (the F/D extension, `frm` rounding-mode field, and FCVT conversion semantics that expose this hardware), [CPU Architecture](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) (the separate FP register namespace and pipeline this unit plugs into).
 
 ---
 

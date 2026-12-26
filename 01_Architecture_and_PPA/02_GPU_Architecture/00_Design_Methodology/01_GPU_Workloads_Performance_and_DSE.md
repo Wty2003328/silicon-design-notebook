@@ -1,5 +1,9 @@
 # GPU Workloads, Performance Modeling, and Design-Space Exploration
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**A kernel performs four operations per byte on a machine sustaining 500 GB/s. What roof does memory impose?**
+
 ```mermaid
 flowchart TD
     WL["kernel / graph / serving workload"] --> SHAPE["thread, tensor, memory, communication shapes"]
@@ -11,11 +15,7 @@ flowchart TD
     PARETO -. "workload sensitivity" .-> SHAPE
 ```
 
-> **First-time reader orientation:** A GPU converts many threads into groups called warps, issues one instruction for active lanes of a warp, and relies on many resident warps to hide latency. Performance is therefore governed by active lanes, eligible warps, execution pipelines, memory coalescing, cache/high-bandwidth-memory traffic, and host/device orchestration—not by core count or peak floating-point operations alone.
-
-> **Abbreviation key — skim now and return as needed:** graphics processing unit (GPU); central processing unit (CPU); single instruction, multiple threads (SIMT); streaming multiprocessor (SM); thread block (block); high-bandwidth memory (HBM); level-one/level-two cache (L1/L2); instructions per cycle (IPC); floating-point operation (FLOP); floating-point 16-bit (FP16); brain floating-point 16-bit (BF16); general matrix multiplication (GEMM); design-space exploration (DSE); power, performance, and area (PPA); quality of service (QoS); direct memory access (DMA); region of interest (ROI).
-
-> **Hands off to:** [GPU PPA and Physical Implementation](02_GPU_PPA_and_Physical_Implementation.md) and [GPU Simulation Methodology and Evidence](03_GPU_Simulation_Methodology_and_Evidence.md).
+A GPU converts many threads into groups called warps, issues one instruction for active lanes of a warp, and relies on many resident warps to hide latency. Performance is therefore governed by active lanes, eligible warps, execution pipelines, memory coalescing, cache/high-bandwidth-memory traffic, and host/device orchestration—not by core count or peak floating-point operations alone.
 
 ---
 
@@ -240,6 +240,37 @@ The kernel is HBM-bound at this boundary, with a 133 ms lower-bound time ($400\ 
 - For throughput suites, state job mix and weighting rather than averaging unrelated FLOP/s values.
 - Use percentiles for latency-sensitive GPU services and multiple repetitions for runtime/power variability.
 - Compare equivalent numerical work and accuracy; fast-math or lower precision can change semantics.
+
+## Design check
+
+Multiply intensity by bandwidth to get 2 trillion operations per second. Compare with the relevant compute ceiling and count bytes at the same memory boundary.
+
+**Read next**
+
+- [GPU PPA and Physical Implementation](02_GPU_PPA_and_Physical_Implementation.md)
+- [GPU Simulation Methodology and Evidence](03_GPU_Simulation_Methodology_and_Evidence.md)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| BF16 | brain floating-point 16-bit |
+| block | thread block |
+| CPU | central processing unit |
+| DMA | direct memory access |
+| DSE | design-space exploration |
+| FLOP | floating-point operation |
+| FP16 | floating-point 16-bit |
+| GEMM | general matrix multiplication |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| IPC | instructions per cycle |
+| L1/L2 | level-one/level-two cache |
+| PPA | power, performance, and area |
+| QoS | quality of service |
+| ROI | region of interest |
+| SIMT | single instruction, multiple threads |
+| SM | streaming multiprocessor |
 
 ## Cross-references
 

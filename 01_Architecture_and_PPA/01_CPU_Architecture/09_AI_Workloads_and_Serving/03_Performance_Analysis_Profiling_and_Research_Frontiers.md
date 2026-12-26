@@ -1,5 +1,9 @@
 # Central Processing Unit AI Performance Analysis, Profiling, and Research Frontiers
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**A new kernel speeds up half the original request time by 2×. How much end-to-end speedup is possible?**
+
 ```mermaid
 flowchart TD
     WL["model / phase / shape / batch"] --> COUNT["operations + bytes by hierarchy"]
@@ -11,12 +15,9 @@ flowchart TD
     TEST --> CONC["validated conclusion + research frontier"]
 ```
 
-> **First-time reader orientation:** Performance analysis asks which resource limits useful work and how the evidence proves it. Peak operations per second are only one bound. A production request may instead be limited by memory capacity, bandwidth, one dependent cache miss, software overhead, queueing, or a latency objective that forbids large batches.
+Performance analysis asks which resource limits useful work and how the evidence proves it. Peak operations per second are only one bound. A production request may instead be limited by memory capacity, bandwidth, one dependent cache miss, software overhead, queueing, or a latency objective that forbids large batches.
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); artificial intelligence (AI); large language model (LLM); floating-point operations (FLOPs); operations per second (OPS); bfloat16 (BF16); integer 8-bit (INT8); not a number (NaN); last-level cache (LLC); non-uniform memory access (NUMA); translation lookaside buffer (TLB); instruction TLB (ITLB); hit-modified cache-to-cache response (HITM); performance monitoring unit (PMU); instructions per cycle (IPC); time to first token (TTFT); time per output token (TPOT); service-level objective (SLO); quality of service (QoS); key-value (KV); mixture of experts (MoE); mean time between failures (MTBF); dynamic voltage and frequency scaling (DVFS).
-
-> **Prerequisites:** [CPU Workloads and Performance Modeling](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md), [AI Serving](01_End_to_End_AI_Serving_on_CPUs.md), and [AI Operators](02_AI_Operators_on_CPU_Microarchitecture.md).
-> **Hands off to:** [CPU Simulation Methodology](../00_Design_Methodology/03_CPU_Simulation_Methodology_and_Evidence.md) and [gem5](../08_Simulation/01_gem5.md) for controlled architectural experiments.
+> **Prerequisites** · [CPU Workloads and Performance Modeling](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md), [AI Serving](01_End_to_End_AI_Serving_on_CPUs.md), and [AI Operators](02_AI_Operators_on_CPU_Microarchitecture.md).
 
 ---
 
@@ -530,6 +531,43 @@ This plan can produce an architecture insight. Reporting one `tokens/s` comparis
 - Do controlled perturbations move performance as the model predicts?
 - Are cold start, steady state, failure, and adversarial interference distinct experiments?
 - Can another researcher reproduce artifacts and derive the reported result?
+
+## Design check
+
+With other work unchanged, normalized time is 0.5 + 0.5/2 = 0.75. Expect 1.33×. Look for changed queueing if the measured result differs.
+
+**Read next**
+
+- [CPU Simulation Methodology](../00_Design_Methodology/03_CPU_Simulation_Methodology_and_Evidence.md)
+- [gem5](../08_Simulation/01_gem5.md) for controlled architectural experiments
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| BF16 | bfloat16 |
+| CPU | central processing unit |
+| DVFS | dynamic voltage and frequency scaling |
+| FLOPs | floating-point operations |
+| HITM | hit-modified cache-to-cache response |
+| INT8 | integer 8-bit |
+| IPC | instructions per cycle |
+| ITLB | instruction TLB |
+| KV | key-value |
+| LLC | last-level cache |
+| LLM | large language model |
+| MoE | mixture of experts |
+| MTBF | mean time between failures |
+| NaN | not a number |
+| NUMA | non-uniform memory access |
+| OPS | operations per second |
+| PMU | performance monitoring unit |
+| QoS | quality of service |
+| SLO | service-level objective |
+| TLB | translation lookaside buffer |
+| TPOT | time per output token |
+| TTFT | time to first token |
 
 ## References
 

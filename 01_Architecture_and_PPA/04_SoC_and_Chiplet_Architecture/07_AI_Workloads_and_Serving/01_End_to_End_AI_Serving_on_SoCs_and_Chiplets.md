@@ -1,10 +1,11 @@
 # End-to-End Artificial Intelligence Serving on Systems on Chip and Chiplet Systems
 
-> **First-time-reader orientation:** artificial intelligence (AI) serving is the process of turning an arriving request into model output. Hardware does not receive “a neural network” as one operation. It receives storage reads, memory allocations, graph/runtime commands, many accelerator kernels, synchronization events, collective communications, and finally output tokens or predictions. This chapter follows those events in causal order.
->
-> **Abbreviation key — skim now and return as needed:** application programming interface (API); Compute Express Link (CXL); central processing unit (CPU); direct memory access (DMA); graphics processing unit (GPU); high-bandwidth memory (HBM); input/output memory-management unit (IOMMU); key-value (KV) cache; large language model (LLM); mixture of experts (MoE); neural processing unit (NPU); network interface controller (NIC); non-volatile memory express (NVMe); remote direct memory access (RDMA); service-level objective (SLO); system on chip (SoC); time to first token (TTFT); time per output token (TPOT).
->
-> **Prerequisites:** [SoC/chiplet workload and performance methods](../00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md), [Full-Chip Modeling](../01_System_Modeling/01_Full_Chip_Modeling.md), and one compute-architecture book.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**A fast NPU sits idle between tokens. Where could the missing time be?**
+
+artificial intelligence (AI) serving is the process of turning an arriving request into model output. Hardware does not receive “a neural network” as one operation. It receives storage reads, memory allocations, graph/runtime commands, many accelerator kernels, synchronization events, collective communications, and finally output tokens or predictions. This chapter follows those events in causal order.
+> **Prerequisites** · [SoC/chiplet workload and performance methods](../00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md), [Full-Chip Modeling](../01_System_Modeling/01_Full_Chip_Modeling.md), and one compute-architecture book.
 
 ---
 
@@ -440,6 +441,33 @@ The calculation changes the architecture decision: faster PCIe/DMA cannot improv
 - How do speculative, multimodal, agentic, and MoE workloads change the optimal CPU/accelerator/fabric balance?
 
 ---
+
+## Design check
+
+Timestamp the last device completion, host scheduling, state movement and next launch. Follow one request across clocks using a common time reference.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| API | application programming interface |
+| CPU | central processing unit |
+| CXL | Compute Express Link |
+| DMA | direct memory access |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| IOMMU | input/output memory-management unit |
+| KV cache | key-value cache |
+| LLM | large language model |
+| MoE | mixture of experts |
+| NIC | network interface controller |
+| NPU | neural processing unit |
+| NVMe | non-volatile memory express |
+| RDMA | remote direct memory access |
+| SLO | service-level objective |
+| SoC | system on chip |
+| TPOT | time per output token |
+| TTFT | time to first token |
 
 ## Cross-references
 

@@ -1,0 +1,32 @@
+{
+  "signal": [
+    {
+      "name": "scan_en",
+      "wave": "1.....0...1.."
+    },
+    {
+      "name": "shift_group_a",
+      "wave": "p.....l...p.."
+    },
+    {
+      "name": "shift_group_b",
+      "wave": "l..p..l...l.."
+    },
+    {
+      "name": "functional/test OCC",
+      "wave": "l......p.l..."
+    },
+    {
+      "name": "stress window",
+      "wave": "=.....=...=..",
+      "data": [
+        "shift history",
+        "launch/capture",
+        "unload"
+      ]
+    }
+  ],
+  "head": {
+    "text": "Qualitative test windows, not an exact ATPG protocol"
+  }
+}

@@ -1,13 +1,17 @@
 # Verification Planning and Coverage Closure
 
-> **Prerequisites:** [UVM_Methodology](10_UVM_Methodology.md) (the testbench that runs the tests), [Assertions_and_Coverage](09_Assertions_and_Coverage.md) (how a cover point or assertion is written and sampled), [OOP_and_Randomization](08_OOP_and_Randomization.md) (constrained-random generation and steering).
-> **Hands off to:** sign-off / tape-out readiness; [Formal_Verification](12_Formal_Verification.md) and [Gate_Level_Sim_and_Emulation](13_Gate_Level_Sim_and_Emulation.md) for the properties simulation alone cannot close.
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**One coverage bin is empty at the end of regression. Should you waive it?**
+
+> **Prerequisites** · [UVM Methodology](10_UVM_Methodology.md) (the testbench that runs the tests), [Assertions and Coverage](09_Assertions_and_Coverage.md) (how a cover point or assertion is written and sampled), [OOP and Randomization](08_OOP_and_Randomization.md) (constrained-random generation and steering).
+
 >
 > This page is the **management layer**: how you decide *what* to verify, *measure* progress, and declare *done*. The mechanics of writing a `covergroup`, an assertion, or a randomized sequence live in the sibling pages above; here we reason about the flow that wraps them.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Verification has no natural end. A block with $F$ state flip-flops has up to $2^F$ reachable states and vastly more *sequences* through them; any simulation budget samples an astronomically small fraction. So functional verification is not a proof of correctness — that is what [formal](12_Formal_Verification.md) is for, on the narrow slice it can reach — it is **bounded sampling of an unbounded space**, and you can always run one more test that *might* find one more bug.
 
@@ -175,7 +179,7 @@ $$
 
 With a directed test worth hours of engineer time (thousands to millions of sim-transactions-equivalent) and $c_{\text{sim}}$ tiny, the crossover sits somewhere around $p_i \sim 10^{-4}$–$10^{-5}$: above it, let random find the bin; below it, write the test. This is the rigorous form of the folk rule *"random for breadth, directed for the stubborn corners"* — random covers the fat head of the distribution for free, directed buys the rare tail at fixed cost, and there is a genuine crossover between them, not a matter of taste.
 
-**Steering** is the Pareto middle. Rather than hand-author the whole scenario, bias the constraints (or use coverage-driven generation that automatically weights toward un-hit bins) to *raise* $p_i$ for the target corner — moving it left of the crossover so random reaches it economically again, at the cost of some constraint-authoring rather than a full directed test. The mechanics of constraints, distributions, and coverage-driven steering live in [OOP_and_Randomization](08_OOP_and_Randomization.md); the point here is *why* you reach for it — it converts a rare bin into a likely one for far less than the price of a bespoke test. Directed tests still earn their keep outright for reset/init sequences, known-hard corners, and fast smoke tests, where scripting the exact scenario is simply cheaper and more repeatable than coaxing a randomizer toward it.
+**Steering** is the Pareto middle. Rather than hand-author the whole scenario, bias the constraints (or use coverage-driven generation that automatically weights toward un-hit bins) to *raise* $p_i$ for the target corner — moving it left of the crossover so random reaches it economically again, at the cost of some constraint-authoring rather than a full directed test. The mechanics of constraints, distributions, and coverage-driven steering live in [OOP and Randomization](08_OOP_and_Randomization.md); the point here is *why* you reach for it — it converts a rare bin into a likely one for far less than the price of a bespoke test. Directed tests still earn their keep outright for reset/init sequences, known-hard corners, and fast smoke tests, where scripting the exact scenario is simply cheaper and more repeatable than coaxing a randomizer toward it.
 
 ---
 
@@ -242,7 +246,7 @@ Signoff encodes the two signals plus the work that belongs to other engines. A b
 
 ---
 
-## 6. Numbers to memorize
+## 6. Estimates and design rules
 
 | Quantity | Value | Why (section) |
 |---|---|---|
@@ -273,10 +277,16 @@ Signoff encodes the two signals plus the work that belongs to other engines. A b
 
 ---
 
+## Design check
+
+Trace the bin to a requirement. Distinguish a stimulus gap, sampling error and unreachable behavior. Require a reproduced hit or documented evidence of unreachability.
+
+**Read next** · sign-off / tape-out readiness; [Formal Verification](12_Formal_Verification.md) and [Gate Level Sim and Emulation](13_Gate_Level_Sim_and_Emulation.md) for the properties simulation alone cannot close.
+
 ## Cross-references
 
-- **Down the stack (the mechanics this flow orchestrates):** [Assertions_and_Coverage](09_Assertions_and_Coverage.md) (how a cover point, cross, or SVA property is written and sampled — the objects §2 measures), [OOP_and_Randomization](08_OOP_and_Randomization.md) (constrained-random generation, distributions, and coverage-driven steering — the stimulus engine of §3–§4), [UVM_Methodology](10_UVM_Methodology.md) (the testbench that runs the plan and collects the coverage).
-- **Up / adjacent (complementary sign-off engines):** [Formal_Verification](12_Formal_Verification.md) (discharges the unbounded and control-dominated properties simulation samples but cannot prove — the other half of §5), [Lint_CDC_RDC_Signoff](07_Lint_CDC_RDC_Signoff.md) (structural sign-off feeding the §5.3 gate), [Gate_Level_Sim_and_Emulation](13_Gate_Level_Sim_and_Emulation.md) (timing-aware and reset sanity beyond RTL coverage).
+- **Down the stack (the mechanics this flow orchestrates):** [Assertions and Coverage](09_Assertions_and_Coverage.md) (how a cover point, cross, or SVA property is written and sampled — the objects §2 measures), [OOP and Randomization](08_OOP_and_Randomization.md) (constrained-random generation, distributions, and coverage-driven steering — the stimulus engine of §3–§4), [UVM Methodology](10_UVM_Methodology.md) (the testbench that runs the plan and collects the coverage).
+- **Up / adjacent (complementary sign-off engines):** [Formal Verification](12_Formal_Verification.md) (discharges the unbounded and control-dominated properties simulation samples but cannot prove — the other half of §5), [Lint CDC RDC Signoff](07_Lint_CDC_RDC_Signoff.md) (structural sign-off feeding the §5.3 gate), [Gate Level Sim and Emulation](13_Gate_Level_Sim_and_Emulation.md) (timing-aware and reset sanity beyond RTL coverage).
 
 ---
 

@@ -1,5 +1,9 @@
 # GPU Simulation Methodology and Evidence — From CUDA to Validated Kernel Results
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**Two GPU simulators report the same kernel time. Which disagreement would worry you?**
+
 ```mermaid
 flowchart TD
     SRC["framework / CUDA-like source + inputs"] --> COMP["graph + kernel compilation"]
@@ -25,11 +29,7 @@ flowchart TD
     CORR -->|"within budget"| USE["study new configs"]
 ```
 
-> **First-time reader orientation:** GPU simulation has two programs and several instruction forms. Host CPU code allocates memory, transfers data, launches kernels, and synchronizes. Device code is represented as virtual PTX and target machine SASS. An execution-driven simulator interprets a device representation; a trace-driven simulator replays the SASS path captured on real hardware. The artifact boundary determines what can change in simulation.
-
-> **Abbreviation key — skim now and return as needed:** CUDA programming platform; parallel thread execution (PTX); CUDA binary (cubin); CUDA fat binary (fatbin); NVIDIA native GPU machine representation (SASS); NVIDIA binary instrumentation tool (NVBit); streaming multiprocessor (SM); single instruction, multiple threads (SIMT); program counter (PC); high-bandwidth memory (HBM); region of interest (ROI); instructions per cycle (IPC); comma-separated values (CSV); power, performance, and area (PPA).
-
-> **Hands off to:** [GPU Simulators](../04_Simulation/01_GPU_Simulators.md), which instantiates this workflow in GPGPU-Sim and Accel-Sim.
+GPU simulation has two programs and several instruction forms. Host CPU code allocates memory, transfers data, launches kernels, and synchronizes. Device code is represented as virtual PTX and target machine SASS. An execution-driven simulator interprets a device representation; a trace-driven simulator replays the SASS path captured on real hardware. The artifact boundary determines what can change in simulation.
 
 ---
 
@@ -230,6 +230,29 @@ Choose the input boundary explicitly. A PTX result and a SASS instruction count 
 ## 11. Reproducible result package
 
 Preserve host/device source and input hashes, build commands, fatbin/cubin information, disassembly where available, launch log, trace metadata/hash, simulator configuration/revision, raw logs, counter extraction, formulas, validation comparison, and uncertainty. A plotted point must be traceable back to the exact kernel artifacts and input.
+
+## Design check
+
+Compare issued instructions, active lanes, memory transactions and stall causes. A slow memory model can cancel an optimistic issue model.
+
+**Read next** · [GPU Simulators](../04_Simulation/01_GPU_Simulators.md), which instantiates this workflow in GPGPU-Sim and Accel-Sim.
+
+### Abbreviations
+
+- CUDA programming platform
+- parallel thread execution (PTX)
+- CUDA binary (cubin)
+- CUDA fat binary (fatbin)
+- NVIDIA native GPU machine representation (SASS)
+- NVIDIA binary instrumentation tool (NVBit)
+- streaming multiprocessor (SM)
+- single instruction, multiple threads (SIMT)
+- program counter (PC)
+- high-bandwidth memory (HBM)
+- region of interest (ROI)
+- instructions per cycle (IPC)
+- comma-separated values (CSV)
+- power, performance, and area (PPA)
 
 ## Cross-references
 

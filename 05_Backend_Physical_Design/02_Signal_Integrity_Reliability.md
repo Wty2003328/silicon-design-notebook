@@ -1,5 +1,9 @@
 # Signal Integrity and Reliability — when wires stop being ideal and transistors stop being eternal
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A neighboring net changes direction relative to a victim. Why can slack move both ways?**
+
 ```mermaid
 flowchart TD
     PHYS["layout + switching activity"] --> XT["coupling capacitance / crosstalk"]
@@ -16,12 +20,11 @@ flowchart TD
     LIFE --> ECO
 ```
 
-> **Prerequisites:** [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the $I_D$/$V_{th}$ model and delay-vs-$V_{DD}$ law §4, noise margins and the regenerative property §3, wire RC / Elmore delay §10, temperature inversion §9), [Physical_Design](01_Physical_Design.md) (the routing, power grid, and via structures this page stresses).
-> **Hands off to:** [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (owns the *power-integrity signoff criteria* — target impedance, IR/EM/decap pass–fail; this page owns the PnR-side *mechanisms and fixing levers*), [STA](../06_Signoff/01_STA.md) (folds crosstalk delta-delay and end-of-life aging margin into timing), [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (runs the antenna DRC of §6).
+> **Prerequisites** · [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the $I_D$/$V_{th}$ model and delay-vs-$V_{DD}$ law §4, noise margins and the regenerative property §3, wire RC / Elmore delay §10, temperature inversion §9), [Physical Design](01_Physical_Design.md) (the routing, power grid, and via structures this page stresses).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Digital design rests on two idealizations that let us reason about billions of transistors with Boolean algebra and a single clock:
 
@@ -99,7 +102,7 @@ with symbols as in §1.1. Two regimes decide whether this is fatal:
 - **Floating / weakly-held victim** (a dynamic node, a tri-stated bus, a net whose driver is off): nothing fights the injected charge, so the bump reaches the full divider value and *persists*. This is the dangerous case and the reason dynamic logic and long buses are crosstalk-critical.
 - **Driven victim:** the driver's on-resistance $R_v$ pulls the node back, racing the aggressor edge. The residual bump scales roughly with $\dfrac{R_v}{R_{agg}+R_v}$ and with how fast the aggressor slews — a *strong* victim driver and a *slow* aggressor edge both shrink it.
 
-The failure test is regenerative (see [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) §3): if $V_{noise}$ stays below the receiving gate's noise margin, the gate's gain squashes it; if it exceeds the margin, the gate *amplifies* it into a full logic transition that can be latched — a silent functional failure. Designers therefore hand crosstalk a slice of a fixed noise budget: with total margin $NM \approx 0.35\,\text{V}$ at $V_{dd}=0.7\,\text{V}$, a common split is ~40 % crosstalk / ~30 % supply noise / ~30 % variation, giving a crosstalk allowance near **0.14 V** that no aggressor is allowed to breach.
+The failure test is regenerative (see [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) §3): if $V_{noise}$ stays below the receiving gate's noise margin, the gate's gain squashes it; if it exceeds the margin, the gate *amplifies* it into a full logic transition that can be latched — a silent functional failure. Designers therefore hand crosstalk a slice of a fixed noise budget: with total margin $NM \approx 0.35\,\text{V}$ at $V_{dd}=0.7\,\text{V}$, a common split is ~40 % crosstalk / ~30 % supply noise / ~30 % variation, giving a crosstalk allowance near **0.14 V** that no aggressor is allowed to breach.
 
 ### 1.4 The Miller push/pull — a timing failure
 
@@ -144,7 +147,7 @@ You cannot double-space everything — density would collapse — so the design 
 
 ## 2. IR drop / power integrity: when the supply stops being ideal
 
-> **Scope:** the PnR mechanism and fixing levers. The impedance-domain model (target impedance, package–die anti-resonance), the pass–fail signoff criteria, and full IR/decap budgeting live in [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) — cross-linked, not re-derived here.
+> **Scope:** the PnR mechanism and fixing levers. The impedance-domain model (target impedance, package–die anti-resonance), the pass–fail signoff criteria, and full IR/decap budgeting live in [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) — cross-linked, not re-derived here.
 
 The idealization: every cell sees a fixed $V_{DD}$. The reality: the supply reaches each cell through a resistive-and-inductive grid, and the current the logic draws makes the local rail droop.
 
@@ -155,7 +158,7 @@ $$
 
 where $R_{grid}$ = effective resistance from bump to cell, $L$ = supply-path inductance, and $I_{avg}/I_{peak}$ are the average/peak currents. The static term is a resistive floor (budget **3–5 % of $V_{DD}$**, ~21–35 mV at 0.7 V); the $L\,di/dt$ term — driven by thousands of flops switching on the same clock edge — is the transient that actually fails silicon (budget **8–10 %**).
 
-**Why droop belongs on this page (the link to timing).** A drooped rail slows the cells under it, because drive current falls with headroom. From the delay law $d \propto \dfrac{V_{dd}}{(V_{dd}-V_{th})^{\alpha}}$ ([CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) §4), a few-percent droop costs a few-percent delay — and because droop is *local* (worst at grid-far, high-activity regions), it creates timing failures that nominal fixed-$V_{DD}$ STA never sees. That is precisely why signoff runs **voltage-aware STA** on an IR-derated voltage map.
+**Why droop belongs on this page (the link to timing).** A drooped rail slows the cells under it, because drive current falls with headroom. From the delay law $d \propto \dfrac{V_{dd}}{(V_{dd}-V_{th})^{\alpha}}$ ([CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) §4), a few-percent droop costs a few-percent delay — and because droop is *local* (worst at grid-far, high-activity regions), it creates timing failures that nominal fixed-$V_{DD}$ STA never sees. That is precisely why signoff runs **voltage-aware STA** on an IR-derated voltage map.
 
 **The PnR levers, and their costs:** widen straps (↓ $R_{grid}$, ↑ routing blockage); add power vias, multi-cut (↓ $R$ *and* ↑ EM robustness, §3); add decoupling capacitance to source the transient locally; spread high-activity cells to break hotspots; add bumps/pads. Decap sizing follows charge conservation,
 
@@ -200,7 +203,7 @@ Widening a wire to meet $J_{max}$ consumes tracks and creates routing congestion
 
 ### 3.4 Self-heating folds thermal back in
 
-At advanced nodes a wire heats *itself*: $\Delta T_{sh} = I^2 R\,R_{th}$, and the low-$k$ dielectrics that reduce coupling capacitance conduct heat poorly (~0.15 W/m·K vs ~1.4 for SiO₂), so Joule heat generated in the wire cannot escape. $\Delta T_{sh}$ of 10–30 °C is common on heavily loaded lines, and because Black's law is exponential in $T$, EM signoff must use the **self-heated** temperature, not ambient. (Chip-level thermal budgeting, throttling, and runaway math live in [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md).)
+At advanced nodes a wire heats *itself*: $\Delta T_{sh} = I^2 R\,R_{th}$, and the low-$k$ dielectrics that reduce coupling capacitance conduct heat poorly (~0.15 W/m·K vs ~1.4 for SiO₂), so Joule heat generated in the wire cannot escape. $\Delta T_{sh}$ of 10–30 °C is common on heavily loaded lines, and because Black's law is exponential in $T$, EM signoff must use the **self-heated** temperature, not ambient. (Chip-level thermal budgeting, throttling, and runaway math live in [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md).)
 
 ---
 
@@ -231,7 +234,7 @@ There are two ways to cover the drift, and the choice is a real performance trad
 - **Aged libraries** — characterize cells fresh *and* at 10-year stress, and sign off timing on the aged models. Accurate, but it needs the aged libs and multiplies the corner count.
 - **Aging guard-band** — apply a flat extra margin (usually folded into OCV/derate in [STA](../06_Signoff/01_STA.md)). Cheap, but pessimistic.
 
-The trade cuts to the core of the business: **every millivolt of aging guard-band is frequency you surrender for the entire fleet, for the whole life of the part, to protect against a worst-case corner most units never hit.** Over-margin and you ship silicon slower than it can actually run; under-margin and a fraction fails in warranty. Modern flows use aged libraries *plus* a small residual guard-band, and lean on NBTI **recovery** — real workloads are not 100 % duty cycle — to avoid signing off at the pessimistic DC-stress bound. Note the thermal coupling again: aging is exponential in $T$, so the self-heated hotspots that age fastest are the same ones EM fails first — thermal, EM, and aging all key off one local temperature. The device physics behind $V_{th}$, $E_a$, and temperature inversion lives in [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md).
+The trade cuts to the core of the business: **every millivolt of aging guard-band is frequency you surrender for the entire fleet, for the whole life of the part, to protect against a worst-case corner most units never hit.** Over-margin and you ship silicon slower than it can actually run; under-margin and a fraction fails in warranty. Modern flows use aged libraries *plus* a small residual guard-band, and lean on NBTI **recovery** — real workloads are not 100 % duty cycle — to avoid signing off at the pessimistic DC-stress bound. Note the thermal coupling again: aging is exponential in $T$, so the self-heated hotspots that age fastest are the same ones EM fails first — thermal, EM, and aging all key off one local temperature. The device physics behind $V_{th}$, $E_a$, and temperature inversion lives in [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md).
 
 ---
 
@@ -251,7 +254,7 @@ Above a process limit (tens-to-hundreds:1, tighter on the thinner lower layers) 
 - **Antenna / jumper diode** — add a reverse diode from the net to substrate that harmlessly bleeds process charge. Costs a little area and junction leakage.
 - **Reorder the connection** so the protective diffusion attaches early.
 
-The rule itself and its checking are owned by [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md); the plasma steps that cause it are in [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md). It earns its place *here* because it is the one reliability failure that is written into the die at birth.
+The rule itself and its checking are owned by [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md); the plasma steps that cause it are in [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md). It earns its place *here* because it is the one reliability failure that is written into the die at birth.
 
 ---
 
@@ -266,7 +269,7 @@ Everything above is what stands between a *functionally correct netlist* and a *
 | Electromigration | Wire is permanent | Open/short after years | EM current-density check (§3) |
 | Aging (NBTI/PBTI/HCI) | $V_{th}$ is fixed | End-of-life slow-down | Aged-library STA (§4) |
 | Antenna | Fabrication is damage-free | Gate-oxide rupture at build time | Antenna DRC (§5) |
-| TDDB / stress-migration / ESD | Oxide & metal are ideal forever | Oxide breakdown, void, discharge damage | Device rules — [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) §7, DRC |
+| TDDB / stress-migration / ESD | Oxide & metal are ideal forever | Oxide breakdown, void, discharge damage | Device rules — [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) §7, DRC |
 
 The minimal signoff checklist that follows from the table:
 
@@ -276,11 +279,17 @@ The minimal signoff checklist that follows from the table:
 - **Aging** — NBTI/PBTI margin in timing via aged libraries; HCI checked on always-on, high-toggle paths.
 - **Antenna** — every gate's antenna ratio within process limits, fixed by jumpers or diodes.
 
-The power-integrity half of this (IR, dynamic droop, decap, grid EM) shares its criteria with [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md); the device-level wear-out (TDDB, ESD, latch-up) is owned by [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md). This page owns the *interconnect and physical-design* view: coupling, the grid as a resistive network, metal wear-out, and the process-antenna rule.
+The power-integrity half of this (IR, dynamic droop, decap, grid EM) shares its criteria with [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md); the device-level wear-out (TDDB, ESD, latch-up) is owned by [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md). This page owns the *interconnect and physical-design* view: coupling, the grid as a resistive network, metal wear-out, and the process-antenna rule.
 
 ---
 
-## Numbers to memorize
+## How a noise engine filters aggressors
+
+Start with coupled neighbors from extraction. Intersect their possible switching intervals with the victim’s sensitive window, then estimate a delay change for plausible directions and alignments. Timing updates can change the windows, so tools may iterate.
+
+**Try it.** A victim switches between 90 and 110 ps. An aggressor confined to 140–160 ps cannot switch simultaneously under these bounds. Widen its window to 100–160 ps and repeat. Inspect which coupling and timing assumptions changed.
+
+## Estimates and design rules
 
 | Quantity | Typical value | Why it matters (section) |
 |---|---|---|
@@ -305,11 +314,21 @@ The power-integrity half of this (IR, dynamic droop, decap, grid EM) shares its 
 
 ---
 
+## Design check
+
+Relative timing and direction alter effective coupling. Check overlapping switching windows, then compare early and late path delays with coupling enabled.
+
+**Read next**
+
+- [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (owns the *power-integrity signoff criteria* — target impedance, IR/EM/decap pass–fail; this page owns the PnR-side *mechanisms and fixing levers*)
+- [STA](../06_Signoff/01_STA.md) (folds crosstalk delta-delay and end-of-life aging margin into timing)
+- [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (runs the antenna DRC of §6)
+
 ## Cross-references
 
-- **Down the stack (the physics this rests on):** [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the $I_D$/$V_{th}$ device model behind aging, the noise margins §1.3 tests against, wire RC/Elmore behind glitch decay, temperature inversion, and the device wear-out — TDDB, ESD, latch-up — this page cross-links rather than re-derives).
-- **Up the stack (what consumes these results):** [STA](../06_Signoff/01_STA.md) (folds crosstalk delta-delay and end-of-life aging margin into slack via SI-aware and OCV/derated timing), [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (owns the power-integrity *criteria* — target impedance, IR/EM/decap pass–fail — that §2 feeds), [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (runs the antenna and metal-density DRC of §5).
-- **Adjacent / prerequisite:** [Physical_Design](01_Physical_Design.md) (the routing, power grid, via stacks, and NDR/shield resources every mitigation on this page spends), [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (the plasma steps that create the antenna effect and the BEOL stack that sets $C_c$).
+- **Down the stack (the physics this rests on):** [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the $I_D$/$V_{th}$ device model behind aging, the noise margins §1.3 tests against, wire RC/Elmore behind glitch decay, temperature inversion, and the device wear-out — TDDB, ESD, latch-up — this page cross-links rather than re-derives).
+- **Up the stack (what consumes these results):** [STA](../06_Signoff/01_STA.md) (folds crosstalk delta-delay and end-of-life aging margin into slack via SI-aware and OCV/derated timing), [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (owns the power-integrity *criteria* — target impedance, IR/EM/decap pass–fail — that §2 feeds), [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (runs the antenna and metal-density DRC of §5).
+- **Adjacent / prerequisite:** [Physical Design](01_Physical_Design.md) (the routing, power grid, via stacks, and NDR/shield resources every mitigation on this page spends), [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (the plasma steps that create the antenna effect and the BEOL stack that sets $C_c$).
 
 ---
 

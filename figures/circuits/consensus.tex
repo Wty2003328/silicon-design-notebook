@@ -1,0 +1,21 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.83,transform shape]
+  \node[not port] (INV) at (-0.45,1.25) {};
+  \node[and port] (P0) at (3.8,2.0) {};
+  \node[and port] (P1) at (3.8,0) {};
+  \node[and port] (PC) at (3.8,-2.0) {};
+  \node[or port,number inputs=3] (OR) at (7.0,0) {};
+  \draw (-1.2,2.25) node[left]{$A$} -- (1.95,2.25) coordinate (A) node[circ]{} -- (P0.in 1);
+  \draw (A) |- (PC.in 1);
+  \draw (INV.in) -- ++(-1.2,0) coordinate (B) node[circ]{} node[left]{$B$};
+  \draw (B) |- (P1.in 1);
+  \draw (INV.out) -- (P0.in 2) node[midway,above]{$\overline B$};
+  \draw (-1.2,-0.25) node[left]{$C$} -- (1.0,-0.25) coordinate (C) node[circ]{} -- (P1.in 2);
+  \draw (C) |- (PC.in 2);
+  \draw (P0.out) -- (OR.in 1); \draw (P1.out) -- (OR.in 2); \draw (PC.out) -- (OR.in 3);
+  \draw (OR.out) -- ++(1.0,0) node[right]{$F$};
+  \node[below,align=center] at (3.8,-2.7) {consensus\\path\\$AC$};
+\end{circuitikz}
+\end{document}

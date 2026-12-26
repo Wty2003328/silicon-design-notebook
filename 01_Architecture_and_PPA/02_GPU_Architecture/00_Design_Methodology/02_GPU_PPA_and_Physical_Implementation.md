@@ -1,5 +1,9 @@
 # GPU Power, Performance, Area, and Physical Implementation
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**Doubling resident warps needs a much larger register file. Which result could reverse that decision?**
+
 ```mermaid
 flowchart TD
     ARCH["GPU parameters"] --> SM["replicated SM clusters"]
@@ -14,9 +18,7 @@ flowchart TD
     CLOSE -. "frequency and latency feedback" .-> ARCH
 ```
 
-> **First-time reader orientation:** GPU throughput comes from replication, but replication magnifies every physical cost. A small increase in registers per thread can reduce occupancy; a wider tensor pipeline multiplies operand bandwidth; adding SMs raises NoC, cache, HBM, clock, and power-delivery demand. This chapter prices those couplings.
-
-> **Abbreviation key — skim now and return as needed:** streaming multiprocessor (SM); single instruction, multiple threads (SIMT); register file (RF); static random-access memory (SRAM); high-bandwidth memory (HBM); level-one/level-two cache (L1/L2); load-store unit (LSU); multiply-accumulate (MAC); tensor core; network on chip (NoC); error-correcting code (ECC); dynamic voltage and frequency scaling (DVFS); power, performance, and area (PPA); process, voltage, and temperature (PVT); thermal design power (TDP).
+GPU throughput comes from replication, but replication magnifies every physical cost. A small increase in registers per thread can reduce occupancy; a wider tensor pipeline multiplies operand bandwidth; adding SMs raises NoC, cache, HBM, clock, and power-delivery demand. This chapter prices those couplings.
 
 ---
 
@@ -209,7 +211,7 @@ These terms compete for a hard ceiling. A single lithographic exposure can patte
 
 **Worked example — die area from SM count.** With an illustrative $A_{SM}\approx 4\ \text{mm}^2$ and $N_{SM}=128$, the SM array alone is $512\ \text{mm}^2$. Add the rest of the ledger — L2/NoC $\approx 90$, six HBM PHYs $\approx 90$, host/IO $\approx 40$, clock/power/test $\approx 30$, margin $\approx 30$ — for a total near $792\ \text{mm}^2$, comfortably under the reticle. Push to $N_{SM}=160$ and the array alone becomes $640\ \text{mm}^2$; the total climbs past $\approx 920\ \text{mm}^2$ (and the overhead grows too), which no longer fits one exposure. The architect must then shrink $A_{SM}$, cut SM count, wait for a denser process, or split the design across reticle-limited chiplets — a fork the area equation makes visible before any RTL exists.
 
-Array redundancy/repair and SM-level disable strategies affect yield. A design may include spare rows/columns, cache ways, or allow a small number of defective SMs to be fused off into lower product bins.
+Array redundancy/repair and SM-level disable strategies affect yield. A design may include spare rows/columns, cache ways, or allow a few defective SMs to be fused off into lower product bins.
 
 ## 8. Thermal and power-management coupling
 
@@ -246,6 +248,28 @@ If the workload can raise tensor issue only from 0.85 to 1.00 of the old peak be
 - Check timing paths created by bank selection, arbitration, and wide data movement.
 - Use per-block activity, thermal constraints, and sustained clocks.
 - Carry uncertainty ranges and calibrate with synthesis/macro/hardware data.
+
+## Design check
+
+A larger file may increase access time, bank conflicts or energy. Compare useful work per second and per joule after accounting for frequency and spills.
+
+### Abbreviations
+
+- streaming multiprocessor (SM)
+- single instruction, multiple threads (SIMT)
+- register file (RF)
+- static random-access memory (SRAM)
+- high-bandwidth memory (HBM)
+- level-one/level-two cache (L1/L2)
+- load-store unit (LSU)
+- multiply-accumulate (MAC)
+- tensor core
+- network on chip (NoC)
+- error-correcting code (ECC)
+- dynamic voltage and frequency scaling (DVFS)
+- power, performance, and area (PPA)
+- process, voltage, and temperature (PVT)
+- thermal design power (TDP)
 
 ## Cross-references
 

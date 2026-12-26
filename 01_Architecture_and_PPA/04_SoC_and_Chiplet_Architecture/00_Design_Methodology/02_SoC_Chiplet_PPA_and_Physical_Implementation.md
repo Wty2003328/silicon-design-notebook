@@ -1,8 +1,10 @@
 # SoC and Chiplet Power, Performance, Area, and Physical Implementation
 
-> **First-time reader orientation:** SoC and chiplet architecture is physical composition. Shared SRAM/DRAM, NoC wires, protocol buffers, clock/power domains, DDR/HBM/CXL/die-to-die PHYs, package routes, thermals, repair, and test can dominate the cost that a logical block diagram omits.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** system on chip (SoC); static/dynamic random-access memory (SRAM/DRAM); one-transistor one-capacitor (1T1C); network on chip (NoC); input/output (I/O); physical interface (PHY); high-bandwidth memory (HBM); double data rate (DDR); compute express link (CXL); error-correcting code (ECC); power, performance, and area (PPA); process, voltage, and temperature (PVT); dynamic voltage and frequency scaling (DVFS); mean time between failures (MTBF); always-on (AON); clock-domain crossing (CDC); reset-domain crossing (RDC); integrated clock-gating cell (ICG); power-management unit (PMU); Unified Power Format (UPF); Common Power Format (CPF); phase-locked loop (PLL); phase-frequency detector (PFD); voltage-controlled oscillator (VCO); spread-spectrum clocking (SSC); electromagnetic interference (EMI); clock-tree synthesis (CTS); on-chip variation (OCV); power-on reset (PoR).
+**Two chiplets save die area but need a wide link. Which physical resources enter the comparison?**
+
+SoC and chiplet architecture is physical composition. Shared SRAM/DRAM, NoC wires, protocol buffers, clock/power domains, DDR/HBM/CXL/die-to-die PHYs, package routes, thermals, repair, and test can dominate the cost that a logical block diagram omits.
 
 ---
 
@@ -268,18 +270,7 @@ stateDiagram-v2
     POWERING --> FAULT: power_good_timeout
 ```
 
-```wavedrom
-{ "signal": [
-  { "name": "idle_req",       "wave": "0.1......0..." },
-  { "name": "admit_enable",   "wave": "1..0........1" },
-  { "name": "outstanding",    "wave": "=.=.=0.......", "data": ["3", "2", "1"] },
-  { "name": "retention_save", "wave": "0....10......" },
-  { "name": "isolate",        "wave": "0.....1.....0" },
-  { "name": "clock_enable",   "wave": "1......0...1." },
-  { "name": "power_good",     "wave": "1.......0.1.." },
-  { "name": "wake_req",       "wave": "0........10.." }
-] }
-```
+![One accelerator shutdown, with the state that makes it safe timing](../../../figures/timing/039-soc-chiplet-ppa-and-physical-implem.svg)
 
 The ordering is the mechanism: stop admission, drain accepted effects to their promised ordering point, save retained state, clamp outputs, stop the clock, and only then remove power. Wake reverses physical dependencies: establish the rail, wait for `power_good`, stabilize clock/reset, restore or reinitialize, re-establish protocol credits and identities, then remove isolation and reopen admission. If a save or power-good timeout occurs, the controller enters a diagnosable fault state; it must not guess that state was retained.
 
@@ -398,31 +389,7 @@ At cold power-on every flip-flop holds an unknown value; the reset network must 
 
 **Mechanism — the per-domain reset synchronizer.** The common asynchronous reset drives the asynchronous clear of a two-flop chain (the first flop's D tied to logic 1) clocked by the *destination* clock:
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.85,transform shape]
-  \tikzset{ff/.style={draw,minimum width=1.5cm,minimum height=1.7cm,align=center,font=\small}}
-  \node[ff] (ff1) at (0,0) {DFF};
-  \node[ff] (ff2) at (3.8,0) {DFF};
-  \node[left,font=\footnotesize]  at (ff1.west){D}; \node[right,font=\footnotesize] at (ff1.east){Q};
-  \node[left,font=\footnotesize]  at (ff2.west){D}; \node[right,font=\footnotesize] at (ff2.east){Q};
-  \draw (ff1.west) -- ++(-1.2,0) node[left]{\texttt{1}};
-  \draw[->] (ff1.east) -- (ff2.west);
-  \draw[->] (ff2.east) -- ++(1.5,0) node[right]{\texttt{rst\_sync\_n}};
-  \draw (ff1.south) -- (0,-1.7) coordinate (c1);
-  \draw (ff2.south) -- (3.8,-1.7) coordinate (c2);
-  \draw (c1) -- (c2);
-  \draw (c1) -- (-2.5,-1.7) node[left]{\texttt{clk\_dst}};
-  \draw[fill=white] (0,0.95) circle (0.1);
-  \draw[fill=white] (3.8,0.95) circle (0.1);
-  \draw (0,1.05) -- (0,1.7) coordinate (r1);
-  \draw (3.8,1.05) -- (3.8,1.7) coordinate (r2);
-  \draw (r1) -- (r2);
-  \draw (r1) -- (-2.5,1.7) node[left]{$\overline{\texttt{arst}}$};
-\end{circuitikz}
-\end{document}
-```
+![Two destination flops release reset synchronously](../../../figures/circuits/reset-release.png)
 
 Tying $D_1$ high and feeding the asynchronous reset to both clears (the open circles mark the active-low clear inputs) makes assertion immediate and clock-independent — the clears force both $Q\to0$ the instant reset asserts, even with a dead clock — while deassertion propagates through the two flops on successive destination-clock edges, so every flop in the domain leaves reset on one common, clean edge.
 
@@ -515,6 +482,44 @@ If the workload keeps most traffic local, partitioning can win cost/yield. If co
 - Include chiplet assembly/yield/test and cross-die traffic.
 - Define reliability/recovery and observability overhead.
 - Carry calibrated ranges; do not present early area/power as signoff precision.
+
+## Design check
+
+Count both PHYs, bumps, package escape routes and clocking. Compare delivered bandwidth per edge length and energy per useful byte against an on-die alternative.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| 1T1C | one-transistor one-capacitor |
+| AON | always-on |
+| CDC | clock-domain crossing |
+| CPF | Common Power Format |
+| CTS | clock-tree synthesis |
+| CXL | compute express link |
+| DDR | double data rate |
+| DVFS | dynamic voltage and frequency scaling |
+| ECC | error-correcting code |
+| EMI | electromagnetic interference |
+| HBM | high-bandwidth memory |
+| I/O | input/output |
+| ICG | integrated clock-gating cell |
+| MTBF | mean time between failures |
+| NoC | network on chip |
+| OCV | on-chip variation |
+| PFD | phase-frequency detector |
+| PHY | physical interface |
+| PLL | phase-locked loop |
+| PMU | power-management unit |
+| PoR | power-on reset |
+| PPA | power, performance, and area |
+| PVT | process, voltage, and temperature |
+| RDC | reset-domain crossing |
+| SoC | system on chip |
+| SRAM/DRAM | static/dynamic random-access memory |
+| SSC | spread-spectrum clocking |
+| UPF | Unified Power Format |
+| VCO | voltage-controlled oscillator |
 
 ## Cross-references
 

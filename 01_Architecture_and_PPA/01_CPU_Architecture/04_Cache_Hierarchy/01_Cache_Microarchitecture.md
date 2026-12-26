@@ -1,23 +1,18 @@
 # Cache Microarchitecture — Locality, Average Memory Access Time (AMAT), and Controller Design
 
-> **First-time reader orientation:** A cache keeps copies of recently used memory blocks because nearby or recent data is likely to be reused. A hit returns the copy; a miss fetches a cache line from a lower level. Average memory access time combines both outcomes, while controller state tracks outstanding misses, writes, replacements, and responses.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); memory-level parallelism (MLP); design-space exploration (DSE); out-of-order (OoO); translation lookaside buffer (TLB);
-> virtual page number (VPN); reorder buffer (ROB); miss status holding register (MSHR); load-store queue (LSQ); static random-access memory (SRAM);
-> dynamic random-access memory (DRAM); high-bandwidth memory (HBM); double data rate (DDR); content-addressable memory (CAM); first in, first out (FIFO);
-> level-one cache (L1); level-two cache (L2); level-three cache (L3); last-level cache (LLC); direct memory access (DMA);
-> AXI Coherency Extensions (ACE); Coherent Hub Interface (CHI); Modified, Exclusive, Shared, Invalid (MESI); Modified, Owned, Exclusive, Shared, Invalid (MOESI); least recently used (LRU);
-> program counter (PC); complementary metal-oxide-semiconductor (CMOS); fan-out-of-four (FO4); artificial intelligence (AI); floating-point operation (FLOP);
-> virtually indexed, physically tagged (VIPT); kilobyte (KB); megabyte (MB); gigabyte (GB); gigahertz (GHz).
+**How many sets does a 32 KiB, eight-way cache with 64-byte lines need?**
 
-> **Prerequisites:** [CPU_Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (pipeline, memory hierarchy, the AMAT baseline of its §6), [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (SRAM cell, DRAM organization), [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) (the instruction window that generates the memory-level parallelism §3 exploits).
-> **Hands off to:** [Cache_Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) (stable/transient protocol states, races, directory sizing, atomics/DMA, and verification), [ACE_and_CHI](../06_Coherence_and_Consistency/03_ACE_and_CHI.md) (coherence messages at scale), [DDR_Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) (the DRAM a last-level miss talks to), [TLB_and_Virtual_Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (the translation in front of every access).
+A cache keeps copies of recently used memory blocks because nearby or recent data is likely to be reused. A hit returns the copy; a miss fetches a cache line from a lower level. Average memory access time combines both outcomes, while controller state tracks outstanding misses, writes, replacements, and responses.
+
+> **Prerequisites** · [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (pipeline, memory hierarchy, the AMAT baseline of its §6), [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (SRAM cell, DRAM organization), [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) (the instruction window that generates the memory-level parallelism §3 exploits).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
-A cache exists to fight one number: the gap between a core cycle (~0.2–0.3 ns) and a DRAM access (~60–100 ns). That gap — the **memory wall** — is 100–300 core cycles wide, long enough to drain any realistic instruction window and leave the machine idle. The out-of-order core ([OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md)) hides *some* of that latency behind a large window; the cache attacks the latency *itself*, and manages to do so cheaply only because real programs are not random.
+A cache exists to fight one number: the gap between a core cycle (~0.2–0.3 ns) and a DRAM access (~60–100 ns). That gap — the **memory wall** — is 100–300 core cycles wide, long enough to drain any realistic instruction window and leave the machine idle. The out-of-order core ([OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md)) hides *some* of that latency behind a large window; the cache attacks the latency *itself*, and manages to do so cheaply only because real programs are not random.
 
 Everything on this page is organized by one equation — **average memory access time (AMAT)** — and every structure is derived from *which term of AMAT it attacks*:
 
@@ -179,7 +174,7 @@ flowchart TD
 
 ### 1.5 The VIPT ceiling: how translation caps L1 geometry
 
-Every access on a modern core carries a *virtual* address, but correctness demands a *physical* tag (two virtual pages may alias one physical frame). The translation that produces the physical bits ([TLB_and_Virtual_Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md)) sits in series ahead of a physically-tagged cache — *unless* the cache is indexed with bits translation never changes, so index-and-read can run in parallel with the TLB. That is **virtually-indexed, physically-tagged (VIPT)**: index the set with low bits *now*, compare the physical tag when it arrives. The overlap mechanism and its synonym hazards are owned by [TLB_and_Virtual_Memory §6](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md); what belongs *here* is the geometric constraint it forces on cache size, because it is a fact about the index/offset split of §1.4.
+Every access on a modern core carries a *virtual* address, but correctness demands a *physical* tag (two virtual pages may alias one physical frame). The translation that produces the physical bits ([TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md)) sits in series ahead of a physically-tagged cache — *unless* the cache is indexed with bits translation never changes, so index-and-read can run in parallel with the TLB. That is **virtually-indexed, physically-tagged (VIPT)**: index the set with low bits *now*, compare the physical tag when it arrives. The overlap mechanism and its synonym hazards are owned by [TLB_and_Virtual_Memory §6](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md); what belongs *here* is the geometric constraint it forces on cache size, because it is a fact about the index/offset split of §1.4.
 
 Translation rewrites the page-number bits and leaves the **page offset** — the low $\log_2 P$ bits, $P$ = page size — untouched. For the index to be translation-invariant, every index *and* offset bit must lie within that untouched offset field:
 
@@ -199,7 +194,7 @@ That is the whole of what this page needs: the constraint is a fact about the in
 
 ## 2. Associativity: trading conflict misses against hit cost
 
-A **direct-mapped** cache ($N=1$) gives every line exactly one home set. Two hot lines whose addresses collide on the same index then evict each other indefinitely — a **conflict miss** — while the rest of the cache sits idle. **Associativity** gives each set $N$ homes and is the single knob that trades conflict misses against the cost of a hit. It is the canonical "add homes to cut conflicts, pay comparators and mux delay" trade, and it recurs wherever an associative lookup sits on a critical path (the L2 TLB does it too, [TLB_and_Virtual_Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md)).
+A **direct-mapped** cache ($N=1$) gives every line exactly one home set. Two hot lines whose addresses collide on the same index then evict each other indefinitely — a **conflict miss** — while the rest of the cache sits idle. **Associativity** gives each set $N$ homes and is the single knob that trades conflict misses against the cost of a hit. It is the canonical "add homes to cut conflicts, pay comparators and mux delay" trade, and it recurs wherever an associative lookup sits on a critical path (the L2 TLB does it too, [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md)).
 
 ### 2.1 The cost model and where the knee is
 
@@ -524,7 +519,7 @@ Nothing catches truly random access (hash probes, unstructured graph walks) — 
 
 ## 8. Coherence: the conceptual story
 
-*Scope: the idea and where it lands in a cache. The architectural stable-state contract lives in [CPU_Architecture §8](../01_Core_Foundations/01_CPU_Architecture.md); the full controller—transient states, message traces, races, directory formats, false sharing, atomics/DMA, safety/liveness, and verification—lives in [Cache_Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md); the fabric realization lives in [ACE_and_CHI](../06_Coherence_and_Consistency/03_ACE_and_CHI.md).*
+*Scope: the idea and where it lands in a cache. The architectural stable-state contract lives in [CPU_Architecture §8](../01_Core_Foundations/01_CPU_Architecture.md); the full controller—transient states, message traces, races, directory formats, false sharing, atomics/DMA, safety/liveness, and verification—lives in [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md); the fabric realization lives in [ACE and CHI](../06_Coherence_and_Consistency/03_ACE_and_CHI.md).*
 
 With private per-core caches, one core's write can leave another's cached copy stale. A coherence protocol enforces one invariant — **single-writer / multiple-reader (SWMR)**: for any line, at any instant, *either* exactly one cache may write it *or* any number may read it, never both. Everything else is mechanism to maintain that invariant while spending the least bus traffic.
 
@@ -551,7 +546,7 @@ Hit energy is dominated by reading the tag and data arrays, and a set-associativ
 - **Drowsy lines** — lower the supply voltage of not-recently-accessed lines to a retention level; data survives but a wake (1–2 cycles) is needed to read at speed. Cuts L2 leakage 40–60 % at <1 % performance loss.
 - **Way gating** — disable whole ways when the working set is small, trading capacity for leakage; used dynamically on large L3s under light load.
 
-The first two attack dynamic energy (fewer arrays read per hit), the last two attack leakage (fewer arrays powered) — a clean split that maps onto the two halves of the CMOS power budget ([CMOS_Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md)).
+The first two attack dynamic energy (fewer arrays read per hit), the last two attack leakage (fewer arrays powered) — a clean split that maps onto the two halves of the CMOS power budget ([CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md)).
 
 ---
 
@@ -569,7 +564,13 @@ The trade is isolation granularity against overall utilization — coarse way-pa
 
 ---
 
-## 11. Numbers to memorize
+## How a cache model classifies misses
+
+Replay the same block addresses through the target cache, a fully associative LRU shadow of equal capacity and a set of previously seen blocks. On each target miss, first check for a new block, then a shadow hit. This separates compulsory, conflict and capacity misses under the model.
+
+**Try it.** Trace A, B, A in a two-line direct-mapped cache with A and B at the same index. The last A hits in the shadow only, so it is a conflict miss. Record line size, replacement policy and whether coherence invalidations or prefetches are included.
+
+## 11. Estimates and design rules
 
 | Parameter | L1 I | L1 D | L2 | L3 | DRAM |
 |---|---|---|---|---|---|
@@ -629,11 +630,62 @@ Multiply out into per-level contributions $(\prod_{j<k}m_{Lj})\,t_{Lk}$ (§1.2) 
 
 ---
 
+## Design check
+
+Divide 32,768 by 8 × 64 to get 64 sets. Six offset bits and six set bits leave the remaining address bits for the tag in a simple indexed cache.
+
+**Read next**
+
+- [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) (stable/transient protocol states, races, directory sizing, atomics/DMA, and verification)
+- [ACE and CHI](../06_Coherence_and_Consistency/03_ACE_and_CHI.md) (coherence messages at scale)
+- [DDR Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) (the DRAM a last-level miss talks to)
+- [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (the translation in front of every access)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ACE | AXI Coherency Extensions |
+| AI | artificial intelligence |
+| CAM | content-addressable memory |
+| CHI | Coherent Hub Interface |
+| CMOS | complementary metal-oxide-semiconductor |
+| CPU | central processing unit |
+| DDR | double data rate |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| DSE | design-space exploration |
+| FIFO | first in, first out |
+| FLOP | floating-point operation |
+| FO4 | fan-out-of-four |
+| GB | gigabyte |
+| GHz | gigahertz |
+| HBM | high-bandwidth memory |
+| KB | kilobyte |
+| L1 | level-one cache |
+| L2 | level-two cache |
+| L3 | level-three cache |
+| LLC | last-level cache |
+| LRU | least recently used |
+| LSQ | load-store queue |
+| MB | megabyte |
+| MESI | Modified, Exclusive, Shared, Invalid |
+| MLP | memory-level parallelism |
+| MOESI | Modified, Owned, Exclusive, Shared, Invalid |
+| MSHR | miss status holding register |
+| OoO | out-of-order |
+| PC | program counter |
+| ROB | reorder buffer |
+| SRAM | static random-access memory |
+| TLB | translation lookaside buffer |
+| VIPT | virtually indexed, physically tagged |
+| VPN | virtual page number |
+
 ## Cross-references
 
-- **Down the stack (what this is built from):** [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (the SRAM cell and DRAM array behind every latency here), [CMOS_Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the FO4 budget and leakage that bound §2's hit path and §9's power techniques), [DDR_Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) (the $t_{DRAM}$ and bandwidth a last-level miss actually pays).
-- **Up the stack (what builds on this):** [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) (the LSQ and window that generate the MLP §3 exploits and set the MSHR ceiling via the same Little's law), [TLB_and_Virtual_Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (translation in front of the index/tag split; §1.5 derives the VIPT ceiling $C\le N\!\times\!P$, its §6 owns the overlap mechanism and synonyms), [Cache_Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) (the full controller this page motivates), [ACE_and_CHI](../06_Coherence_and_Consistency/03_ACE_and_CHI.md) (the transport and scaling of that controller's messages), [CPU_Architecture §8](../01_Core_Foundations/01_CPU_Architecture.md) (the architectural contract), [CPU workload and performance methods](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md) (where AMAT, the reuse-distance miss curve, and MLP feed design-space exploration), [Xiangshan_CPU_Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a complete open core composing this hierarchy).
-- **Adjacent:** [CPU_Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (the AMAT baseline and pipeline this deepens).
+- **Down the stack (what this is built from):** [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (the SRAM cell and DRAM array behind every latency here), [CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the FO4 budget and leakage that bound §2's hit path and §9's power techniques), [DDR Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) (the $t_{DRAM}$ and bandwidth a last-level miss actually pays).
+- **Up the stack (what builds on this):** [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) (the LSQ and window that generate the MLP §3 exploits and set the MSHR ceiling via the same Little's law), [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (translation in front of the index/tag split; §1.5 derives the VIPT ceiling $C\le N\!\times\!P$, its §6 owns the overlap mechanism and synonyms), [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) (the full controller this page motivates), [ACE and CHI](../06_Coherence_and_Consistency/03_ACE_and_CHI.md) (the transport and scaling of that controller's messages), [CPU_Architecture §8](../01_Core_Foundations/01_CPU_Architecture.md) (the architectural contract), [CPU workload and performance methods](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md) (where AMAT, the reuse-distance miss curve, and MLP feed design-space exploration), [Xiangshan CPU Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a complete open core composing this hierarchy).
+- **Adjacent:** [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (the AMAT baseline and pipeline this deepens).
 
 ---
 

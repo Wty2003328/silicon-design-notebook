@@ -1,0 +1,11 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[scale=1.0]
+  \draw (0,0) node[left]{$v_{in}$} to[R=$r\Delta$] (2,0)
+        to[R=$r\Delta$] (4,0) to[R=$r\Delta$] (6,0) node[right]{$v_{out}$};
+  \draw (2,0) to[C=$c\Delta$] (2,-1.5) node[ground]{};
+  \draw (4,0) to[C=$c\Delta$] (4,-1.5) node[ground]{};
+  \draw (6,0) to[C=$c\Delta$] (6,-1.5) node[ground]{};
+\end{circuitikz}
+\end{document}

@@ -1,7 +1,6 @@
 # System-on-Chip (SoC) and Chiplet Architecture › Transaction Protocols
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); Advanced eXtensible Interface (AXI); Advanced High-performance Bus (AHB); Advanced Peripheral Bus (APB); AXI Coherency Extensions (ACE);
-> Coherent Hub Interface (CHI).
+[Architecture](../../00_Index.md) · [First chapter](01_AHB_AXI_APB.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Define how independently designed blocks exchange requests, data, responses, and backpressure without assuming they share one internal implementation.
 
@@ -27,3 +26,14 @@
 ---
 
 [SoC and Chiplet Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ACE | AXI Coherency Extensions |
+| AHB | Advanced High-performance Bus |
+| APB | Advanced Peripheral Bus |
+| AXI | Advanced eXtensible Interface |
+| CHI | Coherent Hub Interface |
+| CPU | central processing unit |

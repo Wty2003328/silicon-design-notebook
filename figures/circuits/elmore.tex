@@ -1,0 +1,14 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[scale=0.9]
+  \draw (0,0) node[ground]{} to[V=$V_s$] (0,3);
+  \draw (0,3) to[R=$R_d$] (2,3) to[R=$R_1$] (4,3) to[R=$R_2$] (6,3) to[R=$R_3$] (8,3);
+  \draw (4,3) to[C=$C_1$] (4,0) node[ground]{};
+  \draw (6,3) to[C=$C_2$] (6,0) node[ground]{};
+  \draw (8,3) to[C=$C_3$] (8,0) node[ground]{};
+  \draw (4,3.5) node{$n_1$};
+  \draw (6,3.5) node{$n_2$};
+  \draw (8,3.5) node{$n_3$};
+\end{circuitikz}
+\end{document}

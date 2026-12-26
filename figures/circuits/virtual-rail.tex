@@ -1,0 +1,18 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[scale=1.0]
+  \draw (-1,4) -- (8,4);
+  \node at (-1.9,4) {VDD};
+  \node[pmos] (M1) at (2,3.2) {};
+  \draw (M1.S) -- (2,4);
+  \draw (M1.G) -- (0.4,3.2) node[left]{nSLEEP};
+  \draw (M1.D) -- (2,2.2);
+  \draw (-1,2.2) -- (8,2.2);
+  \node at (-1.9,2.2) {VVDD};
+  \draw (5,2.2) to[R, l=$R_{rail}$] (5,1.2) to[C, l=$C_{blk}$] (5,0.2);
+  \draw (7,2.2) to[C, l=$C_{dec}$] (7,0.2);
+  \draw (-1,0.2) -- (8,0.2);
+  \node at (-1.9,0.2) {VSS};
+\end{circuitikz}
+\end{document}

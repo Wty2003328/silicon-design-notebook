@@ -1,12 +1,15 @@
 # Timing Constraints (SDC) — The Formal Specification of Timing Intent
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**The timing report is clean but an input has no delay constraint. What does the report establish?**
+
 > **Stage:** 04 · Synthesis. SDC is authored here and then read *unchanged* by every downstream engine — synthesis, place-and-route, and signoff STA all optimize and check against this one file.
-> **Prerequisites:** [Synthesis_and_Optimization](01_Synthesis_and_Optimization.md) (the first tool that consumes these constraints), [STA](../06_Signoff/01_STA.md) (the setup/hold inequality every constraint feeds).
-> **Hands off to:** synthesis, place-and-route, and STA — the three tools that trust this file blindly.
+> **Prerequisites** · [Synthesis and Optimization](01_Synthesis_and_Optimization.md) (the first tool that consumes these constraints), [STA](../06_Signoff/01_STA.md) (the setup/hold inequality every constraint feeds).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 RTL fixes *what* the hardware computes and where the flop boundaries sit — but a netlist has no inherent frequency, no notion of when `data_in` is valid relative to `clk`, and no idea that the scan-mux leg never toggles in mission mode. All of that is **timing intent**: information that lives outside the logic function and cannot be recovered from it. SDC (Synopsys Design Constraints) is the file where that intent is written down formally, in one language that synthesis, place-and-route (PnR), and static timing analysis (STA) all read.
 
@@ -79,7 +82,7 @@ create_generated_clock -name clk_div2 -source [get_ports clk] \
 
 ### 2.1 Why a generated clock must be declared
 
-A divider output is a genuine clock with its own period and a fixed *phase relationship* to its source. The tool needs that relationship to do two things: give the divider's fanout a capture clock at all (otherwise those endpoints are unconstrained and silently un-checked), and time paths that cross between the source and the divided domain with the correct edge alignment (a $\div 2$ launch edge lines up with only every other source edge). The dangerous mistake is to declare the divided clock as a fresh `create_clock` primary: now the tool has *no* phase relationship between it and the source, treats the crossing as unrelated, and mis-times every path between them — a real path either goes unchecked or is checked against the wrong edge. The relationship is derived from the divider RTL, but it is only *known to STA* once you declare it. (Divider/gater/mux structures: [Clock_Division_and_Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md); the PLL that generates the source and the tree that distributes it: [PLL_DLL_and_Clock_Distribution](../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md).)
+A divider output is a genuine clock with its own period and a fixed *phase relationship* to its source. The tool needs that relationship to do two things: give the divider's fanout a capture clock at all (otherwise those endpoints are unconstrained and silently un-checked), and time paths that cross between the source and the divided domain with the correct edge alignment (a $\div 2$ launch edge lines up with only every other source edge). The dangerous mistake is to declare the divided clock as a fresh `create_clock` primary: now the tool has *no* phase relationship between it and the source, treats the crossing as unrelated, and mis-times every path between them — a real path either goes unchecked or is checked against the wrong edge. The relationship is derived from the divider RTL, but it is only *known to STA* once you declare it. (Divider/gater/mux structures: [Clock Division and Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md); the PLL that generates the source and the tree that distributes it: [PLL DLL and Clock Distribution](../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md).)
 
 ### 2.2 Clock groups: telling the tool which clocks *don't* interact
 
@@ -90,7 +93,7 @@ set_clock_groups -asynchronous \
     -group [get_clocks core_clk] -group [get_clocks usb_clk]   ;# no timing analyzed between them
 ```
 
-`set_clock_groups -asynchronous` tells STA to stop timing across the boundary (it is equivalent to a `false_path` in both directions between every clock pair in different groups). The crossing itself is then made safe **structurally** — with a synchronizer, handled by CDC review, not by STA ([Async_Design_and_CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md)). When a synchronizer's data path still needs a *bounded* transport delay (for reconvergence or MTBF), you constrain that with `set_max_delay -datapath_only` instead of fully removing the check.
+`set_clock_groups -asynchronous` tells STA to stop timing across the boundary (it is equivalent to a `false_path` in both directions between every clock pair in different groups). The crossing itself is then made safe **structurally** — with a synchronizer, handled by CDC review, not by STA ([Async Design and CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md)). When a synchronizer's data path still needs a *bounded* transport delay (for reconvergence or MTBF), you constrain that with `set_max_delay -datapath_only` instead of fully removing the check.
 
 The danger is again two-sided, and it is the whole reason clock relationships are reviewed: **forget** the group and STA chases an impossible async path — over-constraining, never closing, wasting PPA on something that isn't real; **wrongly** declare async between clocks that are actually synchronously related and a real, timeable path goes completely unchecked → silicon fail.
 
@@ -225,7 +228,13 @@ And because the *same intent* must survive synthesis → PnR → STA while its *
 
 ---
 
-## 7. Numbers and rules to memorize
+## How constraints choose edge pairs
+
+A timing engine expands clock waveforms into launch and capture events. It associates the permitted setup relation and neighboring hold relations with each path. Exceptions change the relationships the engine checks. They do not create enables in hardware.
+
+**Try it.** For a common rising clock with period 2 ns, the default next capture is at 2 ns. A two-cycle requirement moves setup to 4 ns in the simple case. Inspect the actual hold edges as well and prove the intermediate capture is disabled before applying the exception.
+
+## 7. Estimates and design rules
 
 | Rule | Why it bites |
 |---|---|
@@ -257,11 +266,17 @@ Quantitative margins (7 nm-class, for the $t_{unc}$ term):
 
 ---
 
+## Design check
+
+Only analyzed relationships have been checked. Audit unconstrained paths and interface clocks. Supply justified min and max delays and rerun both checks.
+
+**Read next** · synthesis, place-and-route, and STA — the three tools that trust this file blindly.
+
 ## Cross-references
 
-- **Down the stack (where the facts SDC encodes come from):** [PLL_DLL_and_Clock_Distribution](../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md) (the PLL that makes the clock and the tree whose real latency replaces the §2.3 estimate), [Clock_Division_and_Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md) (the dividers/gaters/muxes that become the generated clocks of §2.1), [Async_Design_and_CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (the async crossings that become the clock groups / `max_delay` of §2.2).
-- **Up the stack (the tools that consume this file):** [Synthesis_and_Optimization](01_Synthesis_and_Optimization.md) (optimizes to it first), [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md) (builds the real clock tree that turns estimated latency/uncertainty into propagated values), [STA](../06_Signoff/01_STA.md) (owns the setup/hold inequality of §3 and the multicycle proof of §6.2).
-- **Adjacent / co-authored:** SDC is written alongside [Synthesis_and_Optimization](01_Synthesis_and_Optimization.md); its terms plug directly into the derivation in [STA §3](../06_Signoff/01_STA.md).
+- **Down the stack (where the facts SDC encodes come from):** [PLL DLL and Clock Distribution](../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md) (the PLL that makes the clock and the tree whose real latency replaces the §2.3 estimate), [Clock Division and Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md) (the dividers/gaters/muxes that become the generated clocks of §2.1), [Async Design and CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (the async crossings that become the clock groups / `max_delay` of §2.2).
+- **Up the stack (the tools that consume this file):** [Synthesis and Optimization](01_Synthesis_and_Optimization.md) (optimizes to it first), [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) (builds the real clock tree that turns estimated latency/uncertainty into propagated values), [STA](../06_Signoff/01_STA.md) (owns the setup/hold inequality of §3 and the multicycle proof of §6.2).
+- **Adjacent / co-authored:** SDC is written alongside [Synthesis and Optimization](01_Synthesis_and_Optimization.md); its terms plug directly into the derivation in [STA §3](../06_Signoff/01_STA.md).
 
 ---
 

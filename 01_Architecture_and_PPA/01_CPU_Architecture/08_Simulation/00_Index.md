@@ -1,6 +1,6 @@
 # Central Processing Unit (CPU) Architecture › Simulation
 
-> **Abbreviation key — skim now and return as needed:** network on chip (NoC).
+[Architecture](../../00_Index.md) · [First chapter](01_gem5.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Turn CPU pipeline, cache, and coherence hypotheses into controlled executable experiments.
 
@@ -27,3 +27,9 @@
 ---
 
 [CPU Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| NoC | network on chip |

@@ -1,5 +1,9 @@
 # Neural Processing Unit Performance, Compiler, Profiling, and Research Methodology
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**Which compiler change deserves credit if tiling and fusion changed together?**
+
 ```mermaid
 flowchart TD
     WL["graph / shapes / precision / sparsity"] --> MAP["actual compiler mapping + executable"]
@@ -11,11 +15,9 @@ flowchart TD
     RES --> EXP["ablation / sensitivity / validation"]
 ```
 
-> **First-time reader orientation:** Performance analysis is a chain of evidence, not a single utilization number. Start with useful model work, derive legal lower bounds from compute, memory, communication, and dependencies, inspect what the compiler actually emitted, measure the runtime and hardware events that occurred, and validate each attribution with controlled experiments. A counter explains only the events it counts; it does not automatically identify the root cause.
+Performance analysis is a chain of evidence, not a single utilization number. Start with useful model work, derive legal lower bounds from compute, memory, communication, and dependencies, inspect what the compiler actually emitted, measure the runtime and hardware events that occurred, and validate each attribution with controlled experiments. A counter explains only the events it counts; it does not automatically identify the root cause.
 
-> **Abbreviation key — skim now and return as needed:** neural processing unit (NPU); central processing unit (CPU); graphics processing unit (GPU); large language model (LLM); machine learning (ML); processing element (PE); multiply-accumulate (MAC); general matrix multiplication (GEMM); operations per second (OPS); floating-point operations per second (FLOP/s); tera operations per second (TOPS); high-bandwidth memory (HBM); static random-access memory (SRAM); dynamic random-access memory (DRAM); direct memory access (DMA); network on chip (NoC); intermediate representation (IR); application programming interface (API); register-transfer level (RTL); time to first token (TTFT); time per output token (TPOT); inter-token latency (ITL); service-level objective (SLO); quality of service (QoS); key–value (KV); mixture of experts (MoE); design-space exploration (DSE).
-
-> **Prerequisites:** [NPU Workloads, Performance Modeling, and DSE](../00_Design_Methodology/01_NPU_Workloads_Performance_and_DSE.md), [NPU Simulation Methodology and Evidence](../00_Design_Methodology/03_NPU_Simulation_Methodology_and_Evidence.md), and the preceding [serving chapter](02_End_to_End_AI_Inference_and_Serving_on_NPUs.md).
+> **Prerequisites** · [NPU Workloads, Performance Modeling, and DSE](../00_Design_Methodology/01_NPU_Workloads_Performance_and_DSE.md), [NPU Simulation Methodology and Evidence](../00_Design_Methodology/03_NPU_Simulation_Methodology_and_Evidence.md), and the preceding [serving chapter](02_End_to_End_AI_Inference_and_Serving_on_NPUs.md).
 
 ---
 
@@ -546,6 +548,42 @@ Archive:
 - failures, rejected/canceled requests, and all negative results affecting scope.
 
 The package should make every reported point traceable from useful model work to final metric.
+
+## Design check
+
+Run four combinations, holding the workload and hardware fixed. Compare bytes, active cycles and stalls to separate the individual effects from their interaction.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| API | application programming interface |
+| CPU | central processing unit |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| DSE | design-space exploration |
+| FLOP/s | floating-point operations per second |
+| GEMM | general matrix multiplication |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| IR | intermediate representation |
+| ITL | inter-token latency |
+| KV | key–value |
+| LLM | large language model |
+| MAC | multiply-accumulate |
+| ML | machine learning |
+| MoE | mixture of experts |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| OPS | operations per second |
+| PE | processing element |
+| QoS | quality of service |
+| RTL | register-transfer level |
+| SLO | service-level objective |
+| SRAM | static random-access memory |
+| TOPS | tera operations per second |
+| TPOT | time per output token |
+| TTFT | time to first token |
 
 ## References
 

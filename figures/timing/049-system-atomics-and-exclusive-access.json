@@ -1,0 +1,45 @@
+{
+  "signal": [
+    {
+      "name": "fabric clk",
+      "wave": "p........."
+    },
+    {
+      "name": "core op",
+      "wave": "x3.x....4x",
+      "data": [
+        "LDXR",
+        "STXR"
+      ],
+      "node": ".a......d."
+    },
+    {
+      "name": "monitor.valid",
+      "wave": "0.1...0...",
+      "node": "..b...c..."
+    },
+    {
+      "name": "SNP SnpUnique X",
+      "wave": "0.....10..",
+      "node": "......e..."
+    },
+    {
+      "name": "STXR status",
+      "wave": "x........5",
+      "data": [
+        "FAIL = 1"
+      ]
+    }
+  ],
+  "edge": [
+    "a~>b reservation set",
+    "e~>c peer write clears it",
+    "c~>d SC checks, finds invalid"
+  ],
+  "head": {
+    "text": "a peer's write between LDXR and STXR fails the store-exclusive"
+  },
+  "config": {
+    "hscale": 2
+  }
+}

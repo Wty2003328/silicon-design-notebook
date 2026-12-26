@@ -1,11 +1,12 @@
 # XiangShan Kunminghu — A Current Open Case Study in Speculative CPU Microarchitecture
 
-> **First-time reader orientation:** XiangShan is an open-source high-performance RISC-V central processing unit (CPU). This case study uses its current Kunminghu documentation to show how prediction, out-of-order scheduling, memory speculation, replay, and recovery connect. Configuration numbers describe the documented typical build, not an unchangeable product specification—the source is parameterized and continues to evolve.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); reduced instruction set computer (RISC); instruction set architecture (ISA); out-of-order (OoO); program counter (PC); branch prediction unit (BPU); fetch target buffer (FTB); micro fetch target buffer (uFTB); tagged geometric-history-length predictor (TAGE); statistical corrector (SC); indirect-target TAGE (ITTAGE); return-address stack (RAS); fetch target queue (FTQ); instruction fetch unit (IFU); instruction cache (ICache or L1I); translation lookaside buffer (TLB); reorder buffer (ROB); rename allocation buffer (RAB); register alias table (RAT); physical register file (PRF); issue queue (IQ); load-store unit (LSU); load queue (LQ); store queue (SQ); memory dependence predictor (MDP); miss status holding register (MSHR); load-reserved/store-conditional (LR/SC); memory-mapped input/output (MMIO); physical memory attribute (PMA); physical memory protection (PMP); error-correcting code (ECC).
+**How would you reproduce one reported XiangShan branch-prediction result?**
 
-> **Prerequisites:** [Speculative Execution](../02_Frontend_and_Prediction/03_Speculative_Execution.md), [Advanced Scheduling, Wakeup, and Replay](../03_Out_of_Order_Backend/04_Advanced_Scheduling_Wakeup_and_Replay.md), [Branch Prediction](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md), and [Load-Store Unit](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md).
-> **Hands off to:** [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md), [Memory Consistency](../06_Coherence_and_Consistency/02_Memory_Consistency_and_Atomics.md), and [CPU Simulation](../08_Simulation/00_Index.md).
+XiangShan is an open-source high-performance RISC-V central processing unit (CPU). This case study uses its current Kunminghu documentation to show how prediction, out-of-order scheduling, memory speculation, replay, and recovery connect. Configuration numbers describe the documented typical build, not an unchangeable product specification—the source is parameterized and continues to evolve.
+
+> **Prerequisites** · [Speculative Execution](../02_Frontend_and_Prediction/03_Speculative_Execution.md), [Advanced Scheduling, Wakeup, and Replay](../03_Out_of_Order_Backend/04_Advanced_Scheduling_Wakeup_and_Replay.md), [Branch Prediction](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md), and [Load-Store Unit](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md).
 
 ---
 
@@ -256,7 +257,7 @@ Module documents expose the identities and state transitions needed to write the
 
 **4 — Speculative load decision.** Conservatively waiting for older stores costs 6 cycles on average. A learned load violates 3% of the time and redirect recovery costs 13 cycles. Expected violation cost is $0.03\times13=0.39$ cycles/load, so aggressive issue is attractive. The MDP should stall the exceptional PCs rather than every load.
 
-## Numbers to remember
+## Estimates and design rules
 
 | Quantity | Current documented typical value | Meaning |
 |---|---:|---|
@@ -270,6 +271,51 @@ Module documents expose the identities and state transitions needed to write the
 | memory execution | 3 load, 2 store-address, 2 store-data | asymmetric address/data bandwidth |
 | snapshots | 4 in current CtrlBlock documentation | fast recovery points plus walk fallback |
 | branch predictors | uFTB, FTB, TAGE-SC, ITTAGE, RAS | latency-tiered and function-specialized |
+
+## Design check
+
+Pin the core revision, configuration and workload. Match the instruction window and compare branch counts, mispredictions and redirects before interpreting an IPC difference.
+
+**Read next**
+
+- [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md)
+- [Memory Consistency](../06_Coherence_and_Consistency/02_Memory_Consistency_and_Atomics.md), and [CPU Simulation](../08_Simulation/00_Index.md)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| BPU | branch prediction unit |
+| CPU | central processing unit |
+| ECC | error-correcting code |
+| FTB | fetch target buffer |
+| FTQ | fetch target queue |
+| ICache or L1I | instruction cache |
+| IFU | instruction fetch unit |
+| IQ | issue queue |
+| ISA | instruction set architecture |
+| ITTAGE | indirect-target TAGE |
+| LQ | load queue |
+| LR/SC | load-reserved/store-conditional |
+| LSU | load-store unit |
+| MDP | memory dependence predictor |
+| MMIO | memory-mapped input/output |
+| MSHR | miss status holding register |
+| OoO | out-of-order |
+| PC | program counter |
+| PMA | physical memory attribute |
+| PMP | physical memory protection |
+| PRF | physical register file |
+| RAB | rename allocation buffer |
+| RAS | return-address stack |
+| RAT | register alias table |
+| RISC | reduced instruction set computer |
+| ROB | reorder buffer |
+| SC | statistical corrector |
+| SQ | store queue |
+| TAGE | tagged geometric-history-length predictor |
+| TLB | translation lookaside buffer |
+| uFTB | micro fetch target buffer |
 
 ## Cross-references
 

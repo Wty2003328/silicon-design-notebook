@@ -1,6 +1,6 @@
 # Central Processing Unit (CPU) Architecture › Frontend and Prediction
 
-> **Abbreviation key — skim now and return as needed:** branch target buffer (BTB); program counter (PC); reorder buffer (ROB); memory dependence predictor (MDP).
+[Architecture](../../00_Index.md) · [First chapter](01_Branch_Prediction_Deep_Dive.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Explain how a CPU chooses the next instruction address and turns instruction bytes into a steady stream of internal operations before it knows which control path is correct.
 
@@ -28,3 +28,12 @@
 ---
 
 [CPU Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| BTB | branch target buffer |
+| MDP | memory dependence predictor |
+| PC | program counter |
+| ROB | reorder buffer |

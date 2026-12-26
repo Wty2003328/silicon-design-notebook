@@ -1,5 +1,7 @@
 # NPU Architecture › Design Methodology
 
+[Architecture](../../00_Index.md) · [First chapter](01_NPU_Workloads_Performance_and_DSE.md) · [How the tools work](../../../Tool_Theory.md)
+
 > **Purpose:** Convert model semantics into operator/data-movement requirements, explore array/vector/memory mappings, price accelerator structures, and establish evidence from framework graph to validated latency, throughput, and energy.
 
 ## Terms introduced here

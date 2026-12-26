@@ -1,8 +1,10 @@
 # Artificial-Intelligence Workload and Operator Mapping to GPU Microarchitecture
 
-> **First-time reader orientation:** A framework operator such as `linear`, `attention`, or `layer_norm` is not a hardware operation. A compiler and runtime decompose it into kernels; each kernel becomes thread blocks and warps; instructions then use scalar/vector lanes, matrix pipelines, load/store units, registers, shared memory, caches, and high-bandwidth memory. This chapter derives that mapping and explains why shape, layout, reuse, precision, and batching decide performance.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key:** artificial intelligence (AI); graphics processing unit (GPU); central processing unit (CPU); streaming multiprocessor (SM); single instruction, multiple threads (SIMT); high-bandwidth memory (HBM); level-one/level-two cache (L1/L2); register file (RF); static random-access memory (SRAM); special-function unit (SFU); input/output (IO); floating-point operation (FLOP); general matrix multiplication (GEMM); general matrix–vector multiplication (GEMV); multiply–accumulate (MAC); matrix multiply–accumulate (MMA); key-value (KV); multi-head attention (MHA); grouped-query attention (GQA); multi-query attention (MQA); mixture of experts (MoE); time to first token (TTFT); time per output token (TPOT); network interface controller (NIC); direct memory access (DMA); tensor/data/pipeline/expert parallelism (TP/DP/PP/EP); operations per second (OPS); Compute Unified Device Architecture (CUDA); Heterogeneous-Computing Interface for Portability (HIP); Radeon Open Compute platform (ROCm).
+**Why can the same matrix multiplication run poorly with a smaller batch?**
+
+A framework operator such as `linear`, `attention`, or `layer_norm` is not a hardware operation. A compiler and runtime decompose it into kernels; each kernel becomes thread blocks and warps; instructions then use scalar/vector lanes, matrix pipelines, load/store units, registers, shared memory, caches, and high-bandwidth memory. This chapter derives that mapping and explains why shape, layout, reuse, precision, and batching decide performance.
 
 ---
 
@@ -384,6 +386,45 @@ Implementation failures include asynchronous buffer reuse before completion, sha
 - How should power management distinguish compute-dense prefill from bandwidth-bound decode?
 - Can topology-aware compilers map TP/EP groups using measured contention rather than nominal bandwidth?
 - How can profiling attribute an end-to-end SLO miss to an operator, kernel, resource, and queueing decision without perturbing execution?
+
+## Design check
+
+Useful arithmetic can shrink faster than weight traffic. Recalculate operations per byte and count partially filled tiles before changing the instruction schedule.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| CPU | central processing unit |
+| CUDA | Compute Unified Device Architecture |
+| DMA | direct memory access |
+| FLOP | floating-point operation |
+| GEMM | general matrix multiplication |
+| GEMV | general matrix–vector multiplication |
+| GPU | graphics processing unit |
+| GQA | grouped-query attention |
+| HBM | high-bandwidth memory |
+| HIP | Heterogeneous-Computing Interface for Portability |
+| IO | input/output |
+| KV | key-value |
+| L1/L2 | level-one/level-two cache |
+| MAC | multiply–accumulate |
+| MHA | multi-head attention |
+| MMA | matrix multiply–accumulate |
+| MoE | mixture of experts |
+| MQA | multi-query attention |
+| NIC | network interface controller |
+| OPS | operations per second |
+| RF | register file |
+| ROCm | Radeon Open Compute platform |
+| SFU | special-function unit |
+| SIMT | single instruction, multiple threads |
+| SM | streaming multiprocessor |
+| SRAM | static random-access memory |
+| TP/DP/PP/EP | tensor/data/pipeline/expert parallelism |
+| TPOT | time per output token |
+| TTFT | time to first token |
 
 ## Cross-references
 

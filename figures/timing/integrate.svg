@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 300" width="800" height="300" font-family="Segoe UI, Arial, sans-serif">
+<title>Integration step size changes the predicted voltage</title>
+<rect x="0" y="0" width="800" height="300" rx="0" fill="#ffffff"/>
+<text x="25" y="36" font-size="23" fill="#142e46" font-weight="700" text-anchor="start">Integration step size changes the predicted voltage</text>
+<path d="M80 71 L80 250" stroke="#d9e3eb" stroke-width="1" />
+<text x="80" y="273" font-size="15" fill="#435972" font-weight="400" text-anchor="middle">0</text>
+<path d="M285 71 L285 250" stroke="#d9e3eb" stroke-width="1" />
+<text x="285" y="273" font-size="15" fill="#435972" font-weight="400" text-anchor="middle">1</text>
+<path d="M490 71 L490 250" stroke="#d9e3eb" stroke-width="1" />
+<text x="490" y="273" font-size="15" fill="#435972" font-weight="400" text-anchor="middle">2</text>
+<path d="M695 71 L695 250" stroke="#d9e3eb" stroke-width="1" />
+<text x="695" y="273" font-size="15" fill="#435972" font-weight="400" text-anchor="middle">3</text>
+<path d="M80 250 L695 250" stroke="#d9e3eb" stroke-width="1" />
+<text x="68" y="255" font-size="15" fill="#435972" font-weight="400" text-anchor="end">0 V</text>
+<path d="M80 162.0 L695 162.0" stroke="#d9e3eb" stroke-width="1" />
+<text x="68" y="167.0" font-size="15" fill="#435972" font-weight="400" text-anchor="end">0.5 V</text>
+<path d="M80 74 L695 74" stroke="#d9e3eb" stroke-width="1" />
+<text x="68" y="79" font-size="15" fill="#435972" font-weight="400" text-anchor="end">1 V</text>
+<path d="M81 55 L104 55" stroke="#142e46" stroke-width="4" />
+<text x="111" y="60" font-size="15" fill="#142e46" font-weight="600" text-anchor="start">Exact RC</text>
+<polyline points="80.00,250.00 86.83,244.23 93.67,238.65 100.50,233.25 107.33,228.03 114.17,222.98 121.00,218.10 127.83,213.37 134.67,208.80 141.50,204.38 148.33,200.11 155.17,195.98 162.00,191.98 168.83,188.11 175.67,184.37 182.50,180.75 189.33,177.25 196.17,173.86 203.00,170.59 209.83,167.42 216.67,164.36 223.50,161.40 230.33,158.53 237.17,155.76 244.00,153.08 250.83,150.49 257.67,147.98 264.50,145.56 271.33,143.21 278.17,140.94 285.00,138.75 291.83,136.62 298.67,134.57 305.50,132.59 312.33,130.66 319.17,128.81 326.00,127.01 332.83,125.27 339.67,123.59 346.50,121.97 353.33,120.39 360.17,118.87 367.00,117.40 373.83,115.98 380.67,114.60 387.50,113.27 394.33,111.98 401.17,110.74 408.00,109.53 414.83,108.37 421.67,107.24 428.50,106.15 435.33,105.10 442.17,104.08 449.00,103.09 455.83,102.14 462.67,101.22 469.50,100.32 476.33,99.46 483.17,98.63 490.00,97.82 496.83,97.04 503.67,96.28 510.50,95.55 517.33,94.85 524.17,94.16 531.00,93.50 537.83,92.86 544.67,92.24 551.50,91.65 558.33,91.07 565.17,90.51 572.00,89.97 578.83,89.44 585.67,88.94 592.50,88.45 599.33,87.97 606.17,87.52 613.00,87.07 619.83,86.64 626.67,86.23 633.50,85.83 640.33,85.44 647.17,85.07 654.00,84.70 660.83,84.35 667.67,84.01 674.50,83.68 681.33,83.37 688.17,83.06 695.00,82.76" stroke="#142e46" stroke-width="3" fill="none"/>
+<path d="M288 55 L311 55" stroke="#a34519" stroke-width="4" />
+<text x="318" y="60" font-size="15" fill="#a34519" font-weight="600" text-anchor="start">Step = RC</text>
+<polyline points="80.00,250.00 285.00,162.00 490.00,118.00 695.00,96.00" stroke="#a34519" stroke-width="3" fill="none"/>
+<circle cx="80.0" cy="250.0" r="4" fill="#a34519"/>
+<circle cx="285.0" cy="162.0" r="4" fill="#a34519"/>
+<circle cx="490.0" cy="118.0" r="4" fill="#a34519"/>
+<circle cx="695.0" cy="96.0" r="4" fill="#a34519"/>
+<path d="M492 55 L515 55" stroke="#006b66" stroke-width="4" />
+<text x="522" y="60" font-size="15" fill="#006b66" font-weight="600" text-anchor="start">Step = ½ RC</text>
+<polyline points="80.00,250.00 182.50,191.33 285.00,152.22 387.50,126.15 490.00,108.77 592.50,97.18 695.00,89.45" stroke="#006b66" stroke-width="3" fill="none"/>
+<circle cx="80.0" cy="250.0" r="4" fill="#006b66"/>
+<circle cx="182.5" cy="191.33333333333331" r="4" fill="#006b66"/>
+<circle cx="285.0" cy="152.22222222222223" r="4" fill="#006b66"/>
+<circle cx="387.5" cy="126.14814814814815" r="4" fill="#006b66"/>
+<circle cx="490.0" cy="108.76543209876542" r="4" fill="#006b66"/>
+<circle cx="592.5" cy="97.1769547325103" r="4" fill="#006b66"/>
+<circle cx="695.0" cy="89.45130315500685" r="4" fill="#006b66"/>
+<text x="390" y="293" font-size="15" fill="#435972" font-weight="500" text-anchor="middle">Time in RC units</text>
+</svg>

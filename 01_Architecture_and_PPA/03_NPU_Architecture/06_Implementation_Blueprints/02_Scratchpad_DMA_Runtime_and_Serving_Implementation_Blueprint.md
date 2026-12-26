@@ -1,5 +1,9 @@
 # NPU Scratchpad, DMA, Runtime, and Serving Implementation Blueprint
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**A DMA engine starts overwriting the next tile while compute still reads it. Which ownership rule failed?**
+
 ```mermaid
 flowchart TD
     HOST["host queue + protected descriptor"] --> DEP["dependency/event scheduler"]
@@ -13,9 +17,7 @@ flowchart TD
     EVT -. "next double-buffer phase" .-> DEP
 ```
 
-> **Abbreviation key:** neural processing unit (NPU); artificial intelligence (AI); direct memory access (DMA); static random-access memory (SRAM); network on chip (NoC); input-output memory management unit (IOMMU); key-value (KV) cache; mixture of experts (MoE); service-level objective (SLO).
-
-## 0. Purpose and design ideology
+## 0. Design goals and constraints
 
 The NPU array is useful only when tensors arrive before compute needs them, remain in the right local banks, and leave without overwriting live data. The surrounding machine therefore implements a distributed producer-consumer schedule. Its design ideology is **explicit lifetime, decoupled movement, and bounded dynamism**: make regular dependencies static, represent unavoidable dynamic conditions as events/queues, and keep ownership visible.
 
@@ -160,5 +162,23 @@ The layer is reconstructable when a tensor byte has an unambiguous owner and add
 ← [Compiler and Array Blueprint](01_Graph_Compiler_and_Execution_Array_Implementation_Blueprint.md) · next → [NPU Verification, Performance, and Bring-up](03_NPU_Verification_Performance_and_Bringup_Blueprint.md)
 
 ---
+
+## Design check
+
+A buffer may return to the free pool only after its last reader completes. Delay completion and check the buffer ID and generation at each handoff.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| DMA | direct memory access |
+| IOMMU | input-output memory management unit |
+| KV cache | key-value cache |
+| MoE | mixture of experts |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| SLO | service-level objective |
+| SRAM | static random-access memory |
 
 ⬅ prev [NPU Graph-Compiler and Execution-Array Implementation Blueprint](01_Graph_Compiler_and_Execution_Array_Implementation_Blueprint.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md) · next ➡ [NPU Verification, Performance, and Bring-up Blueprint](03_NPU_Verification_Performance_and_Bringup_Blueprint.md)

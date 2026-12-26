@@ -1,11 +1,14 @@
 # Design for Test (DFT) and ATPG — Making an Opaque Chip Testable
 
-> **Prerequisites:** [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (why yield is below 100% and defects are inevitable), [RTL_Design_Methodology](../03_Frontend_RTL_and_Verification/01_RTL_Design_Methodology.md) (flip-flops and combinational clouds), [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (what a physical defect *is*).
-> **Hands off to:** [STA](01_STA.md) (at-speed test validates the same paths STA signs off), [Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) (scan patterns are validated in GLS before tapeout), [Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (where these patterns run on the ATE).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**An internal stuck-at fault is excited but never detected. What is missing?**
+
+> **Prerequisites** · [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (why yield is below 100% and defects are inevitable), [RTL Design Methodology](../03_Frontend_RTL_and_Verification/01_RTL_Design_Methodology.md) (flip-flops and combinational clouds), [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (what a physical defect *is*).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Fabrication is a statistical process, so **some fraction of every wafer is born defective** — a particle bridges two wires, a via etches open, a thin oxide leaks. You cannot ship those dies, so every single die must be *tested*. But a finished chip is almost perfectly opaque: it has a few hundred pins and a few hundred *million* internal nodes, and the state machine that connects them buries any given node dozens of clock cycles deep. Proving that node #40,000,000 is defect-free by driving the pins is not merely expensive — for a large sequential design it is computationally hopeless.
 
@@ -19,7 +22,7 @@ This page derives that machinery from the problem it solves. Every section asks 
 
 Start with the two facts that force the entire field.
 
-**Defects are inevitable — this is a yield statement.** The Poisson yield model (derived on the [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) page) gives the fraction of dies with *no* killer defect as
+**Defects are inevitable — this is a yield statement.** The Poisson yield model (derived on the [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) page) gives the fraction of dies with *no* killer defect as
 
 $$
 Y \;=\; e^{-A\,D}
@@ -272,7 +275,13 @@ so a per-die escape that would be a nuisance in a monolith becomes a scrapped *s
 
 ---
 
-## 9. Numbers to memorize
+## How automatic test pattern generation finds a vector
+
+Model a fault-free circuit and a faulty copy with common inputs. Ask for assignments that make at least one observed output differ. A search can propagate required values backward and implications forward, or encode the difference as a Boolean satisfiability problem.
+
+**Try it.** For y = (a AND b) OR c and a stuck-at-zero fault on the AND output, set a=b=1 to excite the fault and c=0 to propagate it. Good y is 1 and faulty y is 0. Setting c=1 masks the fault. Distinguish an aborted search from a proof of redundancy.
+
+## 9. Estimates and design rules
 
 | Parameter | Typical | Why this value (section) |
 |---|---|---|
@@ -308,11 +317,21 @@ so a per-die escape that would be a nuisance in a monolith becomes a scrapped *s
 
 ---
 
+## Design check
+
+Trace the difference between good and faulty circuits to an observable point. Check controlling side inputs, scan capture and unknown masks.
+
+**Read next**
+
+- [STA](01_STA.md) (at-speed test validates the same paths STA signs off)
+- [Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) (scan patterns are validated in GLS before tapeout)
+- [Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (where these patterns run on the ATE)
+
 ## Cross-references
 
-- **Down the stack (what test is built on):** [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (the $Y = e^{-AD}$ yield and defect taxonomy that make test necessary), [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (what a physical defect is at the device level), [RTL_Design_Methodology](../03_Frontend_RTL_and_Verification/01_RTL_Design_Methodology.md) (the flops and combinational clouds scan operates on).
-- **Adjacent (signoff siblings):** [STA](01_STA.md) (at-speed / transition test validates in silicon the very paths STA signs off; shares the OCC and clock model), [Physical_Verification_DRC_LVS](03_Physical_Verification_DRC_LVS.md) (the other half of "is the manufactured layout correct").
-- **Up the stack (where test patterns go):** [Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) (scan patterns are validated against the gate-level netlist before tapeout), [Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (wafer sort and final test, where these patterns run on the ATE and the DPPM is finally measured).
+- **Down the stack (what test is built on):** [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (the $Y = e^{-AD}$ yield and defect taxonomy that make test necessary), [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (what a physical defect is at the device level), [RTL Design Methodology](../03_Frontend_RTL_and_Verification/01_RTL_Design_Methodology.md) (the flops and combinational clouds scan operates on).
+- **Adjacent (signoff siblings):** [STA](01_STA.md) (at-speed / transition test validates in silicon the very paths STA signs off; shares the OCC and clock model), [Physical Verification DRC LVS](03_Physical_Verification_DRC_LVS.md) (the other half of "is the manufactured layout correct").
+- **Up the stack (where test patterns go):** [Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) (scan patterns are validated against the gate-level netlist before tapeout), [Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (wafer sort and final test, where these patterns run on the ATE and the DPPM is finally measured).
 
 ---
 

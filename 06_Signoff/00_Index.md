@@ -1,6 +1,8 @@
 # 06 · Signoff — Folder Index
 
-*Prove it's correct before tape-out.*
+[Course](../Start_Here_Learning_Path.md) · [How the tools work](../Tool_Theory.md) · [Lab](../lab/README.md)
+
+Use one path, one fault and one layout error to distinguish timing, testability and physical verification. Carry all three results into the release decision.
 
 | # | Page | Coverage |
 |---|------|----------|

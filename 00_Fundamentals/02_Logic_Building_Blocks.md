@@ -1,12 +1,14 @@
 # Logic building blocks — from Boolean function to timed silicon
 
-> **Prerequisites:** [CMOS_Fundamentals](01_CMOS_Fundamentals.md) (the transistor, inverter VTC and noise margins, RC delay and the FO4 unit, device-level logic families).
-> **Hands off to:** [Adders_and_Multipliers](03_Adders_and_Multipliers.md) (carry/prefix trees built from these gates), [CPU_Architecture](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) (pipelines of these registers), [Async_Design_and_CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (synchronizers, Gray first-in/first-out (FIFO) pointers, and mean-time-between-failures (MTBF) budgeting), [static timing analysis (STA)](../06_Signoff/01_STA.md) (setup/hold signoff, time borrowing), [Clock_Division_and_Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md) (glitch-free clock switching).
-> **Abbreviation key — return as needed:** application-specific integrated circuit (ASIC); and-or-invert (AOI); clock-domain crossing (CDC); complementary metal–oxide–semiconductor (CMOS); D flip-flop (DFF); field-programmable gate array (FPGA); finite-state machine (FSM); fan-out-of-4 (FO4); integrated clock-gating (ICG); linear-feedback shift register (LFSR); leading-zero anticipator/count/detector (LZA/LZC/LZD); power, performance, and area (PPA); process, voltage, and temperature (PVT); resistor–capacitor delay (RC delay); register-transfer level (RTL); set–reset (SR); sum of products/product of sums (SOP/POS); transmission gate (TG); true single-phase clock (TSPC); voltage-transfer characteristic (VTC).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A latch is open for the high clock phase. D toggles twice during that phase. What can Q do?**
+
+> **Prerequisites** · [CMOS Fundamentals](01_CMOS_Fundamentals.md) (the transistor, inverter VTC and noise margins, RC delay and the FO4 unit, device-level logic families).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Every digital chip is assembled from a short catalogue of primitives, each solving exactly one primitive problem: **select** one of many (mux), turn an index into a line and back (decoder/encoder), **compare**, and — the one thing combinational logic cannot do — **remember** a bit across time (latch/flip-flop) and **sequence** behaviour on history (FSM). The catalogue is short; the engineering is not, because each primitive can be realized many ways and the choice is a four-axis trade — speed, area, power, robustness — and the reader who only memorizes truth tables and signal names never sees the trade.
 
@@ -61,39 +63,7 @@ A logic value is an abstraction over a voltage range, not the voltage itself. Ga
 
 **Universal** means that one gate family plus wiring can express every Boolean function. NAND demonstrates the construction:
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.9,transform shape]
-  \node[nand port] (NI) at (2.0,2.3) {};
-  \draw (-0.2,2.3) node[left]{$A$} -- (0.4,2.3) node[circ]{} |- (NI.in 1);
-  \draw (0.4,2.3) |- (NI.in 2);
-  \draw (NI.out) -- ++(0.7,0) node[right]{$\overline A$};
-
-  \node[nand port] (NAB) at (2.0,0) {};
-  \node[nand port] (NANDI) at (5.0,0) {};
-  \draw (NAB.in 1) -- ++(-0.8,0) node[left]{$A$};
-  \draw (NAB.in 2) -- ++(-0.8,0) node[left]{$B$};
-  \draw (NAB.out) -- (3.5,0) coordinate (X) node[circ]{};
-  \draw (X) |- (NANDI.in 1); \draw (X) |- (NANDI.in 2);
-  \draw (NANDI.out) -- ++(0.7,0) node[right]{$AB$};
-
-  \node[nand port] (NA) at (1.4,-2.2) {};
-  \node[nand port] (NB) at (1.4,-3.8) {};
-  \node[nand port] (NOR) at (5.0,-3.0) {};
-  \draw (-0.2,-2.2) node[left]{$A$} -- (0.2,-2.2) node[circ]{} |- (NA.in 1);
-  \draw (0.2,-2.2) |- (NA.in 2);
-  \draw (-0.2,-3.8) node[left]{$B$} -- (0.2,-3.8) node[circ]{} |- (NB.in 1);
-  \draw (0.2,-3.8) |- (NB.in 2);
-  \draw (NA.out) -- (NOR.in 1) node[midway,above]{$\overline A$};
-  \draw (NB.out) -- (NOR.in 2) node[midway,below]{$\overline B$};
-  \draw (NOR.out) -- ++(0.7,0) node[right]{$A+B$};
-  \node[align=right] at (-1.5,2.3) {NOT};
-  \node[align=right] at (-1.5,0) {AND};
-  \node[align=right] at (-1.5,-3.0) {OR};
-\end{circuitikz}
-\end{document}
-```
+![How NAND gates implement NOT, AND and OR](../figures/circuits/nand-basis.png)
 
 The last branch is De Morgan's law: $A+B=\overline{\overline A\,\overline B}$. Its dual is $AB=\overline{\overline A+\overline B}$. These transformations matter physically because a sum-of-products expression can become a NAND–NAND network and a product-of-sums expression can become NOR–NOR, changing fan-in, inversion availability, delay, and glitch paths without changing the settled truth table.
 
@@ -101,31 +71,7 @@ To implement an arbitrary truth table, one mechanical route is **sum of products
 
 For example, $F=AB+\overline A C$ can be read two ways:
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.9,transform shape]
-  \node[not port] (I) at (0,1.2) {};
-  \node[and port] (P0) at (2.6,2.0) {};
-  \node[and port] (P1) at (2.6,0) {};
-  \node[or port] (O) at (5.4,1.0) {};
-  \draw (I.in) -- ++(-0.8,0) coordinate (A) node[circ]{} node[left]{$A$};
-  \draw (A) |- (P0.in 1);
-  \draw (I.out) -| (P1.in 1) node[pos=0.25,above]{$\overline A$};
-  \draw (P0.in 2) -- ++(-0.8,0) node[left]{$B$};
-  \draw (P1.in 2) -- ++(-0.8,0) node[left]{$C$};
-  \draw (P0.out) -- (O.in 1); \draw (P1.out) -- (O.in 2);
-  \draw (O.out) -- ++(1.0,0) node[right]{$F$};
-  \node[below,align=center] at (2.7,-1.4) {SOP\\gate\\network};
-  \node[draw,rounded corners,minimum width=1.7cm,minimum height=1.7cm,align=center] (M) at (11.4,1.0) {2:1\\MUX};
-  \draw (M.west) ++(0,0.4) -- ++(-1.3,0) node[left]{$B=D_1$};
-  \draw (M.west) ++(0,-0.4) -- ++(-1.3,0) node[left]{$C=D_0$};
-  \draw (M.south) -- ++(0,-0.9) node[below]{$A$};
-  \draw (M.east) -- ++(0.9,0) node[right]{$F$};
-  \node[below,align=center] at (11.4,-1.4) {Shannon\\form};
-\end{circuitikz}
-\end{document}
-```
+![Gate network and equivalent selector](../figures/circuits/shannon.png)
 
 The gate network says “two qualified causes”; Shannon expansion says “select $B$ when $A=1$, otherwise select $C$.” Both are correct. Their area, select load, path balance, and hazards differ, which is why §1 introduces a physical cost model and §2 derives multiplexers.
 
@@ -220,7 +166,7 @@ Logical effort compares *networks of static gates*, but you can also change what
 | **Transmission gate** (NMOS‖PMOS) | steer through complementary pair | fast, full swing | 2 T/switch + complement clock | no static current, but clocked control | full swing, still **non-restoring** ($RC$ in series), charge injection | mux/latch/FF internals, XOR |
 | **Dynamic / domino** | precharge then conditional evaluate | can be faster for selected wide functions | pull-down network plus clock/keeper devices | precharge and clock activity can be high | charge sharing, leakage, glitch sensitivity, monotonic-input constraint | selected custom speed-critical wide functions |
 
-The device-level structures live in [CMOS_Fundamentals](01_CMOS_Fundamentals.md) §5; here is the *reasoning* that decides between them.
+The device-level structures live in [CMOS Fundamentals](01_CMOS_Fundamentals.md) §5; here is the *reasoning* that decides between them.
 
 **Why dynamic logic can be fast, and why it is dangerous.** A dynamic gate evaluates through an NMOS pull-down network after a clocked precharge, avoiding a full complementary pull-up network on every data input. For selected wide functions this can reduce input capacitance and evaluation effort, while the output follows a monotonic evaluate transition. The benefit is topology- and load-dependent and buys three liabilities that are the substance of dynamic-logic design:
 
@@ -250,25 +196,7 @@ Concretely, take $F=AB+\overline A C$ from §0.2 and split on $A$. The cofactors
 
 The gate-level structure follows the equation directly. The inverter creates $\overline S$; two product terms qualify the data inputs; the final OR joins the mutually exclusive paths:
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.9,transform shape]
-  \node[and port] (A0) at (2.2,1.15) {};
-  \node[and port] (A1) at (2.2,-1.15) {};
-  \node[or port]  (OR) at (5.0,0) {};
-  \node[not port] (INV) at (-0.1,-2.0) {};
-  \draw (A0.out) -- (OR.in 1);
-  \draw (A1.out) -- (OR.in 2);
-  \draw (OR.out) -- ++(0.8,0) node[right]{$Y$};
-  \draw (A0.in 1) -- ++(-1.0,0) node[left]{$D_0$};
-  \draw (A1.in 1) -- ++(-1.0,0) node[left]{$D_1$};
-  \draw (INV.out) -| (A0.in 2) node[pos=0.25,above]{$\overline S$};
-  \draw (INV.in) -- ++(-0.9,0) coordinate (S) node[circ]{} node[left]{$S$};
-  \draw (S) |- (A1.in 2);
-\end{circuitikz}
-\end{document}
-```
+![Two inputs selected by complementary gates](../figures/circuits/mux.png)
 
 This is a true gate-and-wire schematic: a branch denotes the same electrical signal driving more than one gate, while a gate symbol owns the Boolean operation. A standard-cell implementation commonly absorbs the AND/OR/invert network into one compound cell; a transmission-gate implementation instead opens exactly one bidirectional switch between the selected input and the output.
 
@@ -312,17 +240,11 @@ The flat form can win for a tiny selector because it avoids intermediate nodes. 
 
 ### 2.3 Selecting a clock: why a combinational mux glitches
 
-Selecting *data* with a mux is safe; selecting a *clock* with the same mux is not — a clean illustration of hazards (§8) on a signal that must never glitch. If `sel` toggles while the two clocks sit at different phases, the mux output can emit a **runt pulse**, a fragment shorter than a real period, which downstream flip-flops may sample as an extra edge, miss entirely, or go metastable on. The fix is not a better mux but a *protocol*: gate each clock with an enable that is (a) synchronized into that clock's own domain and (b) cross-coupled so one clock is proven off before the other turns on — **break-before-make**, giving a dead cycle where no partial period can appear. In silicon this is a library **integrated clock-gating (ICG)** cell, whose internal latch holds the enable stable through the active phase. The full state machine, exhaustive safety table, and RTL belong where they are owned — [Clock_Division_and_Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md) (glitch-free switching) and [Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (ICG). The concept to carry away: a clock is a signal where a transient is a *functional* fault, so it is switched by handshake, never by combinational selection.
+Selecting *data* with a mux is safe; selecting a *clock* with the same mux is not — a clean illustration of hazards (§8) on a signal that must never glitch. If `sel` toggles while the two clocks sit at different phases, the mux output can emit a **runt pulse**, a fragment shorter than a real period, which downstream flip-flops may sample as an extra edge, miss entirely, or go metastable on. The fix is not a better mux but a *protocol*: gate each clock with an enable that is (a) synchronized into that clock's own domain and (b) cross-coupled so one clock is proven off before the other turns on — **break-before-make**, giving a dead cycle where no partial period can appear. In silicon this is a library **integrated clock-gating (ICG)** cell, whose internal latch holds the enable stable through the active phase. The full state machine, exhaustive safety table, and RTL belong where they are owned — [Clock Division and Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md) (glitch-free switching) and [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (ICG). The concept to carry away: a clock is a signal where a transient is a *functional* fault, so it is switched by handshake, never by combinational selection.
 
-```wavedrom
-{ "signal": [
-  { "name": "clock A",       "wave": "p........." },
-  { "name": "clock B",       "wave": "0..p......" },
-  { "name": "select B",      "wave": "0...1....." },
-  { "name": "direct mux",    "wave": "p...10p..." },
-  { "name": "safe switched", "wave": "p....0.p.." }
-], "head": { "text": "Qualitative clock switch: direct selection can create a runt edge; break-before-make inserts dead time" } }
-```
+![Qualitative clock switch: direct selection can create a runt edge; break-before-make inserts dead time](../figures/timing/001-logic-building-blocks.svg)
+
+Qualitative clock switch: direct selection can create a runt edge; break-before-make inserts dead time
 
 WaveDrom cannot represent analog pulse width or clock slew; the short `10` segment marks a functionally unsafe fragment. The safe output may pause, but every emitted pulse is sourced from a complete input-clock interval.
 
@@ -352,46 +274,19 @@ An $n$-to-$2^n$ decoder asserts output $i$ iff the input equals $i$; each output
 
 For a two-bit address $A_1A_0$, the unfactored 2-to-4 decoder is already enough to expose the structure:
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.82,transform shape]
-  \node[not port] (I1) at (-0.5,3.2) {};
-  \node[not port] (I0) at (-0.5,2.0) {};
-  \draw (I1.in) -- ++(-0.8,0) node[left]{$A_1$};
-  \draw (I0.in) -- ++(-0.8,0) node[left]{$A_0$};
-  \draw (I1.out) -- (1.0,3.2) node[circ]{} node[above]{$\overline A_1$};
-  \draw (I0.out) -- (2.0,2.0) node[circ]{} node[above]{$\overline A_0$};
-  \draw (-1.1,3.2) -- (-1.1,1.2) -- (3.0,1.2) node[circ]{} node[above]{$A_1$};
-  \draw (-1.1,2.0) -- (-1.1,0.2) -- (4.0,0.2) node[circ]{} node[above]{$A_0$};
-  \draw (1.0,3.2) -- (1.0,-3.2); \draw (2.0,2.0) -- (2.0,-3.2);
-  \draw (3.0,1.2) -- (3.0,-3.2); \draw (4.0,0.2) -- (4.0,-3.2);
-  \node[and port] (Y0) at (6.0,2.7) {};
-  \node[and port] (Y1) at (6.0,0.9) {};
-  \node[and port] (Y2) at (6.0,-0.9) {};
-  \node[and port] (Y3) at (6.0,-2.7) {};
-  \draw (1.0,2.95) node[circ]{} -- (Y0.in 1); \draw (2.0,2.45) node[circ]{} -- (Y0.in 2);
-  \draw (1.0,1.15) node[circ]{} -- (Y1.in 1); \draw (4.0,0.65) node[circ]{} -- (Y1.in 2);
-  \draw (3.0,-0.65) node[circ]{} -- (Y2.in 1); \draw (2.0,-1.15) node[circ]{} -- (Y2.in 2);
-  \draw (3.0,-2.45) node[circ]{} -- (Y3.in 1); \draw (4.0,-2.95) node[circ]{} -- (Y3.in 2);
-  \draw (Y0.out) -- ++(0.7,0) node[right]{$Y_0$}; \draw (Y1.out) -- ++(0.7,0) node[right]{$Y_1$};
-  \draw (Y2.out) -- ++(0.7,0) node[right]{$Y_2$}; \draw (Y3.out) -- ++(0.7,0) node[right]{$Y_3$};
-  \node[below,align=center] at (2.5,-3.4) {literal\\rails};
-\end{circuitikz}
-\end{document}
-```
+![Four pairs of literal rails drive a one-hot decoder](../figures/circuits/decoder.png)
 
 Exactly one output is high for every legal binary address. At larger width, repeating a full $n$-literal product for every row wastes gates and creates slow stacks; predecoding computes small shared one-hot groups, then combines one term from each group near the array.
 
 ### 3.2 Priority encoder and leading-zero detection: ripple vs tree
 
-A priority encoder returns the index of the highest-priority hot input; leading-zero detection/count (LZD/LZC) is the same operation on the bit vector after a floating-point subtraction, where the leading-one position sets the normalization shift ([Floating_Point](04_Floating_Point.md)). A linear scan is $O(N)$ — unacceptable for a 53-bit mantissa. The tree formulation is $O(\log N)$: split into pairs, and at each node combine children $(c_L,v_L)$ and $(c_R,v_R)$ — where $c$ is a partial leading-zero count and $v$ marks "this half has a one" — by
+A priority encoder returns the index of the highest-priority hot input; leading-zero detection/count (LZD/LZC) is the same operation on the bit vector after a floating-point subtraction, where the leading-one position sets the normalization shift ([Floating Point](04_Floating_Point.md)). A linear scan is $O(N)$ — unacceptable for a 53-bit mantissa. The tree formulation is $O(\log N)$: split into pairs, and at each node combine children $(c_L,v_L)$ and $(c_R,v_R)$ — where $c$ is a partial leading-zero count and $v$ marks "this half has a one" — by
 
 $$
 (c,v)=\begin{cases}(c_L,\;1) & v_L\\ (w_L+c_R,\;1) & \overline{v_L}\,v_R\\ (w,\;0) & \text{otherwise}\end{cases}
 $$
 
-with $w_L$ = left-block width and $w$ = total width. That is $\log_2 N$ levels — the same tree-beats-ripple inequality as §1.3. The one FP-specific refinement worth keeping is the **leading-zero anticipator (LZA)**: rather than wait for the subtraction, predict the shift from the operands *in parallel* with the adder, tolerate a $\pm1$ error, and correct in the next stage — trading a small correction for removing the LZC from the critical path (details in [Floating_Point](04_Floating_Point.md)).
+with $w_L$ = left-block width and $w$ = total width. That is $\log_2 N$ levels — the same tree-beats-ripple inequality as §1.3. The one FP-specific refinement worth keeping is the **leading-zero anticipator (LZA)**: rather than wait for the subtraction, predict the shift from the operands *in parallel* with the adder, tolerate a $\pm1$ error, and correct in the next stage — trading a small correction for removing the LZC from the critical path (details in [Floating Point](04_Floating_Point.md)).
 
 For request vector `00101000` with bit 7 highest priority, split into halves. The upper half `0010` is valid, so the lower half is ignored; inside the upper half, the `10` sub-block is valid; its leading one is global bit 5.
 
@@ -476,19 +371,7 @@ The arrows are design arguments, not a historical timeline. Each successor prese
 
 One inverter has one output for each input and therefore no memory. Connect two inverters in a loop and the output of each becomes the input of the other. The loop has two stable solutions, $(Q,\overline Q)=(1,0)$ and $(0,1)$: a small disturbance is amplified back toward one of the rails. This is a **bistable** circuit.
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=1.1,transform shape,font=\small]
-  \node[not port] (A) at (0,1.0) {};
-  \node[not port,rotate=180] (B) at (0,-1.0) {};
-  \draw (A.out) -- (1.4,1.0) -- (1.4,-1.0) -- (B.in);
-  \draw (B.out) -- (-1.4,-1.0) -- (-1.4,1.0) -- (A.in);
-  \draw (-1.4,0) node[circ]{} -- ++(-0.9,0) node[left]{$Q$};
-  \draw (1.4,0) node[circ]{} -- ++(0.9,0) node[right]{$\overline{Q}$};
-\end{circuitikz}
-\end{document}
-```
+![Two inverters hold complementary values through feedback](../figures/circuits/bistable.png)
 
 The functional equations are simply $Q=\neg\overline Q$ and $\overline Q=\neg Q$. More usefully, think in voltages: the two inverter transfer curves intersect at two stable rail points and one unstable mid-rail point. Near a stable point, loop regeneration restores the value. Near the middle intersection, the circuit may take a long and unbounded analog time to choose a rail—metastability, derived in §4.11.
 
@@ -498,23 +381,7 @@ The structure can retain a value after power and noise settle, but it has no saf
 
 The simplest controllable bistable is the **set–reset (SR) latch**. Two cross-coupled NOR gates form an active-high version. Driving $S=1$ forces $Q=1$; driving $R=1$ forces $Q=0$; with both low, feedback holds the prior value.
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=1.1,transform shape,font=\small]
-  \node[nor port] (U) at (0,1.35) {};
-  \node[nor port] (D) at (0,-1.35) {};
-  \draw (U.in 1) -- ++(-2.2,0) node[left]{$R$};
-  \draw (D.in 2) -- ++(-2.2,0) node[left]{$S$};
-  \draw (U.out) -- ++(3.0,0) node[right]{$Q$};
-  \draw (D.out) -- ++(3.0,0) node[right]{$\overline{Q}$};
-  \draw (D.in 1) -- ++(-0.5,0) coordinate (di);
-  \draw (U.in 2) -- ++(-0.5,0) coordinate (ui);
-  \draw (U.out) ++(1.0,0) node[circ]{} -- (di);
-  \draw (D.out) ++(1.0,0) node[circ]{} -- (ui);
-\end{circuitikz}
-\end{document}
-```
+![NOR latch with active-high set and reset](../figures/circuits/nor-latch.png)
 
 The two long return wires are the positive-feedback loop. Notice that each output returns to one input of the *other* NOR; deleting either return path turns the circuit back into combinational logic and destroys memory. Its coupled equations are
 
@@ -541,23 +408,7 @@ Trace **set** causally. Starting from $Q=0,\overline Q=1$, raise $S$. The lower 
 
 The NAND implementation is the polarity dual. Its command inputs are active-low—written $\overline S$ and $\overline R$—so hold is 11, set is 01, reset is 10, and 00 is forbidden:
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=1.1,transform shape,font=\small]
-  \node[nand port] (U) at (0,1.35) {};
-  \node[nand port] (D) at (0,-1.35) {};
-  \draw (U.in 1) -- ++(-2.2,0) node[left]{$\overline{S}$};
-  \draw (D.in 2) -- ++(-2.2,0) node[left]{$\overline{R}$};
-  \draw (U.out) -- ++(3.0,0) node[right]{$Q$};
-  \draw (D.out) -- ++(3.0,0) node[right]{$\overline{Q}$};
-  \draw (D.in 1) -- ++(-0.5,0) coordinate (di);
-  \draw (U.in 2) -- ++(-0.5,0) coordinate (ui);
-  \draw (U.out) ++(1.0,0) node[circ]{} -- (di);
-  \draw (D.out) ++(1.0,0) node[circ]{} -- (ui);
-\end{circuitikz}
-\end{document}
-```
+![NAND latch with active-low set and reset](../figures/circuits/nand-latch.png)
 
 For the NAND form, $Q=\overline{\overline S\,\overline Q}$ and $\overline Q=\overline{\overline R\,Q}$. The polarity changes; the regenerative storage principle does not. NAND latches are convenient where an active-low reset signal should directly force a known state.
 
@@ -577,14 +428,9 @@ stateDiagram-v2
     BAD --> RESET: or here
 ```
 
-```wavedrom
-{ "signal": [
-  { "name": "S",  "wave": "010...10.." },
-  { "name": "R",  "wave": "0..10.10.." },
-  { "name": "Q",  "wave": "01..0.x..." },
-  { "name": "Q̅", "wave": "10..1.x..." }
-], "head": { "text": "NOR SR latch: set, hold, reset, then forbidden simultaneous assertion" } }
-```
+![NOR latch with idealized propagation. Both outputs go low during simultaneous assertion. The state after release is uncertain.](../figures/timing/002-logic-building-blocks.svg)
+
+NOR latch with idealized propagation. Both outputs go low during simultaneous assertion. The state after release is uncertain.
 
 The digital `x` does not show the analog voltage trajectory. It means that after simultaneous assertion and near-simultaneous release, digital reasoning cannot guarantee which stable state wins. “Forbidden” is therefore not merely a truth-table convention: assertion destroys the $Q/\overline Q$ complement relation, and release creates a physical race that can pass through metastability.
 
@@ -598,26 +444,7 @@ $$
 S_g=E D,\qquad R_g=E\overline D.
 $$
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.9,transform shape,font=\small]
-  \node[and port] (AS) at (2.6,1.2) {};
-  \node[and port] (AR) at (2.6,-1.2) {};
-  \node[not port] (INV) at (-0.3,-1.2) {};
-  \node[draw,rounded corners,minimum width=2.3cm,minimum height=2.5cm,align=center] (SR) at (6.1,0) {cross-coupled\\SR\\latch};
-  \draw (-2.9,1.35) node[left]{$D$} -- (-1.6,1.35) coordinate(jd) node[circ]{} -- (AS.in 1);
-  \draw (jd) |- (INV.in);
-  \draw (INV.out) -- (AR.in 1) node[pos=0.55,above]{$\overline{D}$};
-  \draw (0.8,-2.7) node[below]{$E$} -- (0.8,1.05);
-  \draw (0.8,1.05) -- (AS.in 2);
-  \draw (0.8,-1.35) -- (AR.in 2);
-  \draw (AS.out) -- node[above]{$S_g$} (SR.west |- AS.out);
-  \draw (AR.out) -- node[below]{$R_g$} (SR.west |- AR.out);
-  \draw (SR.east) -- ++(1.0,0) node[right]{$Q$};
-\end{circuitikz}
-\end{document}
-```
+![An enable gates D and its inverse into an SR latch](../figures/circuits/gated-sr.png)
 
 When enabled, $D=1$ can only set and $D=0$ can only reset; $S_gR_g=E^2D\overline D=0$, so the forbidden command is unreachable for valid binary inputs. When disabled, both gated commands are zero and feedback holds the prior value. Substitution into the SR behavior gives the D-latch characteristic equation
 
@@ -625,23 +452,7 @@ $$Q_{next}=E D+\overline E Q.$$
 
 When $E=1$, the latch is **transparent** and $Q$ follows $D$ after propagation delay. When $E=0$, it is **opaque** and the feedback term holds $Q$. This gate-level derivation explains the logic, but a standard-cell latch is often built more compactly with transmission gates:
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.9,transform shape]
-  \node[draw,minimum width=1.15cm,minimum height=0.75cm,align=center] (TGI) at (0,0) {TG\\$E$};
-  \node[not port] (I1) at (2.2,0) {};
-  \node[not port] (I2) at (4.4,0) {};
-  \node[draw,minimum width=1.15cm,minimum height=0.75cm,align=center] (TGF) at (2.2,-2.0) {TG\\$\overline E$};
-  \draw (TGI.west) -- ++(-1.0,0) node[left]{$D$};
-  \draw (TGI.east) -- (I1.in) coordinate[midway] (X) node[circ]{} node[above]{$X$};
-  \draw (I1.out) -- (I2.in) node[midway,above]{$Y$};
-  \draw (I2.out) -- ++(1.0,0) coordinate (Q) node[right]{$Q$};
-  \draw (Q) |- (TGF.east);
-  \draw (TGF.west) -| (1.1,0);
-\end{circuitikz}
-\end{document}
-```
+![Complementary transmission gates select data or feedback](../figures/circuits/d-latch.png)
 
 `TG` means **transmission gate**, a parallel n-channel/p-channel switch that passes both logic levels strongly when enabled. In transparent mode, the input TG is on and the feedback TG is off, so $D\rightarrow X\rightarrow Q$. In hold mode, the input path is off and the feedback path is on, closing the two-inverter storage loop $Q\rightarrow X\rightarrow Q$. Complementary controls must be generated so the input and feedback switches do not fight. A bare statement such as “put one switch in the loop” is incomplete: a static transmission-gate latch needs a controlled input path, a complementary feedback path, and restoring inverters.
 
@@ -650,14 +461,9 @@ When $E=1$, the latch is **transparent** and $Q$ follows $D$ after propagation d
 | gated-SR D latch | AND gates generate complementary set/reset commands | logic is easy to derive and verify | more internal gates and command-path delay |
 | transmission-gate D latch | complementary input and feedback switches around static inverters | compact, full-swing, common in custom cells | complementary-clock load, overlap/non-overlap and hold sensitivity |
 
-```wavedrom
-{ "signal": [
-  { "name": "E", "wave": "0.1....0..1..0" },
-  { "name": "D", "wave": "0..1.0..1.0..." },
-  { "name": "X", "wave": "0..1.0....0..." },
-  { "name": "Q", "wave": "0...1.0......." }
-], "head": { "text": "D latch: internal X and Q follow during the enabled window, then feedback holds" } }
-```
+![D latch: internal X and Q follow during the enabled window, then feedback holds](../figures/timing/003-logic-building-blocks.svg)
+
+D latch: internal X and Q follow during the enabled window, then feedback holds
 
 The waveform is qualitative and deliberately shows propagation rather than instantaneous change. A latch samples a *window*, not an edge: legal $D$ transitions inside the transparent interval propagate through the internal node and inverters; a transition while opaque does not change $Q$. The closing edge of $E$ creates setup and hold constraints because the input path is turning off while the feedback path is turning on.
 
@@ -665,49 +471,7 @@ The waveform is qualitative and deliberately shows propagation rather than insta
 
 But transparency is a hazard in a clocked pipeline: while a latch is open, a change on $D$ races straight through $Q$ and onward into the next stage — state could ripple through many stages in one clock phase, and timing becomes unanalyzable. What we actually want is to capture $D$ at an *instant* — the clock edge — and be opaque otherwise. No single level-sensitive latch can do that. The construction that can is **two latches in series on opposite clock phases** (master–slave):
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.76,transform shape]
-  % ---------- master latch (transparent while CLK = 0) ----------
-  \node[draw,minimum width=1.1cm,minimum height=0.95cm,align=center] (TGIM) at (0,0) {TG\\$\overline{\mathrm{CLK}}$};
-  \node[not port] (A1) at (2.1,0) {};
-  \node[not port] (A2) at (4.0,0) {};
-  \node[draw,minimum width=1.1cm,minimum height=0.95cm,align=center] (TGFM) at (2.1,-1.8) {TG\\$\mathrm{CLK}$};
-  % ---------- slave latch (transparent while CLK = 1) ----------
-  \node[draw,minimum width=1.1cm,minimum height=0.95cm,align=center] (TGIS) at (6.6,0) {TG\\$\mathrm{CLK}$};
-  \node[not port] (B1) at (8.7,0) {};
-  \node[not port] (B2) at (10.6,0) {};
-  \node[draw,minimum width=1.1cm,minimum height=0.95cm,align=center] (TGFS) at (8.7,-1.8) {TG\\$\overline{\mathrm{CLK}}$};
-  % ---------- forward path ----------
-  \draw (TGIM.west) -- ++(-0.9,0) node[left]{$D$};
-  \draw (TGIM.east) -- (A1.in);
-  \draw (A1.out) -- (A2.in);
-  \draw (A2.out) -- (5.35,0) coordinate (M) node[circ]{} node[above=2pt]{$M$};
-  \draw (M) -- (TGIS.west);
-  \draw (TGIS.east) -- (B1.in);
-  \draw (B1.out) -- (B2.in);
-  \draw (B2.out) -- ++(1.05,0) coordinate (Q) node[circ]{} node[right]{$Q$};
-  % ---------- storage feedback loops ----------
-  \draw (M) |- (TGFM.east);
-  \draw (TGFM.west) -| (1.15,0);
-  \draw (Q) |- (TGFS.east);
-  \draw (TGFS.west) -| (7.75,0);
-  % ---------- clock generation and distribution from below ----------
-  \node[not port] (CI) at (-0.7,-4.6) {};
-  \draw (CI.in) -- ++(-0.8,0) coordinate (CK) node[circ]{} node[left]{$\mathrm{CLK}$};
-  \draw (CK) -- (CK|-0,-3.6) -- (11.4,-3.6) node[right]{$\mathrm{CLK}$};
-  \draw (CI.out) -- (11.4,-4.6) node[right]{$\overline{\mathrm{CLK}}$};
-  \draw (2.1,-3.6) node[circ]{} -- (TGFM.south);
-  \draw (6.6,-3.6) node[circ]{} -- (TGIS.south);
-  \draw (0,-4.6) node[circ]{} -- (TGIM.south);
-  \draw (8.7,-4.6) node[circ]{} -- (TGFS.south);
-  % ---------- annotations ----------
-  \node[align=center,font=\small] at (2.1,1.4) {master latch\\open while $\mathrm{CLK}=0$};
-  \node[align=center,font=\small] at (8.7,1.4) {slave latch\\open while $\mathrm{CLK}=1$};
-\end{circuitikz}
-\end{document}
-```
+![Opposite clock phases open the master and slave latches](../figures/circuits/master-slave.png)
 
 This is two copies of the transmission-gate latch of §4.3, wired in series and driven by opposite clock phases from one inverter. Each `TG` is labeled with the phase that turns it **on**, and the four junction dots on the clock buses are the only connections — the two crossings without dots are not connections. Read the complementary pairing directly off the drawing: within each latch the input `TG` and the feedback `TG` carry opposite labels, so exactly one of them conducts at a time; and between latches the input gates carry opposite labels, so the master and slave are never open together.
 
@@ -728,14 +492,9 @@ Solid arrows are data flow; dashed arrows are "this phase controls that latch." 
 
 During the low phase, the master tracks $D$ while the slave holds the old output. At the rising edge, the master closes and freezes its last legal input; the slave opens and transfers that frozen master value to $Q$. During the high phase, later $D$ transitions cannot reach the closed master. The next falling edge closes the slave before reopening the master. This is a positive-edge-triggered **D flip-flop (DFF)**; reversing the latch phases produces a negative-edge-triggered cell.
 
-```wavedrom
-{ "signal": [
-  { "name": "CLK", "wave": "p........." },
-  { "name": "D",   "wave": "0.1....0.." },
-  { "name": "M",   "wave": "0.1....0.." },
-  { "name": "Q",   "wave": "0...1....0" }
-], "head": { "text": "Master–slave behavior: M tracks in the low phase; Q receives frozen M after a rising edge" } }
-```
+![Master–slave behavior: M tracks in the low phase; Q receives frozen M after a rising edge](../figures/timing/004-logic-building-blocks.svg)
+
+Master–slave behavior: M tracks in the low phase; Q receives frozen M after a rising edge
 
 “Opposite phase” is a required timing relationship, not magic. Real clock inversion has delay and finite slope. If both latches are transparent together long enough, $D$ can race through to $Q$; if both are closed too long, latency increases. Standard cells use characterized transmission-gate, C²MOS, or related structures whose internal clock overlap and hold behavior are included in library timing. Master–slave composition is the clearest derivation of edge behavior, but it is not the only physical implementation: pulsed and sense-amplifier cells create a narrow sampling event differently.
 
@@ -749,15 +508,9 @@ The three timing parameters are not axioms; they are the master latch's write wi
 
 These feed the synchronous constraints — setup $t_{cq}+t_{logic}+t_{su}\le T_{clk}-t_{skew}$ and hold $t_{cq}+t_{logic}\ge t_{h}+t_{skew}$ — whose full slack accounting is signoff's job ([STA](../06_Signoff/01_STA.md) §3). Note that **negative setup or hold** is normal in modern cells (sense-amp or pulsed designs whose sampling window straddles the edge), which is why the numbers below can be small or negative and why negative $t_h$ effectively adds slack.
 
-```wavedrom
-{ "signal": [
-  { "name": "CLK",       "wave": "p........." },
-  { "name": "D legal",   "wave": "01....0..." },
-  { "name": "Q legal",   "wave": "0..1....0." },
-  { "name": "D violates", "wave": "0..x1....." },
-  { "name": "Q capture", "wave": "0...x....." }
-], "head": { "text": "Qualitative DFF aperture: stable data captures predictably; an aperture violation is not guaranteed" } }
-```
+![Qualitative DFF aperture: stable data captures predictably; an aperture violation is not guaranteed](../figures/timing/005-logic-building-blocks.svg)
+
+Qualitative DFF aperture: stable data captures predictably; an aperture violation is not guaranteed
 
 The diagram is qualitative, not drawn to analog time. The vulnerable aperture extends $t_{su}$ before and $t_h$ after an active edge; $Q$ may move only after $t_{cq}$. An `x` means the digital observer cannot guarantee the captured value—it does not mean a simulator models the analog metastable voltage. A library timing model supplies the exact values as functions of input slew, output load, voltage, temperature, process corner, and sometimes the direction of the transition.
 
@@ -775,40 +528,7 @@ Hold checks the min-delay path; even a direct flop-to-flop wire ($t_{logic}=0$) 
 
 “D flip-flop” describes the next-state function $Q^+=D$. Other named flip-flops describe different input functions; in a modern standard-cell flow they are commonly synthesized as a DFF plus combinational logic unless a dedicated cell is smaller or faster.
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.82,transform shape]
-  \tikzset{ff/.style={draw,minimum width=1.5cm,minimum height=0.9cm,align=center},logic/.style={draw,rounded corners,minimum width=2.9cm,minimum height=0.9cm,align=center}}
-  \node[ff] (FD) at (6.2,2.7) {DFF};
-  \draw[->] (-0.5,2.7) node[left]{$D$} -- (FD);
-  \draw[->] (FD) -- ++(1.7,0) coordinate (QD) node[right]{$Q$};
-
-  \node[xor port] (XT) at (3.1,0.9) {};
-  \node[ff] (FT) at (6.2,0.9) {DFF};
-  \draw (XT.in 1) -- ++(-1.0,0) node[left]{$T$};
-  \draw[->] (XT.out) -- (FT);
-  \draw[->] (FT) -- ++(1.7,0) coordinate (QT) node[circ]{} node[right]{$Q$};
-  \draw (QT) -- ++(0,-0.65) -| (XT.in 2);
-
-  \node[logic] (LJ) at (3.1,-0.9) {$D=J\overline Q+\overline KQ$};
-  \node[ff] (FJ) at (6.2,-0.9) {DFF};
-  \draw[->] (-0.5,-0.65) node[left]{$J$} -- (1.65,-0.65);
-  \draw[->] (-0.5,-1.15) node[left]{$K$} -- (1.65,-1.15);
-  \draw[->] (LJ) -- (FJ);
-  \draw[->] (FJ) -- ++(1.7,0) coordinate (QJ) node[circ]{} node[right]{$Q$};
-  \draw (QJ) -- ++(0,-0.55) -| (LJ.south) node[pos=0.75,below,align=center]{$Q$\\$\overline Q$};
-
-  \node[logic] (LS) at (3.1,-2.8) {$D=S+\overline RQ$};
-  \node[ff] (FS) at (6.2,-2.8) {DFF};
-  \draw[->] (-0.5,-2.55) node[left]{$S$} -- (1.65,-2.55);
-  \draw[->] (-0.5,-3.05) node[left]{$R$} -- (1.65,-3.05);
-  \draw[->] (LS) -- (FS);
-  \draw[->] (FS) -- ++(1.7,0) coordinate (QS) node[circ]{} node[right]{$Q$};
-  \draw (QS) -- ++(0,-0.55) -| (LS.south) node[pos=0.75,below]{$Q$};
-\end{circuitikz}
-\end{document}
-```
+![D, T, JK and SR next-state logic feeding flip-flops](../figures/circuits/dff-inputs.png)
 
 This view separates **storage physics** from the **next-state function**. The DFF supplies one edge-triggered state bit. Input logic computes what that bit should become. For a toggle input, “hold when $T=0$, complement when $T=1$” is exactly $Q^+=Q\oplus T$. For JK, conditional set and reset with the present state as feedback gives $Q^+=J\overline Q+\overline KQ$. The same derivation is how finite-state-machine equations eventually feed ordinary DFFs.
 
@@ -821,15 +541,9 @@ This view separates **storage physics** from the **next-state function**. The DF
 
 The JK flip-flop removes the SR forbidden case at the behavioral interface: $J=K=1$ requests a toggle. However, feed that equation into a **level-sensitive** latch and the newly changed $Q$ immediately feeds back while the latch is still open. If the transparent interval exceeds the loop delay, the output can toggle repeatedly—**race-around**—and the final value depends on analog delay rather than one logical event. Edge triggering or a sufficiently narrow characterized pulse limits the feedback update to one sampling event.
 
-```wavedrom
-{ "signal": [
-  { "name": "CLK / enable", "wave": "0.1.....0." },
-  { "name": "J",            "wave": "1........." },
-  { "name": "K",            "wave": "1........." },
-  { "name": "level JK Q",   "wave": "0..1010..." },
-  { "name": "edge JK Q",    "wave": "0..1......" }
-], "head": { "text": "JK=11: a transparent latch can race around; an edge-triggered cell toggles once" } }
-```
+![JK=11: a transparent latch can race around; an edge-triggered cell toggles once](../figures/timing/006-logic-building-blocks.svg)
+
+JK=11: a transparent latch can race around; an edge-triggered cell toggles once
 
 The repeated transitions are qualitative; their exact count is not digitally defined. The T flip-flop is the constrained case $J=K=T$, or a DFF with $D=T\oplus Q$.
 
@@ -930,15 +644,9 @@ flowchart LR
   end
 ```
 
-```wavedrom
-{ "signal": [
-  { "name": "CLK",         "wave": "p..........." },
-  { "name": "raw reset_n", "wave": "0..1......0." },
-  { "name": "stage 1",     "wave": "0...1.....0." },
-  { "name": "local reset_n", "wave": "0....1....0." },
-  { "name": "state Q",     "wave": "0..........." }
-], "head": { "text": "Reset synchronizer: assertion is immediate; release reaches the domain after two safe edges" } }
-```
+![Reset synchronizer: assertion is immediate; release reaches the domain after two safe edges](../figures/timing/007-logic-building-blocks.svg)
+
+Reset synchronizer: assertion is immediate; release reaches the domain after two safe edges
 
 Every clock domain needs its own release synchronizer; distributing one synchronizer's output across unrelated domains recreates an asynchronous release. Reset every control bit whose unknown value could cause unsafe activity, but consider leaving wide datapath/pipeline registers unreset and qualify them with reset valid bits. Resetting thousands of data flops adds routing, area, recovery/removal constraints, and reset-deassertion power. The reset architecture is therefore a state-ownership decision, not a rule that “every flop must reset.”
 
@@ -958,15 +666,9 @@ flowchart LR
   CLK["CLK"] -.-> F0 & F1 & F2
 ```
 
-```wavedrom
-{ "signal": [
-  { "name": "scan_enable", "wave": "1....0.1...." },
-  { "name": "scan_clock",  "wave": "p..........." },
-  { "name": "scan_in",     "wave": "0101........" },
-  { "name": "mode",        "wave": "3....4.5....", "data": ["shift in", "capture", "shift out"] },
-  { "name": "scan_out",    "wave": "x.......3...", "data": ["captured bits"] }
-], "head": { "text": "Scan operation: control internal state, capture one functional response, then observe it serially" } }
-```
+![Scan operation: control internal state, capture one functional response, then observe it serially](../figures/timing/008-logic-building-blocks.svg)
+
+Scan operation: control internal state, capture one functional response, then observe it serially
 
 Scan makes sequential logic controllable/observable for automatic test pattern generation, but adds input delay, area, routing, and switching power. Scan reorder after placement reduces wire; lockup latches bridge opposite clock edges or large skew; compression reduces pins and shift cycles. Detailed fault/test methodology belongs to [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md), but the storage-cell choice must reserve the test path from the start.
 
@@ -985,15 +687,9 @@ flowchart LR
   PM -.->|restore| REST
 ```
 
-```wavedrom
-{ "signal": [
-  { "name": "save",       "wave": "010........." },
-  { "name": "main_power", "wave": "1..0....1..." },
-  { "name": "isolation",  "wave": "0.1......0.." },
-  { "name": "restore",    "wave": "0........10." },
-  { "name": "Q visible",  "wave": "3..x......3.", "data": ["A", "A restored"] }
-], "head": { "text": "Retention protocol: save → isolate → power off/on → restore → release isolation" } }
-```
+![Retention protocol: save → isolate → power off/on → restore → release isolation](../figures/timing/009-logic-building-blocks.svg)
+
+Retention protocol: save → isolate → power off/on → restore → release isolation
 
 The shadow latch, save/restore routing, always-on rail, and sequencing verification all cost area and leakage. Retain only architecturally expensive state; recompute or reset disposable pipeline state. The domain-level protocol and Unified Power Format/Common Power Format intent are owned by [Low-Power Architecture](../02_Power_and_Low_Power/03_Low_Power_Architecture_and_Domain_Partitioning.md) and [UPF/CPF](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md).
 
@@ -1019,15 +715,9 @@ flowchart LR
   PC["clk phase A"] -.-> LC
 ```
 
-```wavedrom
-{ "signal": [
-  { "name": "phase A",    "wave": "1..0....1..0" },
-  { "name": "phase B",    "wave": "0...1..0...1" },
-  { "name": "late data",  "wave": "0....1......" },
-  { "name": "latch B Q",  "wave": "0.....1....." },
-  { "name": "next budget", "wave": "3.....4.....", "data": ["full", "reduced by borrowed time"] }
-], "head": { "text": "Qualitative time borrowing: late data is accepted before latch B closes, reducing the next stage's budget" } }
-```
+![Qualitative time borrowing: late data is accepted before latch B closes, reducing the next stage's budget](../figures/timing/010-logic-building-blocks.svg)
+
+Qualitative time borrowing: late data is accepted before latch B closes, reducing the next stage's budget
 
 $$
 t_{cq}+t_{comb,1}+t_{comb,2}+t_{su}\;\le\;2\,T_{half}
@@ -1104,7 +794,7 @@ Functional simulation checks the truth/state table; assertions check temporal in
 
 ## 5. Registers and register files: composing the primitives
 
-Group the flip-flop and it becomes the workhorse sequential block. A **register** is $N$ flip-flops on one clock (optionally with an enable driven by a clock-gate, §2.3). A **shift register** wires each $Q$ to the next $D$ — serial↔parallel conversion and delay lines. A **register file** is where §2–§4 compose into one structure: an array of registers, a **decoder** (§3.1) per port turning an address into a wordline, and a read **mux/bitline** (§2) per port selecting the addressed row. Its cost is dominated by **ports**, not depth: each added read/write port threads another word- and bit-line through *every* cell, so cell area grows as $\sim P^2$ and access time with it — the identical quadratic-port wall that caps issue width in an OoO core ([OoO_Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) §2.3). This is why register files bank and cluster rather than pile on ports, and why "just add a port" is never cheap.
+Group the flip-flop and it becomes the workhorse sequential block. A **register** is $N$ flip-flops on one clock (optionally with an enable driven by a clock-gate, §2.3). A **shift register** wires each $Q$ to the next $D$ — serial↔parallel conversion and delay lines. A **register file** is where §2–§4 compose into one structure: an array of registers, a **decoder** (§3.1) per port turning an address into a wordline, and a read **mux/bitline** (§2) per port selecting the addressed row. Its cost is dominated by **ports**, not depth: each added read/write port threads another word- and bit-line through *every* cell, so cell area grows as $\sim P^2$ and access time with it — the identical quadratic-port wall that caps issue width in an OoO core ([OoO Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) §2.3). This is why register files bank and cluster rather than pile on ports, and why "just add a port" is never cheap.
 
 The composition starts mechanically: one DFF stores one bit; $N$ DFFs sharing clock/reset store one word; a mux before each D input adds hold/load; wiring neighboring outputs into those muxes adds shift; decoding an address lets many words share read/write ports.
 
@@ -1197,16 +887,9 @@ flowchart TD
 
 The compact chain divides frequency, but it is not an atomic binary-state update. During $0111\rightarrow1000$, delayed toggles expose $0110$, $0100$, and $0000$ before the final value. Any decoder watching those bits can emit a false pulse.
 
-```wavedrom
-{ "signal": [
-  { "name": "CLK edge", "wave": "01........" },
-  { "name": "Q0",       "wave": "1.0......." },
-  { "name": "Q1",       "wave": "1..0......" },
-  { "name": "Q2",       "wave": "1...0....." },
-  { "name": "Q3",       "wave": "0....1...." },
-  { "name": "decoded bus", "wave": "3..4567...", "data": ["0111", "0110", "0100", "0000", "1000"] }
-], "head": { "text": "Qualitative ripple transition: propagation exposes intermediate codes before 1000 settles" } }
-```
+![Qualitative ripple transition: propagation exposes intermediate codes before 1000 settles](../figures/timing/011-logic-building-blocks.svg)
+
+Qualitative ripple transition: propagation exposes intermediate codes before 1000 settles
 
 The repair is a **synchronous counter**: all flops share one clock, and next-state logic decides which bits toggle. With count enable $E$,
 
@@ -1281,16 +964,9 @@ This is a two-read/one-write (2R1W) functional organization. If a read address e
 
 Flop-based small register files implement each read as a mux and are fast/flexible but scale poorly. Compiled SRAM/register-file macros use dense custom cells and bitlines but have fixed ports, latency, and collision modes. Banking reduces cell ports by steering addresses, but bank conflicts become an architectural stall/replay. Replication adds read ports cheaply only when writes broadcast to every copy.
 
-```wavedrom
-{ "signal": [
-  { "name": "CLK",          "wave": "p......." },
-  { "name": "write_enable", "wave": "010....." },
-  { "name": "write_addr",   "wave": "x3.x....", "data": ["r5"] },
-  { "name": "write_data",   "wave": "x3.x....", "data": ["NEW"] },
-  { "name": "read_addr",    "wave": "x3.....x", "data": ["r5"] },
-  { "name": "read-new out", "wave": "x.3....x", "data": ["NEW via bypass"] }
-], "head": { "text": "Same-cycle read/write collision under an explicit read-new bypass contract" } }
-```
+![Same-cycle read/write collision under an explicit read-new bypass contract](../figures/timing/012-logic-building-blocks.svg)
+
+Same-cycle read/write collision under an explicit read-new bypass contract
 
 ### 5.4 Verification and sizing checklist
 
@@ -1358,16 +1034,9 @@ Trace one transaction through both: `req` rises while in `IDLE`, so the machine 
 
 Here `ack` is a **Moore** output because it depends only on `RESP`; `start` is a **Mealy** acceptance output because it depends on `IDLE` and `req`. Moore does **not** automatically mean glitch-free: a combinational decode of several state bits can glitch while those bits change. A strict glitch-free interface uses a registered output or an encoding/cell/timing strategy whose transition cannot create a harmful pulse. Mealy responds without waiting for a state transition, but its input-to-output combinational path must meet timing and must not turn an asynchronous/glitching input into a protocol event.
 
-```wavedrom
-{ "signal": [
-  { "name": "CLK",   "wave": "p..........." },
-  { "name": "req",   "wave": "0.1......0.." },
-  { "name": "start", "wave": "0.10........" },
-  { "name": "state", "wave": "3..4...5..3.", "data": ["IDLE", "RUN", "RESP", "IDLE"] },
-  { "name": "done",  "wave": "0.....10...." },
-  { "name": "ack",   "wave": "0......1..0." }
-], "head": { "text": "Request controller: accept once, wait, acknowledge, and wait for request release" } }
-```
+![Request controller: accept once, wait, acknowledge, and wait for request release](../figures/timing/013-logic-building-blocks.svg)
+
+Request controller: accept once, wait, acknowledge, and wait for request release
 
 The waveform is the procedural test: it demonstrates why `RUN` prevents duplicate starts while `req` remains high and why `RESP` retains completion until the requester observes it.
 
@@ -1462,15 +1131,9 @@ flowchart LR
 
 Gray code alone is not a complete clock-domain-crossing solution. The source Gray word should be registered so combinational XOR glitches are not launched; every bit is synchronized into the destination domain; the protocol must tolerate missed intermediate counts; and implementation constraints must bound inter-bit skew so two successive source transitions do not arrive as one multi-bit event.
 
-```wavedrom
-{ "signal": [
-  { "name": "source event", "wave": "01......" },
-  { "name": "binary B",    "wave": "3.4.....", "data": ["0111", "1000"] },
-  { "name": "binary wires", "wave": "3.x.4...", "data": ["0111", "1000"] },
-  { "name": "Gray G",      "wave": "3.4.....", "data": ["0100", "1100"] },
-  { "name": "changing Gray bit", "wave": "0.1....." }
-], "head": { "text": "7→8 example: binary changes four bits; reflected Gray changes only one" } }
-```
+![7→8 example: binary changes four bits; reflected Gray changes only one](../figures/timing/014-logic-building-blocks.svg)
+
+7→8 example: binary changes four bits; reflected Gray changes only one
 
 The reflected Gray code is $G(i)=i\oplus(i\gg1)$, i.e. $g_k=b_k\oplus b_{k+1}$. **Single-change proof:** incrementing $i$ flips its trailing run of ones and the first zero above them, at position $j$. Only $g_j=b_j\oplus b_{j+1}$ sees a net change—at any $k<j$ both $b_k$ and $b_{k+1}$ flip, so their XOR is unchanged; at $k>j$ neither flips; at $k=j$ only $b_j$ flips. Encode is an XOR layer with no carry chain; decode is a prefix XOR, $b_k=\bigoplus_{m\ge k} g_m$, implementable as an $O(\log N)$ tree. The complete asynchronous-FIFO proof and constraints are in [Async Design and CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md).
 
@@ -1482,39 +1145,11 @@ A combinational output is only guaranteed correct *after* it settles; in between
 
 A **static-1 hazard** is the canonical case. In $F=AB'+BC$ with $A{=}C{=}1$, toggling $B$ hands the '1' from one product term to the other, and if the term that should rise is late, $F$ momentarily dips to 0. K-map view: the two 1-cells are adjacent but covered by *different* prime implicants with no shared cover, so the transition crosses a gap. The fix is the **consensus term**: add $AC$ (the consensus of $AB'$ and $BC$), which stays 1 throughout the transition and bridges the gap — redundant for *logic*, essential for *timing*. Static-0 hazards are the POS dual (add the consensus factor); dynamic hazards (multiple transitions) occur only in multi-level circuits, and Eichelberger's theorem guarantees that eliminating all static hazards eliminates dynamic ones too.
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.83,transform shape]
-  \node[not port] (INV) at (0.0,1.0) {};
-  \node[and port] (P0) at (3.0,2.0) {};
-  \node[and port] (P1) at (3.0,0) {};
-  \node[and port] (PC) at (3.0,-2.0) {};
-  \node[or port,number inputs=3] (OR) at (7.0,0) {};
-  \draw (-1.2,2.25) node[left]{$A$} -- (0.8,2.25) coordinate (A) node[circ]{} -- (P0.in 1);
-  \draw (A) |- (PC.in 1);
-  \draw (INV.in) -- ++(-1.2,0) coordinate (B) node[circ]{} node[left]{$B$};
-  \draw (B) |- (P1.in 1);
-  \draw (INV.out) -- (P0.in 2) node[midway,above]{$\overline B$};
-  \draw (-1.2,-0.25) node[left]{$C$} -- (0.8,-0.25) coordinate (C) node[circ]{} -- (P1.in 2);
-  \draw (C) |- (PC.in 2);
-  \draw (P0.out) -- (OR.in 1); \draw (P1.out) -- (OR.in 2); \draw (PC.out) -- (OR.in 3);
-  \draw (OR.out) -- ++(1.0,0) node[right]{$F$};
-  \node[below,align=center] at (3.0,-2.7) {consensus\\path\\$AC$};
-\end{circuitikz}
-\end{document}
-```
+![The AC term bridges a gap between product terms](../figures/circuits/consensus.png)
 
-```wavedrom
-{ "signal": [
-  { "name": "B",            "wave": "1..0...." },
-  { "name": "B̅ delayed",   "wave": "0...1..." },
-  { "name": "A·B̅",         "wave": "0...1..." },
-  { "name": "B·C",          "wave": "1..0...." },
-  { "name": "F without AC", "wave": "1..01..." },
-  { "name": "F with AC",    "wave": "1......." }
-], "head": { "text": "B falls: B·C drops before the inverter lets A·B̄ rise, so F dips for one slot; the consensus term AC holds the output high" } }
-```
+![B falls: B·C drops before the inverter lets A·B̄ rise, so F dips for one slot; the consensus term AC holds the output high](../figures/timing/015-logic-building-blocks.svg)
+
+B falls: B·C drops before the inverter lets A·B̄ rise, so F dips for one slot; the consensus term AC holds the output high
 
 The load-bearing judgment: in ordinary synchronous data logic, a glitch is **functionally unobserved only if it settles before the receiving setup aperture and does not reach an event-sensitive control**. It still consumes dynamic power and can worsen supply noise. Consensus-term padding is often unnecessary between well-timed flip-flops, but hazards matter functionally where a transient is itself an event:
 
@@ -1559,16 +1194,9 @@ $$
 
 Simultaneous push and pop leave occupancy unchanged but advance both pointers. A full FIFO may accept a push in the same cycle as a guaranteed pop if the implementation explicitly supports look-ahead admission; otherwise conservative `full` backpressure sacrifices one opportunity for simpler control.
 
-```wavedrom
-{ "signal": [
-  { "name": "CLK",         "wave": "p..........." },
-  { "name": "push_valid",  "wave": "0.1.....0..." },
-  { "name": "pop_ready",   "wave": "0......1...0" },
-  { "name": "occupancy",   "wave": "3..4567.6543", "data": ["0", "1", "2", "3", "4", "3", "2", "1", "0"] },
-  { "name": "almost_full", "wave": "0....1.....0" },
-  { "name": "backpressure", "wave": "0.....1.0..." }
-], "head": { "text": "Burst buffering into a depth-4 FIFO: occupancy integrates accepted pushes minus accepted pops; full backpressure blocks the last two offered pushes" } }
-```
+![Depth-4 FIFO. Two full cycles block the writer. It holds the pending word until space returns, then pushes as the reader pops. Occupancy is sampled before each edge.](../figures/timing/016-logic-building-blocks.svg)
+
+Depth-4 FIFO. Two full cycles block the writer. It holds the pending word until space returns, then pushes as the reader pops. Occupancy is sampled before each edge.
 
 The storage read contract changes latency. A **first-word fall-through (FWFT)** FIFO exposes the oldest entry as soon as nonempty, minimizing first-beat latency but lengthening the read-data path. A registered-read FIFO adds a cycle and output register, simplifying timing and memory-macro use. The interface must state whether `pop_ready` consumes the currently visible word or requests a word for a later cycle.
 
@@ -1660,10 +1288,47 @@ An end-to-end proof combines local invariants: accepted producer beats enter onc
 
 ---
 
+## Design check
+
+Q can follow both changes if they propagate before closing. Draw the closing edge and check setup and hold there. An edge-triggered register would sample only at its active edge.
+
+**Read next**
+
+- [Adders and Multipliers](03_Adders_and_Multipliers.md) (carry/prefix trees built from these gates)
+- [CPU Architecture](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) (pipelines of these registers)
+- [Async Design and CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (synchronizers, Gray first-in/first-out (FIFO) pointers, and mean-time-between-failures (MTBF) budgeting)
+- [static timing analysis (STA)](../06_Signoff/01_STA.md) (setup/hold signoff, time borrowing)
+- [Clock Division and Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md) (glitch-free clock switching)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AOI | and-or-invert |
+| ASIC | application-specific integrated circuit |
+| CDC | clock-domain crossing |
+| CMOS | complementary metal–oxide–semiconductor |
+| DFF | D flip-flop |
+| FO4 | fan-out-of-4 |
+| FPGA | field-programmable gate array |
+| FSM | finite-state machine |
+| ICG | integrated clock-gating |
+| LFSR | linear-feedback shift register |
+| LZA/LZC/LZD | leading-zero anticipator/count/detector |
+| PPA | power, performance, and area |
+| PVT | process, voltage, and temperature |
+| RC delay | resistor–capacitor delay |
+| RTL | register-transfer level |
+| SOP/POS | sum of products/product of sums |
+| SR | set–reset |
+| TG | transmission gate |
+| TSPC | true single-phase clock |
+| VTC | voltage-transfer characteristic |
+
 ## Cross-references
 
-- **Down the stack (what these blocks are built from):** [CMOS_Fundamentals](01_CMOS_Fundamentals.md) — the transistor, inverter VTC, noise margins, RC delay and FO4, and the device-level static/pass/TG/dynamic families behind §1.4.
-- **Same layer (blocks composed into datapaths):** [Adders_and_Multipliers](03_Adders_and_Multipliers.md) (carry/prefix trees — the §1.3 tree argument and the §3.3 comparator in full), [Floating_Point](04_Floating_Point.md) (the LZA/LZC normalization of §3.2).
+- **Down the stack (what these blocks are built from):** [CMOS Fundamentals](01_CMOS_Fundamentals.md) — the transistor, inverter VTC, noise margins, RC delay and FO4, and the device-level static/pass/TG/dynamic families behind §1.4.
+- **Same layer (blocks composed into datapaths):** [Adders and Multipliers](03_Adders_and_Multipliers.md) (carry/prefix trees — the §1.3 tree argument and the §3.3 comparator in full), [Floating Point](04_Floating_Point.md) (the LZA/LZC normalization of §3.2).
 - **Up the stack (what builds on these blocks):** [CPU Architecture](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) (pipelines of these registers and the setup/hold budget of §4.5), [OoO Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (register files and the port wall of §5, the FO4 cycle budget of §1.2), [Async Design and CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (metastability budgeting, Gray pointers, and the asynchronous FIFO handoff of §4.11/§7/§9), [Clock Division and Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md) (glitch-free clock selection), [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (integrated clock gating), and [STA](../06_Signoff/01_STA.md) (setup/hold and time-borrowing signoff of §4.5 and §4.10).
 
 ---

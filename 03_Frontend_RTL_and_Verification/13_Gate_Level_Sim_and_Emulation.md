@@ -1,14 +1,17 @@
 # Gate-Level Simulation and Emulation — closing the two gaps RTL sim leaves
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A gate-level run shows X after reset while RTL does not. Where would you look first?**
+
 > **Stage:** 03 · Verification — the two checks that bracket the RTL (register-transfer level) simulation regression.
-> **Prerequisites:** [Data_Types_and_Basics](02_Data_Types_and_Basics.md) (four-state logic, `X`), [UVM_Methodology](10_UVM_Methodology.md), [Synthesis_and_Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md), [STA](../06_Signoff/01_STA.md).
-> **Hands off to:** [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md), [Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md).
+> **Prerequisites** · [Data Types and Basics](02_Data_Types_and_Basics.md) (four-state logic, `X`), [UVM Methodology](10_UVM_Methodology.md), [Synthesis and Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md), [STA](../06_Signoff/01_STA.md).
 
 ---
 
 > **Plain definition — Gate-level simulation (GLS).** GLS *is* running a simulation of the **post-synthesis (and optionally post-layout) gate netlist** — the actual library cells (`AND`/`OR`/flops) the fab will build, not the RTL — in a **four-state** (`0/1/X/Z`) event simulator, **optionally with real cell and interconnect delays back-annotated from an SDF file**. You run it to catch exactly what RTL simulation structurally cannot: real power-up/`X` behavior (§2), timing-as-*function* (§3), and post-scan-insertion DFT (design-for-test) behavior (§4). Everything below elaborates this one sentence.
 
-## 0. Why this page exists
+## 0. The design problem
 
 RTL simulation is the workhorse of functional verification, and it is **abstract by design**: it runs a zero-delay, often two-state, conveniently-initialized model of the designer's *intent*. That abstraction is exactly what makes it fast and debuggable — and exactly why it leaves two classes of confidence it cannot give you.
 
@@ -57,7 +60,7 @@ The most valuable thing GLS proves is that **the chip reaches a defined state fr
 
 ### 2.1 Optimism vs. pessimism — why neither model is silicon
 
-`X` is not a hardware value. Silicon signals are always 0 or 1; `X` is a *simulator token* meaning "unknown which." (The four-state value system itself lives in [Data_Types_and_Basics](02_Data_Types_and_Basics.md); here we care about how it *differs* RTL↔gate.) The two models mishandle the token in **opposite** directions:
+`X` is not a hardware value. Silicon signals are always 0 or 1; `X` is a *simulator token* meaning "unknown which." (The four-state value system itself lives in [Data Types and Basics](02_Data_Types_and_Basics.md); here we care about how it *differs* RTL↔gate.) The two models mishandle the token in **opposite** directions:
 
 - **RTL X-optimism — the dangerous one.** Ordinary RTL constructs *converge* an unknown input to a definite output, hiding indeterminacy the hardware would not resolve:
 
@@ -72,11 +75,11 @@ case (sel) 1'b0: ...; 1'b1: ...; endcase   // sel === X matches nothing -> defau
 
 The lesson is conceptual, not a semantics argument: **neither model is silicon.** RTL optimism *hides* real unknowns; gate pessimism *invents* unknowns that are not there. You do not pick the "right" one — you **eliminate the source of `X`** (reset discipline, §2.2) so both models converge on the same defined behavior, and you lean on tooling (X-propagation-aware or formal X-analysis) rather than eyeballing waveforms.
 
-> **Recap — X-optimism vs X-pessimism, one line each** (the four-state system itself lives in [Data_Types_and_Basics](02_Data_Types_and_Basics.md) §3):
+> **Recap — X-optimism vs X-pessimism, one line each** (the four-state system itself lives in [Data Types and Basics](02_Data_Types_and_Basics.md) §3):
 > - **X-optimism** — the model collapses an unknown into a *definite* value the hardware would not (an `X` select quietly picks a branch). Shown by **RTL sim**; it *hides* real power-up bugs — it **under-reports** `X`.
 > - **X-pessimism** — the model emits `X` even where the real gate would resolve definitely (a mux with `sel === X` but both data inputs 1 still outputs `X`). Shown by **gate-level sim**; it *invents* `X`-floods — it **over-reports** `X`.
 >
-> Mnemonic (from [02_Data_Types](02_Data_Types_and_Basics.md)): *optimism hides the wolf; pessimism cries wolf.*
+> Mnemonic (from [02 Data Types](02_Data_Types_and_Basics.md)): *optimism hides the wolf; pessimism cries wolf.*
 
 ### 2.2 Reset coverage as an X-flood reachability check
 
@@ -138,7 +141,7 @@ The rule of thumb falls straight out: run the **bulk** of GLS (reset, `X`, scan)
 
 ## 4. Scan, DFT, and post-scan-insertion correctness
 
-> **Plain definition — scan / DFT.** **DFT (design-for-test)** is logic added purely to make the *manufactured* chip testable on an ATE (automatic test equipment) tester. **Scan** is the dominant DFT style: every functional flop is replaced by a **scan flop** — a flop with a mux on its D input that selects either normal functional data or a **scan-in** bit from the previous flop — so in *test mode* all flops stitch into one giant shift register (a **scan chain**). That lets the tester shift an arbitrary state in, pulse the clock once to *capture*, and shift the result out, turning otherwise-buried sequential state into something controllable and observable from a few pins ([DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md)).
+> **Plain definition — scan / DFT.** **DFT (design-for-test)** is logic added purely to make the *manufactured* chip testable on an ATE (automatic test equipment) tester. **Scan** is the dominant DFT style: every functional flop is replaced by a **scan flop** — a flop with a mux on its D input that selects either normal functional data or a **scan-in** bit from the previous flop — so in *test mode* all flops stitch into one giant shift register (a **scan chain**). That lets the tester shift an arbitrary state in, pulse the clock once to *capture*, and shift the result out, turning otherwise-buried sequential state into something controllable and observable from a few pins ([DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md)).
 
 The scan flop is exactly this added test mux in front of an ordinary flop:
 
@@ -160,7 +163,7 @@ module scan_dff (
 endmodule
 ```
 
-Scan insertion rebuilds every flop as a scan flop (functional data muxed with a scan-in) and stitches them into shift chains ([DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md)). This structure **does not exist in the RTL**, so it is unverifiable there by definition — and it is critical, because a broken scan chain means an untestable chip. GLS is where the netlist-only, *dynamic* checks live:
+Scan insertion rebuilds every flop as a scan flop (functional data muxed with a scan-in) and stitches them into shift chains ([DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md)). This structure **does not exist in the RTL**, so it is unverifiable there by definition — and it is critical, because a broken scan chain means an untestable chip. GLS is where the netlist-only, *dynamic* checks live:
 
 - **Scan chains actually shift** — chain order and connectivity; what shifts in appears at shift-out after $N$ cycles.
 - **Test-mode muxing** — the functional/test select works, and functional behavior is unchanged when test mode is off.
@@ -275,7 +278,7 @@ The same throughput-vs-visibility logic governs why power signoff leans on [emul
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why |
 |---|---|---|
@@ -291,11 +294,20 @@ The same throughput-vs-visibility logic governs why power signoff leans on [emul
 
 ---
 
+## Design check
+
+Find the earliest unknown driver. Inspect reset timing, uninitialized state and timing-check notifications before masking any X.
+
+**Read next**
+
+- [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md)
+- [Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md)
+
 ## Cross-references
 
-- **Down the stack (what GLS/emulation run on):** [Synthesis_and_Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) (produces the netlist; hosts LEC in the signoff flow), [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md) (the scan/test structure GLS validates and the ATPG patterns it re-simulates), [Data_Types_and_Basics](02_Data_Types_and_Basics.md) (the four-state/`X` system behind §2).
-- **Up / alongside (what scopes or consumes GLS):** [Formal_Verification](12_Formal_Verification.md) (LEC proves the equivalence that lets GLS skip re-checking function, §1), [STA](../06_Signoff/01_STA.md) (timing margins plus the SDF that GLS back-annotates, §3), [UVM_Methodology](10_UVM_Methodology.md) & [Verification_Planning_and_Coverage_Closure](11_Verification_Planning_and_Coverage_Closure.md) (the RTL-sim regression this page brackets).
-- **Downstream:** [Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (silicon, where visibility collapses to the DFT hooks GLS checked), [architecture-owned methodology](../01_Architecture_and_PPA/00_Index.md) (the CPU/GPU/NPU/SoC model emulation validates), [Block_Activity_and_Power](../02_Power_and_Low_Power/02_Block_Activity_and_Power.md) (emulation-driven activity for power).
+- **Down the stack (what GLS/emulation run on):** [Synthesis and Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) (produces the netlist; hosts LEC in the signoff flow), [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) (the scan/test structure GLS validates and the ATPG patterns it re-simulates), [Data Types and Basics](02_Data_Types_and_Basics.md) (the four-state/`X` system behind §2).
+- **Up / alongside (what scopes or consumes GLS):** [Formal Verification](12_Formal_Verification.md) (LEC proves the equivalence that lets GLS skip re-checking function, §1), [STA](../06_Signoff/01_STA.md) (timing margins plus the SDF that GLS back-annotates, §3), [UVM Methodology](10_UVM_Methodology.md) & [Verification Planning and Coverage Closure](11_Verification_Planning_and_Coverage_Closure.md) (the RTL-sim regression this page brackets).
+- **Downstream:** [Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (silicon, where visibility collapses to the DFT hooks GLS checked), [architecture-owned methodology](../01_Architecture_and_PPA/00_Index.md) (the CPU/GPU/NPU/SoC model emulation validates), [Block Activity and Power](../02_Power_and_Low_Power/02_Block_Activity_and_Power.md) (emulation-driven activity for power).
 
 ---
 

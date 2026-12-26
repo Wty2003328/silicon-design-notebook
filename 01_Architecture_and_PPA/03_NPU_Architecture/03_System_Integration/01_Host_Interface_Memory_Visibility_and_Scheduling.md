@@ -1,18 +1,16 @@
 # Host Interface, Memory Visibility, and Scheduling — Making a Neural Processing Unit (NPU) a Safe Agent
 
-> **First-time reader orientation:** An accelerator becomes useful when a host can submit commands, grant protected memory access, observe completion, recover faults, and share the device among contexts. Direct memory access (DMA) moves data without CPU copying; an input-output memory management unit (IOMMU) translates and protects device addresses; command and completion queues define ordering. This chapter explains how an NPU participates as a client; the CPU book owns the cache-coherence protocol itself.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); register-transfer level (RTL); translation lookaside buffer (TLB); input-output memory management unit (IOMMU); input-output translation lookaside buffer (IOTLB);
-> static random-access memory (SRAM); error-correcting code (ECC); network on chip (NoC); quality of service (QoS); direct memory access (DMA);
-> virtual address (VA); Address Translation Services (ATS); Page Request Interface (PRI); reliability, availability, and serviceability (RAS); gigabyte (GB);
-> mebibyte (MiB).
+**A host rings a doorbell before its descriptor is visible. What might the accelerator read?**
 
-> **Prerequisites:** [NPU Accelerators](../01_Compute_Dataflows/01_NPU_Accelerators.md), [Tensor Tiling and Data Movement](../02_Mapping_and_Memory/01_Tensor_Tiling_and_Data_Movement.md), [Page Walkers and IOMMUs](../../01_CPU_Architecture/05_Virtual_Memory/02_Page_Walkers_IOMMUs_and_Virtualization.md), and [Cache Coherence](../../01_CPU_Architecture/06_Coherence_and_Consistency/01_Cache_Coherence.md).
-> **Hands off to:** driver/runtime/compiler APIs, firmware, RTL command processors, security, and verification. This page owns the architecture-visible integration contract.
+An accelerator becomes useful when a host can submit commands, grant protected memory access, observe completion, recover faults, and share the device among contexts. Direct memory access (DMA) moves data without CPU copying; an input-output memory management unit (IOMMU) translates and protects device addresses; command and completion queues define ordering. This chapter explains how an NPU participates as a client; the CPU book owns the cache-coherence protocol itself.
+
+> **Prerequisites** · [NPU Accelerators](../01_Compute_Dataflows/01_NPU_Accelerators.md), [Tensor Tiling and Data Movement](../02_Mapping_and_Memory/01_Tensor_Tiling_and_Data_Movement.md), [Page Walkers and IOMMUs](../../01_CPU_Architecture/05_Virtual_Memory/02_Page_Walkers_IOMMUs_and_Virtualization.md), and [Cache Coherence](../../01_CPU_Architecture/06_Coherence_and_Consistency/01_Cache_Coherence.md).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A matrix engine is not a deployable accelerator. The system also needs command submission, dependency tracking, address translation, direct memory access, a coherent or explicitly synchronized view of memory, interrupts, multi-tenant scheduling, preemption, reset, errors, and observability. These “integration” blocks decide whether peak compute can be used safely. Coherence states, directories, and protocol correctness remain in [CPU Coherence and Consistency](../../01_CPU_Architecture/06_Coherence_and_Consistency/00_Index.md); this page only defines the NPU-side participation contract.
 
@@ -379,7 +377,7 @@ Correlate command IDs across host trace, firmware, engines, NoC, and memory. Wit
 - interrupts/events correspond exactly to completion records and are safely retryable/coalescible.
 - compute-datapath results are covered by an integrity check (residue, accumulator ECC, or ABFT checksum) in a fault domain distinct from the datapath, and a failed check cannot retire as success.
 
-## 14. Numbers to remember
+## 14. Estimates and design rules
 
 - Descriptor stores must be ordered before doorbells; result visibility before completion notification.
 - Coherence simplifies cache maintenance but does not remove synchronization ordering.
@@ -500,6 +498,33 @@ A transient that clears on re-execution is logged and the tile retried under the
 - **Each layer is partial.** The residue lane adds a comparator to the timing path and covers only $\sim2/3$ of arbitrary errors; accumulator ECC covers retention upsets but not the arithmetic that fills the flops; sampling covers only statistically. The mechanisms are complementary, and the right mix depends on tile size, numeric format, and the fleet-level SDC budget.
 
 This integrity layer extends the RAS and reset path of §10 (it reports through the same error records and epochs) and protects the MAC array of the [Systolic, Spatial, and Vector Dataflows](../01_Compute_Dataflows/02_Systolic_Spatial_and_Vector_Dataflows.md) page, where the checksum row and column fall naturally on the array's boundary PEs.
+
+## Design check
+
+It can fetch stale fields. Specify the platform’s DMA visibility and ordering steps before notification, and the corresponding completion rule before reuse.
+
+**Read next** · driver/runtime/compiler APIs, firmware, RTL command processors, security, and verification. This page owns the architecture-visible integration contract.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ATS | Address Translation Services |
+| CPU | central processing unit |
+| DMA | direct memory access |
+| ECC | error-correcting code |
+| GB | gigabyte |
+| IOMMU | input-output memory management unit |
+| IOTLB | input-output translation lookaside buffer |
+| MiB | mebibyte |
+| NoC | network on chip |
+| PRI | Page Request Interface |
+| QoS | quality of service |
+| RAS | reliability, availability, and serviceability |
+| RTL | register-transfer level |
+| SRAM | static random-access memory |
+| TLB | translation lookaside buffer |
+| VA | virtual address |
 
 ## Cross-references
 

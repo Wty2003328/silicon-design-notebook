@@ -1,5 +1,9 @@
 # Power-Aware Verification and UPF Checking — Proving the Power Intent
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Power-aware simulation passes every steady state. Which transitions can still fail?**
+
 ```mermaid
 %%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 45, "htmlLabels": false}}}%%
 flowchart TD
@@ -26,12 +30,11 @@ flowchart TD
     classDef sil fill:#fecaca,stroke:#b91c1c,color:#000
 ```
 
-> **Prerequisites:** [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) — this page assumes the UPF language (§10), the simstate lattice and corruption semantics (§11), and the power state table as an artifact (§6). It verifies what that page specifies and re-derives none of it. [Power Gating, Retention and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) §§8–12 (what retention, isolation, and the power-up/down sequences are *supposed* to do), [Runtime Power Management and AVFS](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) §§3–5 and §14 (the PMU and its state machine — the thing under test), [Assertions and Coverage](../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md) and [UVM Methodology](../03_Frontend_RTL_and_Verification/10_UVM_Methodology.md) (the testbench machinery this page adds a power axis to), [Verification Planning and Coverage Closure](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md).
-> **Hands off to:** [Gate-Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) (the PA-GLS runs of §13), [Formal Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) (the property and equivalence machinery §12 uses), [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (what happens after the intent is proved correct), [Tapeout and Post-Silicon Bring-up](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (the sequences that only silicon finds).
+> **Prerequisites** · [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) — this page assumes the UPF language (§10), the simstate lattice and corruption semantics (§11), and the power state table as an artifact (§6). It verifies what that page specifies and re-derives none of it. [Power Gating, Retention and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) §§8–12 (what retention, isolation, and the power-up/down sequences are *supposed* to do), [Runtime Power Management and AVFS](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) §§3–5 and §14 (the PMU and its state machine — the thing under test), [Assertions and Coverage](../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md) and [UVM Methodology](../03_Frontend_RTL_and_Verification/10_UVM_Methodology.md) (the testbench machinery this page adds a power axis to), [Verification Planning and Coverage Closure](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A design with power intent is two specifications that must agree. The RTL says what the chip computes; the UPF says which parts of it are allowed to be dark, at what voltage, with what preserved, and in what order the lights go on and off. Ordinary functional verification proves the first specification with the second one *switched off* — every simulator that ignores UPF is simulating a chip that never powers anything down, which is to say a chip that does not exist.
 
@@ -263,18 +266,12 @@ The clamp-value question is the one that separates people who have done this fro
 
 ### 5.2 The timing window, drawn
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",           "wave": "p........." },
-  { "name": "iso_en (AON)",  "wave": "0.1......0", "node": ".a.......e" },
-  { "name": "pwr_ack_off",   "wave": "0..1....0.", "node": "..b.....d." },
-  { "name": "supply (VDD_sw)","wave": "1..0....1.", "node": "...c......" },
-  { "name": "domain out",    "wave": "3.4x....x4", "data": ["live","clamped","clamped","live"] }
- ],
- "edge": ["a<b iso BEFORE power removal", "d<e iso released AFTER supply is back"],
- "head": {"text": "isolation must enclose the dark window on both sides"}
-}
-```
+![isolation must enclose the dark window on both sides](../figures/timing/085-power-aware-verification-and-upf-ch.svg)
+
+isolation must enclose the dark window on both sides
+
+- `a<b` iso BEFORE power removal
+- `d<e` iso released AFTER supply is back
 
 The rule is one sentence and it is worth memorizing verbatim: **isolation asserts before the supply is removed and de-asserts after the supply is restored and the domain's outputs are valid again.** Both edges are ordering requirements, both are checkable, and the second one is the one people forget — releasing isolation the same cycle the supply returns exposes whatever garbage the domain powers up with, which after a reset-less wake is X.
 
@@ -1030,6 +1027,17 @@ Three bugs, three different detection methods, and no method finds more than one
 **A.** The object under check changes, so the questions change. At RTL the object is the *intent* — is it complete and consistent, and does the design behave correctly under it. Post-synthesis the object is the *inserted cells* — did synthesis actually insert every strategy, with the right cells on the right supplies, and did it change nothing else, which is what power-aware equivalence checking proves. Post-route the object is *physical* — are the isolation and retention cells in domains whose supplies reach them, did always-on routing survive, are the switches connected and staged. And the UPF is not the same file at each stage: successive refinement adds implementation detail as you go down, so a mismatch between the stage files is its own bug class. Gate-level power-aware simulation runs at the last two stages on a small hand-picked list, because it is the only place the real cells run with real timing and it is far too slow to be a regression.
 
 ---
+
+## Design check
+
+Delay isolation, interrupt a save and release reset before restore. Check live outputs for corruption and compare retained contents across each legal wake sequence.
+
+**Read next**
+
+- [Gate-Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) (the PA-GLS runs of §13)
+- [Formal Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) (the property and equivalence machinery §12 uses)
+- [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (what happens after the intent is proved correct)
+- [Tapeout and Post-Silicon Bring-up](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (the sequences that only silicon finds)
 
 ## Cross-references
 

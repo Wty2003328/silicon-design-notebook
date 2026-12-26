@@ -1,6 +1,6 @@
 # Neural Processing Unit (NPU) Architecture › Compute Dataflows
 
-> **Abbreviation key — skim now and return as needed:** processing element (PE); multiply-accumulate (MAC); key–value (KV); mixture of experts (MoE).
+[Architecture](../../00_Index.md) · [First chapter](01_NPU_Accelerators.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Explain how a neural processing unit (NPU) maps tensor arithmetic across repeated compute units and local communication.
 
@@ -28,3 +28,12 @@
 ---
 
 [NPU Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| KV | key–value |
+| MAC | multiply-accumulate |
+| MoE | mixture of experts |
+| PE | processing element |

@@ -1,11 +1,14 @@
 # Physical Design (Place & Route) — Concept-First Deep Dive
 
-> **Prerequisites:** [Synthesis_and_Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) (the gate-level netlist this stage consumes and the wireload fiction it inherits), [STA](../06_Signoff/01_STA.md) (the timing model every step here is trying to make true), [Constraints_SDC](../04_Synthesis/02_Constraints_SDC.md) (the clocks and exceptions that scope timing).
-> **Hands off to:** [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (DRC/LVS/antenna signoff), [Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md) (crosstalk, EM, IR-drop *analysis*), [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (power-grid and IR-drop signoff).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**The die has enough free area but routing fails between two macros. Why?**
+
+> **Prerequisites** · [Synthesis and Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) (the gate-level netlist this stage consumes and the wireload fiction it inherits), [STA](../06_Signoff/01_STA.md) (the timing model every step here is trying to make true), [Constraints SDC](../04_Synthesis/02_Constraints_SDC.md) (the clocks and exceptions that scope timing).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Physical design is where a circuit stops being a graph and becomes geometry. Synthesis hands over a **netlist**: standard cells and the nets connecting their pins. It is pure *connectivity* — no coordinates, no wire lengths, no idea where anything sits on silicon. Yet synthesis already reported timing on it. That timing is **fiction**, and understanding *why* is the entire reason this stage exists and the entire reason its steps run in the order they do.
 
@@ -93,7 +96,7 @@ The knee sits at 60–70% for high-frequency or congested blocks and 70–85% fo
 
 **Macro placement.** Macros are large, hard, and pin-constrained, so they are positioned first — at the periphery, pins facing the standard-cell fabric, with routing channels left between them. The tool guides this with **fly-lines** (straight lines drawn per net between a macro and its logical partners): a dense fly-line bundle between two macros means "place these adjacent or pay for every one of those wires." Get it wrong and you strand congestion in a channel no router can clear.
 
-**Power planning.** Before a single signal net is routed, a **power grid** — rings, straps, and mesh on upper metals dropping through via stacks to the M1 cell rails — is committed across the whole die. It is planned first for two reasons: it is a *pre-allocation of the scarcest resource*, upper-metal tracks, so signal routing must live in what remains; and every cell needs robust VDD/VSS or it fails to switch at speed. The grid is sized so the resistive drop $\Delta V = I\,R_{grid}$ stays within budget (typically $\le 5\%$ of VDD static, $\le 10\%$ dynamic). The grid-resistance math, IR-drop analysis, and EM current limits live in [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) and [Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md); the floorplanner's job is to reserve enough metal and decap that those checks *can* pass.
+**Power planning.** Before a single signal net is routed, a **power grid** — rings, straps, and mesh on upper metals dropping through via stacks to the M1 cell rails — is committed across the whole die. It is planned first for two reasons: it is a *pre-allocation of the scarcest resource*, upper-metal tracks, so signal routing must live in what remains; and every cell needs robust VDD/VSS or it fails to switch at speed. The grid is sized so the resistive drop $\Delta V = I\,R_{grid}$ stays within budget (typically $\le 5\%$ of VDD static, $\le 10\%$ dynamic). The grid-resistance math, IR-drop analysis, and EM current limits live in [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) and [Signal Integrity Reliability](02_Signal_Integrity_Reliability.md); the floorplanner's job is to reserve enough metal and decap that those checks *can* pass.
 
 The through-line: floorplan quality gates everything, and its knobs — utilization, macro topology, grid density — trade against each other and against every downstream stage at once. There is no local metric that says a floorplan is good; only the closed design tells you, which is exactly why it is the decision worth the most human effort.
 
@@ -158,7 +161,7 @@ Two further forces reshape the *same* objective rather than replacing it:
 - **Timing-driven placement** re-weights nets: a net on a negative-slack path gets a larger $w_{ij}$, so the solver pulls its cells closer, shortening the critical wire at the expense of slack-rich ones. This is the placement-level answer to $\tau\propto L^2$ — put the cells whose wire you cannot afford next to each other.
 - **Congestion-driven placement** does the opposite locally: where predicted routing demand exceeds track supply, cells are *spread* even though it lengthens wires, because an unroutable placement has infinite delay.
 
-These pull against each other and against density. Placement is the multi-objective knee where wirelength, timing, and routability are traded, and no single setting optimizes all three — the QoR surface of [Synthesis_and_Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) §7, reappearing in geometry.
+These pull against each other and against density. Placement is the multi-objective knee where wirelength, timing, and routability are traded, and no single setting optimizes all three — the QoR surface of [Synthesis and Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) §7, reappearing in geometry.
 
 ---
 
@@ -237,7 +240,7 @@ Long global nets ride **upper, thick metals**; short local nets ride **lower, th
 
 Below ~20 nm the wire pitch falls under what a single lithographic exposure can print, so each fine layer is decomposed onto **multiple masks** (multi-patterning: LELE, SADP, SAQP). Routing becomes a **graph-coloring** problem stacked on top of path-finding: adjacent tracks must land on different masks, and a net needing two same-color adjacent tracks is a **coloring conflict** the router resolves by jogging or changing layer. The rule deck balloons — from ~500 rules at 65 nm to **5000+ at N3** — and unidirectional, on-grid routing becomes mandatory. The effect is a hard tightening of the density-vs-routability knee: the same $U$ that routed cleanly at an older node congests at N3 because fewer track assignments are legal, and routing runtime grows 2–3×.
 
-Two routing-time repairs are worth naming because both trace back to physics, not logic: **antenna fixing** (a long metal-to-gate wire accumulates plasma charge during etch and can damage the gate oxide when its antenna ratio exceeds the foundry limit; fixed by a diode near the gate or by jumping to a higher layer) and **redundant/multi-cut vias** (a single via can open; doubling drops failure probability from $\sim10^{-6}$ to $\sim10^{-12}$ and lowers via resistance and EM stress). The *checks* that police all of this — DRC, antenna, LVS — are their own signoff step: [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md). The coupling-capacitance/crosstalk and electromigration consequences of the routed geometry go to [Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md), and the SI-aware and multi-corner timing that consumes the extracted parasitics goes to [STA](../06_Signoff/01_STA.md).
+Two routing-time repairs are worth naming because both trace back to physics, not logic: **antenna fixing** (a long metal-to-gate wire accumulates plasma charge during etch and can damage the gate oxide when its antenna ratio exceeds the foundry limit; fixed by a diode near the gate or by jumping to a higher layer) and **redundant/multi-cut vias** (a single via can open; doubling drops failure probability from $\sim10^{-6}$ to $\sim10^{-12}$ and lowers via resistance and EM stress). The *checks* that police all of this — DRC, antenna, LVS — are their own signoff step: [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md). The coupling-capacitance/crosstalk and electromigration consequences of the routed geometry go to [Signal Integrity Reliability](02_Signal_Integrity_Reliability.md), and the SI-aware and multi-corner timing that consumes the extracted parasitics goes to [STA](../06_Signoff/01_STA.md).
 
 ---
 
@@ -245,7 +248,7 @@ Two routing-time repairs are worth naming because both trace back to physics, no
 
 The flow reads like a pipeline — floorplan, place, CTS, route — but it *runs* as a loop, and §1.1 says why: **each stage changes the very wire delays the previous stage assumed.** Placement minimized HPWL against a *virtual* route; routing then commits a *different*, longer path with real coupling capacitance, so every net's delay shifts. CTS balanced a tree against pre-route loads; routing changes those loads. Extraction after routing feeds STA numbers no earlier step could have known. So **slack computed at each stage is provisional**, and negative slack that surfaces after routing must be pushed back into placement and buffering — the iteration on the back-edge of the §1.2 map.
 
-The industry response is to stop pretending the stages are independent. **Physical synthesis / concurrent optimization** folds sizing, buffering (the §1.1 repeaters), and placement into one engine, because the three are coupled through $\tau\propto L^2$: you cannot choose a buffer without knowing the wire length, which you cannot know without placing the buffer. **Concurrent Clock and Data (CCD)** optimization (§4.1) goes further, letting useful skew and data-path fixing move together to recover 5–10% frequency that a fixed-then-optimize order leaves on the table. Even synthesis now runs **physically aware**, placing cells as it maps so its timing estimate is not pure wireload fiction — the layout-into-synthesis migration described in [Synthesis_and_Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) §8.
+The industry response is to stop pretending the stages are independent. **Physical synthesis / concurrent optimization** folds sizing, buffering (the §1.1 repeaters), and placement into one engine, because the three are coupled through $\tau\propto L^2$: you cannot choose a buffer without knowing the wire length, which you cannot know without placing the buffer. **Concurrent Clock and Data (CCD)** optimization (§4.1) goes further, letting useful skew and data-path fixing move together to recover 5–10% frequency that a fixed-then-optimize order leaves on the table. Even synthesis now runs **physically aware**, placing cells as it maps so its timing estimate is not pure wireload fiction — the layout-into-synthesis migration described in [Synthesis and Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) §8.
 
 The loop must still terminate, and it does because each iteration's perturbation shrinks. Early stages deliberately leave **margin** — density headroom, conservative slack targets, spare cells — so late changes stay local, and the final mismatches are cleaned by small, targeted **ECOs** (spare-cell or metal-only edits that fix a handful of paths without disturbing the rest, at a fraction of a full mask cost). Over-constrain early and you waste area on margin you never needed; under-constrain and closure never converges. Where to sit on that convergence knee is itself a design decision, not a tool default.
 
@@ -274,7 +277,7 @@ The pattern: ML does not replace the engineer or the solver; it accelerates the 
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters (section) |
 |---|---|---|
@@ -297,11 +300,21 @@ The pattern: ML does not replace the engineer or the solver; it accelerates the 
 
 ---
 
+## Design check
+
+Local tracks and pin access can be exhausted despite free space elsewhere. Inspect the congestion map and blockages, then compare a wider channel.
+
+**Read next**
+
+- [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (DRC/LVS/antenna signoff)
+- [Signal Integrity Reliability](02_Signal_Integrity_Reliability.md) (crosstalk, EM, IR-drop *analysis*)
+- [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (power-grid and IR-drop signoff)
+
 ## Cross-references
 
-- **Down the stack (what PnR consumes / commits to):** [Synthesis_and_Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) (the netlist and wireload fiction PnR inherits; physically-aware synthesis in its §8), [Constraints_SDC](../04_Synthesis/02_Constraints_SDC.md) (the clocks and exceptions that scope every timing check here).
-- **Up the stack (what consumes PnR's geometry):** [STA](../06_Signoff/01_STA.md) (turns extracted RC into signed-off slack; OCV/AOCV/POCV, SI timing, MCMM), [Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md) (crosstalk, electromigration, IR-drop *analysis* on the routed geometry), [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (power-grid robustness and IR-drop signoff), [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (DRC, LVS, antenna, DFM — the gate to GDSII).
-- **Section index:** [00_Index](00_Index.md).
+- **Down the stack (what PnR consumes / commits to):** [Synthesis and Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) (the netlist and wireload fiction PnR inherits; physically-aware synthesis in its §8), [Constraints SDC](../04_Synthesis/02_Constraints_SDC.md) (the clocks and exceptions that scope every timing check here).
+- **Up the stack (what consumes PnR's geometry):** [STA](../06_Signoff/01_STA.md) (turns extracted RC into signed-off slack; OCV/AOCV/POCV, SI timing, MCMM), [Signal Integrity Reliability](02_Signal_Integrity_Reliability.md) (crosstalk, electromigration, IR-drop *analysis* on the routed geometry), [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (power-grid robustness and IR-drop signoff), [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (DRC, LVS, antenna, DFM — the gate to GDSII).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

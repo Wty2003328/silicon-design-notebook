@@ -1,5 +1,9 @@
 # CPU AI-Stack Verification, Operations, and Deployment Blueprint
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**A CPU deployment preserves average latency but doubles the slowest percentile you track. What would you compare?**
+
 This blueprint specifies how a CPU AI-stack release is tested, numerically validated, capacity-qualified, and rolled out under gates, so a build reaches production only after every correctness, quality, and performance boundary passes — and can be rolled back within a declared recovery objective.
 
 ```mermaid
@@ -19,9 +23,7 @@ stateDiagram-v2
     Retired --> [*]
 ```
 
-> **Abbreviation key:** central processing unit (CPU); artificial intelligence (AI); service-level objective (SLO); time to first token (TTFT); time per output token (TPOT); continuous integration/continuous deployment (CI/CD); non-uniform memory access (NUMA); personally identifiable information (PII).
-
-## 0. Purpose and design ideology
+## 0. Design goals and constraints
 
 This chapter turns the CPU AI stack into an operable product. The design ideology is **one immutable build identity, validation at every semantic boundary, and telemetry that reconstructs the first divergence or oldest delay**. Deployment is part of correctness because a mismatched tokenizer, packed-weight layout, kernel library, or scheduler configuration can invalidate an otherwise correct binary.
 
@@ -142,5 +144,22 @@ Bring up offline reference tests, one-process functional service, fixed-load per
 ← [CPU Serving Runtime](05_CPU_Serving_Runtime_Scheduler_and_State_Implementation_Blueprint.md) · [CPU AI Index](00_Index.md)
 
 ---
+
+## Design check
+
+Keep the arrival trace fixed and split tail latency by queue, thread placement and memory locality. Define a rollback threshold before widening the rollout.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| CI/CD | continuous integration/continuous deployment |
+| CPU | central processing unit |
+| NUMA | non-uniform memory access |
+| PII | personally identifiable information |
+| SLO | service-level objective |
+| TPOT | time per output token |
+| TTFT | time to first token |
 
 ⬅ prev [CPU Serving Runtime, Scheduler, and State Implementation Blueprint](05_CPU_Serving_Runtime_Scheduler_and_State_Implementation_Blueprint.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md)

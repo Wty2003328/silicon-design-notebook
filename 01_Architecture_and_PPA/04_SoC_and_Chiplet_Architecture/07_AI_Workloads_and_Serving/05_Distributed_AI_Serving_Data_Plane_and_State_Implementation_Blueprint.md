@@ -1,8 +1,10 @@
 # Distributed AI Serving Data-Plane and State Implementation Blueprint
 
-> **Abbreviation key:** artificial intelligence (AI); central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); key-value (KV) cache; remote direct memory access (RDMA); network interface controller (NIC); service-level objective (SLO); time to first token (TTFT); time per output token (TPOT); mixture of experts (MoE).
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-## 0. Purpose and design ideology
+**A distributed request changes owners midway through decoding. How do you avoid two writers?**
+
+## 0. Design goals and constraints
 
 This chapter reconstructs the request and state data plane across heterogeneous workers. The design ideology is **local fast paths, explicit distributed commits, and end-to-end backpressure**. Hardware links move bytes; the AI stack must define request identity, ownership, consistency, retries, and the point at which compute or state is committed.
 
@@ -143,5 +145,25 @@ Build one coupled worker; routed stateless replicas; stateful request IDs/cancel
 ← [AI Platform Control Plane](04_Heterogeneous_AI_Platform_and_Control_Plane_Implementation_Blueprint.md) · next → [AI Platform Verification, Operations, and Deployment](06_AI_Platform_Verification_Operations_and_Deployment_Blueprint.md)
 
 ---
+
+## Design check
+
+Transfer the committed state and position, fence the old owner and grant the new generation exclusive write permission. Test a delayed message from the old owner.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| CPU | central processing unit |
+| GPU | graphics processing unit |
+| KV cache | key-value cache |
+| MoE | mixture of experts |
+| NIC | network interface controller |
+| NPU | neural processing unit |
+| RDMA | remote direct memory access |
+| SLO | service-level objective |
+| TPOT | time per output token |
+| TTFT | time to first token |
 
 ⬅ prev [Heterogeneous AI Platform and Control-Plane Implementation Blueprint](04_Heterogeneous_AI_Platform_and_Control_Plane_Implementation_Blueprint.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md) · next ➡ [AI Platform Verification, Operations, and Deployment Blueprint](06_AI_Platform_Verification_Operations_and_Deployment_Blueprint.md)

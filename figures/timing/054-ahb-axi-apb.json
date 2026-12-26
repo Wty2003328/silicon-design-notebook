@@ -1,0 +1,45 @@
+{
+  "signal": [
+    {
+      "name": "PCLK",
+      "wave": "p......."
+    },
+    {
+      "name": "PSEL",
+      "wave": "01....0."
+    },
+    {
+      "name": "PENABLE",
+      "wave": "0.1...0."
+    },
+    {
+      "name": "PADDR",
+      "wave": "x3....x.",
+      "data": [
+        "0x84 held"
+      ]
+    },
+    {
+      "name": "PWRITE",
+      "wave": "x0....x."
+    },
+    {
+      "name": "PREADY",
+      "wave": "1.0..1.."
+    },
+    {
+      "name": "PRDATA",
+      "wave": "x....4x.",
+      "data": [
+        "FIFO data"
+      ]
+    },
+    {
+      "name": "complete",
+      "wave": "0....10."
+    }
+  ],
+  "head": {
+    "text": "During ACCESS wait states, address/control remain stable; read data is sampled only on completion"
+  }
+}

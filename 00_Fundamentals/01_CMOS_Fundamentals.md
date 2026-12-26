@@ -1,4 +1,8 @@
-# CMOS Fundamentals and Device Physics — Concept-First Deep Dive
+# CMOS Fundamentals and Device Physics
+
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A 10 fF node charges from 0 to 0.8 V. How much energy leaves the supply and how much stays on the node?**
 
 ```mermaid
 flowchart TD
@@ -13,24 +17,20 @@ flowchart TD
     SCALE --> PPA["speed / power / area / reliability"]
 ```
 
-> **Prerequisites:** none beyond high-school algebra. §0.1 supplies the charge, field, doping, capacitor, and p–n-junction vocabulary needed by the device equations. This is the bottom of the notebook—everything else is built on the device and switching energy derived here.
-> **Hands off to:** [Logic_Building_Blocks](02_Logic_Building_Blocks.md) (gates, latches, flip-flops built from these transistors), [Power_Fundamentals](../02_Power_and_Low_Power/01_Power_Fundamentals.md) (the $\alpha CV^2f$ this page derives, scaled to a whole SoC), [CPU PPA and Physical Implementation](../01_Architecture_and_PPA/01_CPU_Architecture/00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (turns the bit cell into CPU arrays and ports), [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (how the FinFET/GAA of §8 is actually built).
-> **Abbreviation key — return as needed:** complementary metal–oxide–semiconductor (CMOS); metal–oxide–semiconductor field-effect transistor (MOSFET); n-channel/p-channel MOSFET (NMOS/PMOS); voltage-transfer characteristic (VTC); resistor–capacitor (RC); fan-out-of-four (FO4); static random-access memory (SRAM); fin field-effect transistor (FinFET); gate-all-around (GAA); drain-induced barrier lowering (DIBL); equivalent oxide thickness (EOT); hot-carrier injection (HCI); electrostatic discharge (ESD); input/output (I/O); low-voltage CMOS (LVCMOS); stub-series-terminated logic (SSTL); pseudo-open-drain (POD); low-voltage differential signaling (LVDS); current-mode logic (CML); process, voltage, and temperature (PVT); power, performance, and area (PPA).
+> **Prerequisites** · none beyond high-school algebra. §0.1 supplies the charge, field, doping, capacitor, and p–n-junction vocabulary needed by the device equations. This is the bottom of the notebook—everything else is built on the device and switching energy derived here.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
-The entire digital abstraction — a world of clean 0s and 1s — rests on one physical trick: **a MOSFET is a voltage-controlled switch with gain, and a *complementary pair* of them dissipates energy essentially only while switching.** Every property the layers above take for granted — that a gate restores a noisy input, that power tracks activity, that a bit holds its value, that timing closes — is a *consequence* of how well, or how badly, a real transistor approximates an ideal switch.
+An inverter has one input and one output. If it drives a longer wire, the truth table stays the same, yet the output takes longer to settle and each charge costs more energy. To explain both effects, follow the charge.
 
-This page derives the digital world from device physics and then quantifies where the abstraction leaks. Each section opens with the *problem* — why must this device, circuit, or margin exist — before any equation. Four leaks organise everything:
+1. A gate voltage controls the channel current (§1).
+2. Complementary devices steer that current into or out of a load (§2).
+3. Gain restores logic levels (§3). Finite current and capacitance set delay and switching energy (§4).
+4. Feedback stores a bit. A read or write disturbs that feedback, which limits how far the supply can fall (§12).
 
-- **Delay** — the switch has finite on-current, so charging a capacitor takes time (§1, §4, §10–§11).
-- **Power** — switching costs $\tfrac12 CV^2$, and the switch never fully turns off (§4, §13).
-- **Noise and variation** — real levels are corrupted and every transistor is a slightly different statistical object (§3, §9).
-- **State** — holding a bit means fighting all of the above at once, which is the whole story of the SRAM cell (§12).
-
-By the end you should be able to *derive* why $V_{DD}$ sits at 0.7 V, why $V_{th}$ cannot scale, why Dennard scaling ended and took frequency scaling with it, why FinFETs replaced planar devices, and why a 6T SRAM cell becomes unwritable-or-unreadable at low voltage — rather than recite parameter values.
+Supply voltage is a design choice constrained by speed, noise margin, leakage and reliability. Values in the examples describe particular operating points.
 
 ### 0.1 The minimum physics bridge: from charge to a gate-controlled channel
 
@@ -53,29 +53,7 @@ Pure silicon is **intrinsic**. **Doping** deliberately replaces a tiny fraction 
 
 “Metal–oxide–semiconductor” describes a capacitor stack: a conductive gate, a thin insulating oxide, and a semiconductor body. Because the oxide blocks direct-current flow, the gate controls the surface mainly by electric field rather than by supplying continuous current. An n-channel MOSFET places two n-type regions—source and drain—inside a p-type body:
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[thick,scale=0.9,transform shape,font=\small]
-  \draw[fill=gray!25] (-1.8,2.85) rectangle (6.6,3.45);
-  \node[left,align=right] at (-1.8,3.15) {gate\\$G$};
-  \draw[fill=blue!12] (-1.8,2.5) rectangle (6.6,2.85);
-  \node[right] at (6.6,2.63) {oxide};
-  \draw[fill=orange!12] (-1.8,-0.9) rectangle (6.6,2.5);
-  \node[align=center] at (2.4,-0.45) {$p$-type\\body\\$B$};
-  \draw[fill=green!25] (-1.6,0.7) rectangle (0.8,1.7);
-  \draw[fill=green!25] (4.0,0.7) rectangle (6.4,1.7);
-  \node[align=center] at (-0.4,1.2) {$n^{+}$\\source\\$S$};
-  \node[align=center] at (5.2,1.2) {$n^{+}$\\drain\\$D$};
-  \draw[very thick,blue] (0.8,2.0) -- (4.0,2.0);
-  \draw[dotted] (4.0,2.0) -- (6.55,2.0);
-  \node[right,align=left] at (6.6,2.0) {inversion\\channel};
-  \draw[->] (2.4,4.05) -- (2.4,3.47) node[midway,right] {$+V_G$};
-  \draw[->] (3.9,1.25) -- (0.9,1.25) node[midway,above,align=center] {electron\\drift};
-  \draw[->] (0.9,0.75) -- (3.9,0.75) node[midway,below] {$I_D$};
-\end{circuitikz}
-\end{document}
-```
+![An NMOS gate attracts electrons to connect the source and drain](../figures/circuits/nmos-channel.png)
 
 With $V_{GS}=0$, the two n-type islands are separated by p-type material and their p–n junctions block a source-to-drain path. A sufficiently positive gate repels holes, attracts electrons to the oxide interface, and eventually makes the surface electron-rich—**inversion**. The connected inversion layer is the channel. The gate voltage therefore creates or removes the path; the drain-to-source voltage moves charge through it. The threshold voltage $V_{th}$ is the approximate $V_{GS}$ at which strong inversion becomes useful, not an ideal on/off cliff (§1.3).
 
@@ -152,26 +130,7 @@ Before CMOS, logic used a driver transistor pulling against a resistive (or alwa
 
 The electrical schematic makes the complementary mechanism explicit. The p-channel MOSFET (PMOS) is the pull-up device and the n-channel MOSFET (NMOS) is the pull-down. Their gates share input $A$; their drains share output $Y$:
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.9,transform shape]
-  \draw (0,3) node[vcc]{$V_{DD}$}
-        (0,2.4) node[pmos,anchor=S](P){}
-        (P.S) -- (0,3)
-        (P.D) -- (0,1.5) coordinate(Y)
-        (0,0.6) node[nmos,anchor=S,yscale=-1](N){}
-        (N.D) -- (Y)
-        (N.S) -- (0,0) node[ground]{};
-  \draw (P.G) -- (-1.2,2.4)
-        (N.G) -- (-1.2,0.6)
-        (-1.2,0.6) -- (-1.2,2.4)
-        (-1.2,1.5) -- (-2.0,1.5) node[left]{$A$};
-  \draw (Y) -- (1.2,1.5) node[right]{$Y$};
-  \draw (0.55,1.5) to[C,l_=$C_L$] (0.55,0) node[ground]{};
-\end{circuitikz}
-\end{document}
-```
+![A CMOS inverter drives a load capacitor](../figures/circuits/inverter-load.png)
 
 This figure abstracts body connections and parasitic capacitances except the lumped load $C_L$. The causal transition is:
 
@@ -263,21 +222,7 @@ A gate is characterised by two numbers the rest of the notebook consumes: **how 
 
 Model the switching device as an effective resistance discharging the load:
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.9,transform shape]
-  \draw (0,2.4) node[vcc]{$V_{DD}$} to[R,l=$R_p$] (0,1.2) coordinate(UP)
-        (UP) -- (1.0,1.2) node[right]{$Y$}
-        (1.0,1.2) to[C,l=$C_L$] (1.0,0) node[ground]{};
-  \node[align=center] at (0.5,-1.1) {charge\\via\\$R_p$};
-  \draw (5.0,1.2) coordinate(DN) -- (6.0,1.2) node[right]{$Y$}
-        (6.0,1.2) to[C,l=$C_L$] (6.0,0) node[ground]{}
-        (DN) to[R,l_=$R_n$] (5.0,0) node[ground]{};
-  \node[align=center] at (5.5,-1.1) {discharge\\via\\$R_n$};
-\end{circuitikz}
-\end{document}
-```
+![Equivalent RC paths for charging and discharging](../figures/circuits/inverter-rc.png)
 
 The two RC equivalents are not extra components added to the inverter. $R_p$ and $R_n$ are effective models of the conducting transistor over the transition; $C_L$ collects receiver gates, drain diffusion, and wire capacitance. The exponential $V_Y(t)=V_{DD}(1-e^{-t/R_pC_L})$ crosses half supply after $R_pC_L\ln2\approx0.69R_pC_L$, which derives the familiar delay coefficient instead of asking the reader to memorize it.
 
@@ -297,18 +242,18 @@ where $\alpha\approx 1.3$ for a modern velocity-saturated device (§1.2). Read i
 
 ### 4.2 Dynamic energy: the $\tfrac12 CV^2$ that pays for computation
 
-Charging $C_L$ from 0 to $V_{DD}$ draws $Q V_{DD}=C_L V_{DD}^2$ from the supply; half is stored on the capacitor and **half is dissipated in the PMOS regardless of its resistance.** Discharging dumps the stored half through the NMOS. So each *transition* costs $\tfrac12 C_L V_{DD}^2$ and, aggregated over a clock, the dynamic power is:
+For an ideal supply and a resistive charging path, charging from zero draws $C_L V_{DD}^2$ from the source. The load stores half and the charging path dissipates half. During discharge the remaining half becomes heat. One complete 0→1→0 cycle therefore dissipates $C_L V_{DD}^2$ in the switching paths. Ignore leakage and direct supply-to-ground current for now.
 
 $$
 \boxed{\,P_{dyn}=\alpha\,C_L\,V_{DD}^2\,f\,}
 $$
 
-where $\alpha$ = **activity factor** (average power-consuming transitions per cycle, typically 0.05–0.15 for random logic), $f$ = clock frequency. The quadratic $V_{DD}^2$ is the single most important lever in low-power design and the reason every technique downstream — clock gating, voltage scaling, $V_{DD}$ islands ([Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md)) — attacks one of $\alpha$, $C$, $V_{DD}$, or $f$.
+Here $\alpha$ counts **0→1 events per clock cycle** and $f$ is clock frequency. If a report gives both edges per cycle, halve that count for a long balanced trace. Check which convention the tool uses before comparing power. [Power reduction techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) applies this accounting to whole blocks.
 
 ### 4.3 The other two powers: short-circuit and leakage
 
-- **Short-circuit power.** During an input edge both networks conduct briefly, shorting $V_{DD}$ to ground: $P_{sc}\approx \tfrac{\beta}{12}(V_{DD}-2V_{th})^3\,\tfrac{\tau}{T}$, where $\tau$ = input transition time and $T$ = period. It is typically **5–15% of dynamic**, vanishes for fast edges (small $\tau$), and disappears entirely once $V_{DD}<2V_{th}$ — a small but real reason to keep slews sharp.
-- **Leakage (static) power.** The switch never fully opens (§1.3), so $P_{leak}=V_{DD}\,I_{leak}$ with $I_{leak}\propto 10^{-V_{th}/S}$. Once dominated by dynamic, leakage is now **20–50%** of total at advanced nodes and is the entire budget of an idle or always-on block (§13). It is the reason cells ship in $V_{th}$ *flavours*: **LVT** (low $V_{th}$ — fast, leaky), **SVT**, **HVT** (slow, low-leakage), placed cell-by-cell so only timing-critical paths pay the leakage. How big is that "flavour" swing? Apply the §1.3 decade rule at fixed $S$:
+- **Short-circuit power.** During a finite input transition both devices can conduct. A symmetric long-channel approximation gives $P_{sc}\approx(\beta/12)\max(V_{DD}-2V_{th},0)^3\tau/T$ for idealized ramps of duration $\tau$ and period $T$. Use cell characterization to include actual slew, load and subthreshold behavior.
+- **Leakage power.** Even a stable gate draws $P_{leak}=V_{DD}I_{leak}$. For subthreshold slope $S$ in volts per decade, increasing threshold by $S$ reduces the idealized subthreshold current by a factor of ten at fixed bias and temperature. Higher-threshold cells trade speed for reduced leakage.
 
 ```python
 # Off-current scales as 10^(-Vth/S): each S millivolts of Vth = one decade.
@@ -360,7 +305,7 @@ A static gate is a PMOS pull-up network (PUN) dual to an NMOS pull-down network 
 ### 5.2 Ratioed and pass-transistor logic
 
 - **Pseudo-NMOS / ratioed logic:** replace the PUN with a single always-on PMOS. Fewer transistors ($N{+}1$ vs $2N$) and fast for wide NOR/OR — but it **burns static current** whenever the PDN conducts and only reaches a divider $V_{OL}\ne 0$, eroding $\text{NM}_L$. A niche choice (wide address decoders) traded away exactly the two properties §2 prized.
-- **Transmission-gate (pass) logic:** a parallel NMOS+PMOS passes *both* rails without a threshold drop, giving compact MUXes, XORs, and — importantly for [Logic_Building_Blocks](02_Logic_Building_Blocks.md) — **latches** (a TG in feedback around two inverters is the canonical static latch, the seed of every flip-flop). The cost: pass logic has **no gain**, so a chain of TGs degrades the level and must be periodically restored by a real inverter.
+- **Transmission-gate (pass) logic:** a parallel NMOS+PMOS passes *both* rails without a threshold drop, giving compact MUXes, XORs, and — importantly for [Logic Building Blocks](02_Logic_Building_Blocks.md) — **latches** (a TG in feedback around two inverters is the canonical static latch, the seed of every flip-flop). The cost: pass logic has **no gain**, so a chain of TGs degrades the level and must be periodically restored by a real inverter.
 
 ### 5.3 Dynamic (domino) logic
 
@@ -376,7 +321,7 @@ On-chip gates drive fF loads; **I/O cells drive pF** off-chip loads (package + P
 | $V_{REF}$-referenced + on-die termination | RX compares to $V_{REF}\approx V_{DDQ}/2$, ODT kills reflections → small swing, fast | wide fast buses; needs a reference and termination power | SSTL (DDR3), POD (DDR4/5, GDDR) |
 | Differential | RX senses the *difference* → common-mode noise cancels | 2 pins/signal; smallest swing, highest rate, lowest EMI | LVDS, CML (PCIe/Ethernet/HBM SerDes) |
 
-The evolution tells the story: DDR moved SSTL → POD (terminate to $V_{DDQ}$ so an idle-high bus only burns termination DC on 0s) as rates climbed, and everything multi-Gb/s went differential because a small swing across a terminated pair is the only way to get clean eyes at speed. Deeper treatment lives in [Signal_Integrity](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md), DDR I/O in [DDR_Controller](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md), and package-level high-speed links in [IC_Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md).
+The evolution tells the story: DDR moved SSTL → POD (terminate to $V_{DDQ}$ so an idle-high bus only burns termination DC on 0s) as rates climbed, and everything multi-Gb/s went differential because a small swing across a terminated pair is the only way to get clean eyes at speed. Deeper treatment lives in [Signal Integrity](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md), DDR I/O in [DDR Controller](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md), and package-level high-speed links in [IC Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md).
 
 ---
 
@@ -513,45 +458,11 @@ On-chip memory needs a bit that is **fast, non-destructive to read, and self-res
 
 At the logic level, the four storage transistors are two cross-coupled CMOS inverters and the remaining two transistors connect the internal nodes to complementary bitlines. Showing the feedback and the two access controls is more important than arranging six device glyphs into a compact foundry bitcell layout:
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.9,transform shape]
-  \node[not port] (IL) at (0,1.5) {};
-  \node[not port,xscale=-1] (IR) at (4,1.5) {};
-  \draw (IL.out) -- (2.0,1.5) coordinate(Q) -- (IR.in);
-  \draw (IR.out) -- (5.3,1.5) -- (5.3,0.2) -- (-1.3,0.2) -- (-1.3,1.5) -- (IL.in);
-  \node[above] at (Q) {$Q$};
-  \node[above] at (IR.out) {$\overline Q$};
-  \node[below,align=center] at (0,1.0) {2T\\inverter};
-  \node[below,align=center] at (4,1.0) {2T\\inverter};
-  \node[nmos,rotate=-90] (AXL) at (2.0,2.5) {};
-  \node[nmos,rotate=-90] (AXR) at (4.0,2.5) {};
-  \draw (Q) -- (AXL.S);
-  \draw (AXL.D) -- (2.0,3.3) node[above]{$BL$};
-  \draw (IR.out) -- (AXR.S);
-  \draw (AXR.D) -- (4.0,3.3) node[above]{$\overline{BL}$};
-  \draw (AXL.G) -- (AXR.G) node[midway,below]{$WL$};
-\end{circuitikz}
-\end{document}
-```
+![A wordline connects cross-coupled inverters to complementary bitlines](../figures/circuits/sram-feedback.png)
 
 The two explicit NMOS devices are the bidirectional access switches. Each inverter expands to one PMOS plus one NMOS, so the count is $2+2+1+1=6$ transistors. The schematic exposes connectivity and control; a foundry bitcell layout folds and shares diffusion to minimize area.
 
-```text
-        VDD              VDD
-         |                |
-      ||-+ M1(P)       ||-+ M3(P)          M1/M2  : inverter 1  (drives Q)
-         |                |                M3/M4  : inverter 2  (drives Qb)
-   Q •---+----+      Qb •--+----+          Q, Qb  : the two storage nodes
-         |    |           |    |           M5, M6 : access transistors
-      ||-+ M2(N)       ||-+ M4(N)          WL     : wordline (gates of M5,M6)
-         |                |                BL/BLB : complementary bitlines
-        GND              GND
-         |                |
-  BL •--||  M5      BLB •--|| M6
-       WL                WL
-```
+In the [transistor-level cell](06_Memory_Circuits_and_Technologies.md), M1–M4 form the two inverters and M5–M6 are the access switches.
 
 - **Hold** — the cross-coupled pair (M1–M4) latches the bit by feedback; the access devices are off (WL low), so the cell is an isolated bistable.
 - **Read** — precharge BL/BLB high, raise WL; the storage node holding **0** sinks current from its bitline through the access device and pull-down, developing a small $\Delta V$ that a sense amp resolves. The stored value must survive being *tapped* — this is the dangerous operation.
@@ -607,7 +518,7 @@ $$
 - **Junction / band-to-band ($\sim$5–10%)** — reverse-biased source/drain diode leakage plus BTBT at high doping.
 - **GIDL ($\sim$5–10%)** — band-to-band tunnelling in the gate-drain overlap, worse at high $V_{DD}$.
 
-The takeaway: leakage is governed by the *same* $S$ and $V_{th}$ that govern speed, so it is not a separate problem but the other face of the §1.3 trade — and it is why $V_{th}$ flavours, power gating, and body bias exist at all ([Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md)).
+The takeaway: leakage is governed by the *same* $S$ and $V_{th}$ that govern speed, so it is not a separate problem but the other face of the §1.3 trade — and it is why $V_{th}$ flavours, power gating, and body bias exist at all ([Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md)).
 
 ### 13.1 From equations to a reproducible cell characterization
 
@@ -626,7 +537,15 @@ Finally, compare the extracted results against the simple models here. $0.69R_{e
 
 ---
 
-## 14. Numbers to memorize
+## How a circuit simulator advances time
+
+![At one time constant the exact RC step is 0.632 V. Two half steps reduce the numerical error.](../figures/timing/integrate.svg)
+
+A circuit simulator writes current balance at each unknown node and adds equations for voltage-defined elements. A capacitor contributes $C\,dV/dt$. With backward Euler, replace that derivative with $(V_{n+1}-V_n)/\Delta t$. For a nonlinear transistor, linearize its current around a trial voltage, solve the resulting linear system and update the guess until the residual is small. A converged step still has integration error.
+
+**Try it.** Charge a capacitor through a resistor from a 1 V step. For $\Delta t=RC$ the first computed voltage is 0.5 V. The exact value is $1-e^{-1}=0.632$ V. Two half steps give $1-(2/3)^2=0.556$ V. Reduce the maximum step until the measured crossing time stabilizes. [ngspice manuals](https://ngspice.sourceforge.io/docs.html)
+
+## 14. Estimates and design rules
 
 | Quantity | Value | Why it matters (section) |
 |---|---|---|
@@ -654,11 +573,48 @@ Finally, compare the extracted results against the simple models here. $0.69R_{e
 
 ---
 
+## Design check
+
+The source delivers CV² = 6.4 fJ. The capacitor stores 3.2 fJ. The charging path dissipates the balance. A full discharge dissipates the stored 3.2 fJ.
+
+**Read next**
+
+- [Logic Building Blocks](02_Logic_Building_Blocks.md) (gates, latches, flip-flops built from these transistors)
+- [Power Fundamentals](../02_Power_and_Low_Power/01_Power_Fundamentals.md) (the $\alpha CV^2f$ this page derives, scaled to a whole SoC)
+- [CPU PPA and Physical Implementation](../01_Architecture_and_PPA/01_CPU_Architecture/00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (turns the bit cell into CPU arrays and ports)
+- [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (how the FinFET/GAA of §8 is actually built)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CML | current-mode logic |
+| CMOS | complementary metal–oxide–semiconductor |
+| DIBL | drain-induced barrier lowering |
+| EOT | equivalent oxide thickness |
+| ESD | electrostatic discharge |
+| FinFET | fin field-effect transistor |
+| FO4 | fan-out-of-four |
+| GAA | gate-all-around |
+| HCI | hot-carrier injection |
+| I/O | input/output |
+| LVCMOS | low-voltage CMOS |
+| LVDS | low-voltage differential signaling |
+| MOSFET | metal–oxide–semiconductor field-effect transistor |
+| NMOS/PMOS | n-channel/p-channel MOSFET |
+| POD | pseudo-open-drain |
+| PPA | power, performance, and area |
+| PVT | process, voltage, and temperature |
+| RC | resistor–capacitor |
+| SRAM | static random-access memory |
+| SSTL | stub-series-terminated logic |
+| VTC | voltage-transfer characteristic |
+
 ## Cross-references
 
-- **Down the stack (what this is built on):** semiconductor device physics and the [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (how the FinFET/GAA devices of §8 and the wells of §6 are actually formed). This page is otherwise the floor of the notebook.
-- **Up the stack (what builds on it):** [Logic_Building_Blocks](02_Logic_Building_Blocks.md) (gates, the TG latch/flip-flop of §5.2, built from these transistors); [Adders_and_Multipliers](03_Adders_and_Multipliers.md) & [Floating_Point](04_Floating_Point.md) (the carry trees whose delay is measured in the FO4 of §4.1); [CPU_Architecture](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) & [OoO_Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (the FO4 gate-delay budget and dynamic CAM cells that set pipeline and wakeup timing); [CPU PPA and Physical Implementation](../01_Architecture_and_PPA/01_CPU_Architecture/00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (CPU SRAM/CAM macros, ports, ECC, timing, and uncertainty); [Power_Fundamentals](../02_Power_and_Low_Power/01_Power_Fundamentals.md) & [Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (the $\alpha CV^2f$ and leakage of §4/§13 scaled to an SoC).
-- **Adjacent / signoff:** [STA](../06_Signoff/01_STA.md) (the corners and OCV derates of §9.2 in timing signoff); [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md) (repeater insertion and the wire RC of §10/§8.4); [Signal_Integrity](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (the I/O termination and reflections of §5.4); [DDR_Controller](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) & [IC_Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md) (the off-chip I/O families of §5.4).
+- **Down the stack (what this is built on):** semiconductor device physics and the [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (how the FinFET/GAA devices of §8 and the wells of §6 are actually formed). This page is otherwise the floor of the notebook.
+- **Up the stack (what builds on it):** [Logic Building Blocks](02_Logic_Building_Blocks.md) (gates, the TG latch/flip-flop of §5.2, built from these transistors); [Adders and Multipliers](03_Adders_and_Multipliers.md) & [Floating Point](04_Floating_Point.md) (the carry trees whose delay is measured in the FO4 of §4.1); [CPU Architecture](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) & [OoO Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (the FO4 gate-delay budget and dynamic CAM cells that set pipeline and wakeup timing); [CPU PPA and Physical Implementation](../01_Architecture_and_PPA/01_CPU_Architecture/00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (CPU SRAM/CAM macros, ports, ECC, timing, and uncertainty); [Power Fundamentals](../02_Power_and_Low_Power/01_Power_Fundamentals.md) & [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (the $\alpha CV^2f$ and leakage of §4/§13 scaled to an SoC).
+- **Adjacent / signoff:** [STA](../06_Signoff/01_STA.md) (the corners and OCV derates of §9.2 in timing signoff); [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) (repeater insertion and the wire RC of §10/§8.4); [Signal Integrity](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (the I/O termination and reflections of §5.4); [DDR Controller](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) & [IC Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md) (the off-chip I/O families of §5.4).
 
 ---
 

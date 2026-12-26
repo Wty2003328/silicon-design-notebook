@@ -1,13 +1,16 @@
 # Placement, Legalization, and In-Place Optimization — turning a netlist into coordinates that can close
 
-> **Prerequisites:** [Floorplanning_and_Power_Planning](03_Floorplanning_and_Power_Planning.md) (the die outline, rows, macros, halos, power grid, and voltage areas this page places *into*), [Physical_Design](01_Physical_Design.md) (§1.1 for $\tau\propto L^2$; §3.1–3.2 for placement as constrained optimization — HPWL, the quadratic relaxation, the electrostatic density force, **assumed and not re-derived here**).
-> **Hands off to:** [Clock_Tree_Synthesis](05_Clock_Tree_Synthesis.md) (builds onto the flop positions committed here), [Routing_and_Parasitic_Extraction](06_Routing_and_Parasitic_Extraction.md) (must realize the routing this page only estimated), [STA](../06_Signoff/01_STA.md) (replaces every estimate here with extracted RC).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**The placer reduces estimated wirelength but detailed placement makes it worse. Is that a bug?**
+
+> **Prerequisites** · [Floorplanning and Power Planning](03_Floorplanning_and_Power_Planning.md) (the die outline, rows, macros, halos, power grid, and voltage areas this page places *into*), [Physical Design](01_Physical_Design.md) (§1.1 for $\tau\propto L^2$; §3.1–3.2 for placement as constrained optimization — HPWL, the quadratic relaxation, the electrostatic density force, **assumed and not re-derived here**).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
-[Physical_Design](01_Physical_Design.md) §3 states placement as mathematics: minimize a smooth wirelength surrogate under a density penalty, by gradient descent on a Poisson force field. The derivation is correct and produces an answer that **cannot be manufactured** — cells overlap, sit at fractional coordinates, straddle rows, and have the wrong power-rail polarity. It solves a relaxation, not the problem.
+[Physical Design](01_Physical_Design.md) §3 states placement as mathematics: minimize a smooth wirelength surrogate under a density penalty, by gradient descent on a Poisson force field. The derivation is correct and produces an answer that **cannot be manufactured** — cells overlap, sit at fractional coordinates, straddle rows, and have the wrong power-rail polarity. It solves a relaxation, not the problem.
 
 Everything between "the analytical solve converged" and "the clock tree can be built" is this page: how that solution is snapped to a discrete row-and-site grid without being destroyed, how local search recovers what the smoothing threw away, and — invisible in the textbook formulation, dominant in practice — how the tool **edits the netlist while it places it**. A production `place_opt` sizes cells, inserts thousands of buffers, clones drivers, restructures critical cones, swaps threshold voltages, and permutes the scan chain; the exiting netlist can carry 20–30% more instances than the entering one. That is the mechanism by which timing closes, not a side effect of it.
 
@@ -57,7 +60,7 @@ It is exact for 2- and 3-pin nets and an *underestimate* above that — a 5-pin 
 
 ### 2.2 Worked HPWL on a 5-pin net, and what a net weight does
 
-Net `n_ctl`, µm: driver `U1/Z` $(10,20)$; sinks `U2/A` $(40,25)$, `U3/A` $(15,60)$, `U4/A` $(55,18)$, `U5/A` $(30,45)$. Then $x\in[10,55]\Rightarrow45$, $y\in[18,60]\Rightarrow42$, $\text{HPWL}=\mathbf{87\ \mu m}$. Move `U3` to $(35,42)$: the $x$ extremes are unchanged (U1, U4 still bound the box) so x-span stays 45, while the new $y_{\max}=45$ (U5) gives y-span 27 and $\text{HPWL}'=\mathbf{72\ \mu m}$ — 15 µm saved for a 26.9 µm move, because the gain stopped the instant `U5` took over as extremal. **HPWL is piecewise linear with kinks wherever the extremal pin changes identity**, the non-differentiability that forces the log-sum-exp smoothing of [Physical_Design](01_Physical_Design.md) §3.2, and the reason moving a *non-extremal* pin earns nothing.
+Net `n_ctl`, µm: driver `U1/Z` $(10,20)$; sinks `U2/A` $(40,25)$, `U3/A` $(15,60)$, `U4/A` $(55,18)$, `U5/A` $(30,45)$. Then $x\in[10,55]\Rightarrow45$, $y\in[18,60]\Rightarrow42$, $\text{HPWL}=\mathbf{87\ \mu m}$. Move `U3` to $(35,42)$: the $x$ extremes are unchanged (U1, U4 still bound the box) so x-span stays 45, while the new $y_{\max}=45$ (U5) gives y-span 27 and $\text{HPWL}'=\mathbf{72\ \mu m}$ — 15 µm saved for a 26.9 µm move, because the gain stopped the instant `U5` took over as extremal. **HPWL is piecewise linear with kinks wherever the extremal pin changes identity**, the non-differentiability that forces the log-sum-exp smoothing of [Physical Design](01_Physical_Design.md) §3.2, and the reason moving a *non-extremal* pin earns nothing.
 
 Now the weight. Cell `C` at $(30,30)$ sits on net **A** (non-critical, other pins $(10,30)$, $(20,30)$, $\text{HPWL}_A=20$) and net **B** (critical, other pin $(60,30)$, $\text{HPWL}_B=30$). Moving `C` to $(45,30)$ gives $\text{HPWL}_A=35$, $\text{HPWL}_B=15$ — total **unchanged at 50**, so a wirelength-only placer is indifferent and the tie-break keeps `C` put. Weight B by $w_B=4$ for its $-60$ ps: $1(20)+4(30)=140$ becomes $1(35)+4(15)=95$, the move saves 45, and it is accepted. What that bought: with 7 nm-class intermediate metal ($r=60\ \Omega/\mu m$, $c=0.20$ fF/µm, $rc=12\ \text{fs}/\mu m^2$) and $R_d=2$ k$\Omega$, $t=R_dcL+\tfrac12 rcL^2$ gives $12.0+5.4=17.4$ ps at $L=30$ against $6.0+1.35=7.4$ ps at $L=15$ — **10 ps** recovered on the critical path for 15 µm of extra wire on a path with slack to spare.
 
@@ -151,7 +154,7 @@ Everything above moved cells. These transforms **change the netlist**, and they 
 | 4 | **Buffering** | mandatory **DRV fixing** first (max transition/cap/fanout — a net outside `.lib` slew range has *no valid delay model*), then slack-driven insertion (§6) | 8–15 ps intrinsic per buffer at 7 nm-class plus area and switching power; buffers and inverters reach **15–30% of instances** | the net is short — a buffer in a 6 µm net removes ~0.5 ps of wire RC and adds ~10 ps of its own |
 | 5 | **Cloning** | a driver whose 40 sinks split between two corners has no good single position; duplicate it, each copy taking the nearer half | the gate's area doubles, the *upstream* net sees two input capacitances, and new names appear that synthesis never emitted | the sink clusters interleave rather than separate — both copies land in the same place for double the area. Test spatial clustering, not fanout count |
 | 6 | **Useful-skew hints** | annotate a flop with a desired clock offset so [CTS](05_Clock_Tree_Synthesis.md) *builds* the skew instead of fighting it | the borrowed slack leaves the downstream stage's setup budget, and the offset must be realizable in CTS's topology | always partly — positive skew to a capture flop relaxes setup on the incoming path and tightens **hold** on it by the same amount. Skew redistributes; it never creates |
-| 7 | **$V_t$ swap** | HVT/RVT/LVT differ ~40–80 mV of threshold; **LVT ≈ 15–25% faster, 4–10× leakier than RVT** — that is one *adjacent-flavor step*, not the full span; end to end LVT is 10–30× an HVT cell ([CMOS_Fundamentals §4.3](../00_Fundamentals/01_CMOS_Fundamentals.md)). Sweep positive-slack cells downward in leakage order | almost nothing structural — variants are **footprint-identical**, so no legalization and no re-route, only re-timing (plus an implant-matching filler fix, §3.3) | run at one corner: leakage is worst hot and high-$V$, timing worst at low $V$, so single-corner recovery is a measurement, not a fix ([Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md)) |
+| 7 | **$V_t$ swap** | HVT/RVT/LVT differ ~40–80 mV of threshold; **LVT ≈ 15–25% faster, 4–10× leakier than RVT** — that is one *adjacent-flavor step*, not the full span; end to end LVT is 10–30× an HVT cell ([CMOS_Fundamentals §4.3](../00_Fundamentals/01_CMOS_Fundamentals.md)). Sweep positive-slack cells downward in leakage order | almost nothing structural — variants are **footprint-identical**, so no legalization and no re-route, only re-timing (plus an implant-matching filler fix, §3.3) | run at one corner: leakage is worst hot and high-$V$, timing worst at low $V$, so single-corner recovery is a measurement, not a fix ([Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md)) |
 
 Step 7 alone typically ends with 60–80% of instances at RVT or HVT, leakage down 30–50%, WNS unchanged by construction. The ordering is load-bearing: running $V_t$ swap before buffering wastes it, because buffering changes every load and hence every slack it consumed, and running restructuring after buffering is worse, because restructuring deletes the cone the buffers were inserted into.
 
@@ -167,21 +170,7 @@ $t_{\text{unbuf}} = R_d cL + \tfrac12 rcL^2$. With $r=60\ \Omega/\mu m$, $c=0.20
 
 Split into $k$ segments of length $\ell=L/k$, each driven by an identical buffer with intrinsic delay $t_b$, output resistance $R_b$, input capacitance $C_b$.
 
-```tikz
-\begin{document}
-\begin{circuitikz}[scale=0.82, transform shape]
-  \draw (0,0) to[amp] (1.6,0) -- (2.0,0) coordinate (m1);
-  \draw (m1) to[C=$c\ell/2$] ++(0,-1.5) node[ground]{};
-  \draw (m1) to[R=$r\ell$] (4.2,0) coordinate (n1);
-  \draw (n1) to[C=$c\ell/2$] ++(0,-1.5) node[ground]{};
-  \draw (n1) -- (4.7,0) to[amp] (6.3,0) -- (6.7,0) coordinate (m2);
-  \draw (m2) to[C=$c\ell/2$] ++(0,-1.5) node[ground]{};
-  \draw (m2) to[R=$r\ell$] (8.9,0) coordinate (n2);
-  \draw (n2) to[C=$c\ell/2$] ++(0,-1.5) node[ground]{};
-  \draw (n2) -- (9.4,0) to[amp] (11.0,0) -- (11.6,0);
-\end{circuitikz}
-\end{document}
-```
+![Buffers split a wire into two RC sections](../figures/circuits/repeater-spacing.png)
 
 The repeated stage is buffer → one $\pi$-segment of wire → next buffer's input capacitance, with Elmore delay $t_{\text{stage}}=t_b+R_b(c\ell+C_b)+r\ell\big(\tfrac{c\ell}{2}+C_b\big)$. Multiplying by $k$ and substituting $\ell=L/k$:
 
@@ -221,7 +210,7 @@ Overflow is reported three ways and all three matter: **total overflow** $\sum_e
 
 ### 7.2 Density and padding, the two levers
 
-Global utilization (cell area / placeable area) of **65–75%** is the normal band at 7 nm-class — lower for control-heavy high-fanout logic, higher for regular datapaths, and falling to 60–72% at N5 ([Floorplanning_and_Power_Planning](03_Floorplanning_and_Power_Planning.md) §2). What actually predicts routability is **local** density in a moving window (20 µm × 20 µm is common), capped at **80–85%**, and the relationship is nonlinear near the knee: past ~75% global utilization each additional 5% typically raises total overflow 15–30%, because the whitespace that absorbed detours has run out.
+Global utilization (cell area / placeable area) of **65–75%** is the normal band at 7 nm-class — lower for control-heavy high-fanout logic, higher for regular datapaths, and falling to 60–72% at N5 ([Floorplanning and Power Planning](03_Floorplanning_and_Power_Planning.md) §2). What actually predicts routability is **local** density in a moving window (20 µm × 20 µm is common), capped at **80–85%**, and the relationship is nonlinear near the knee: past ~75% global utilization each additional 5% typically raises total overflow 15–30%, because the whitespace that absorbed detours has run out.
 
 **Cell padding** adds a keepout of $n$ sites beside specific instances so nothing can abut them — the surgical version of a density limit. Standard uses: 1–2 sites per side on complex high-pin-count cells (MUX4, AOI222, full adders), which have high pin density and poor pin access; 1 site per side across a region flagged by a congestion map; and padding on flip-flops **before CTS** to reserve room for clock buffers that do not exist yet. Cost is pure area — a 1-site pad on both sides of a 3-CPP inverter grows its footprint 67%.
 
@@ -238,7 +227,7 @@ Global utilization (cell area / placeable area) of **65–75%** is the normal ba
 | Overflow appears only after CTS | Clock buffers added into already-tight regions; wide/shielded clock rules | **Placement** — reserve density via flop padding |
 | Overflow rises every timing-driven iteration | Net weights piling cells up; timing vs congestion weights mis-balanced | **Placement** — cap net weights, raise congestion weight |
 
-The pattern the table encodes: **congestion is usually not a placement defect.** Placement is merely the first stage with enough geometry to detect it, and four of eight rows are only fixable upstream — which is why a congestion map is read as a floorplan review artifact as much as a placement one ([Floorplanning_and_Power_Planning](03_Floorplanning_and_Power_Planning.md)).
+The pattern the table encodes: **congestion is usually not a placement defect.** Placement is merely the first stage with enough geometry to detect it, and four of eight rows are only fixable upstream — which is why a congestion map is read as a floorplan review artifact as much as a placement one ([Floorplanning and Power Planning](03_Floorplanning_and_Power_Planning.md)).
 
 ---
 
@@ -246,7 +235,7 @@ The pattern the table encodes: **congestion is usually not a placement defect.**
 
 ### 8.1 Why the ATPG-ordered chain is terrible, and why it is a *functional* problem
 
-DFT insertion stitches flops into chains by traversing hierarchy — the order reflects module structure and instance naming and has **no spatial meaning**, so consecutive flops can sit at opposite corners. The chain structure itself is covered in [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md); its geometry is this page's problem.
+DFT insertion stitches flops into chains by traversing hierarchy — the order reflects module structure and instance naming and has **no spatial meaning**, so consecutive flops can sit at opposite corners. The chain structure itself is covered in [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md); its geometry is this page's problem.
 
 Take a 1 mm × 1 mm block with 20,000 roughly uniform scan flops. For a **random** order the expected separation between two independent uniform points in a unit square is $\mathbb{E}|x_1-x_2| = 1/3$ per axis, so the expected Manhattan distance is $2/3$ — $\approx0.667$ mm per link and $\text{WL}\approx13.3$ m. For a **spatially ordered** chain the tour is essentially a travelling-salesman path of length $\beta\sqrt{nA}$ with $\beta\approx0.71$ (the Beardwood–Halton–Hammersley constant), giving $0.71\sqrt{20{,}000\times1\ \text{mm}^2}\approx100$ mm — **a factor of ~130**, more leverage than any other single placement transform.
 
@@ -260,20 +249,13 @@ The new order **must** be written back as a scan DEF — the `SCANCHAINS` sectio
 
 ### 8.3 The hold risk it creates
 
-Reordering drives scan wire length toward zero, and a zero-length wire has no delay. Shift-mode hold requires $t_{cq}+t_{\text{net}} \ge t_{\text{hold}}+t_{\text{skew}}$: with $t_{cq}=40$ ps, $t_{\text{hold}}=20$ ps, and launch-to-capture skew 60 ps, you need $t_{\text{net}}\ge40$ ps — roughly **two buffers** per link, where 667 µm of wire previously supplied it for free. Shift-mode skew is often *worse* than functional skew, because shift may use a different test clock while the tree was optimized for functional mode. Shift is a real silicon mode and must be hold-clean: a shift-hold failure means the chain cannot be loaded and **no** pattern passes. Price it honestly: two buffers on each link that shift-mode skew actually breaks — commonly a third to all of 20,000 links — is **15,000–40,000 cells**, which on a block of this size is the "10%+ of instances with heavy scan" band of [Clock_Tree_Synthesis](05_Clock_Tree_Synthesis.md) §9, not a rounding error. The accounting still favors reordering overwhelmingly — 13.2 m of wire eliminated against 40,000 minimum-size buffers — but it must be budgeted, not discovered, and the fixing happens after CTS when skew becomes real.
+Reordering drives scan wire length toward zero, and a zero-length wire has no delay. Shift-mode hold requires $t_{cq}+t_{\text{net}} \ge t_{\text{hold}}+t_{\text{skew}}$: with $t_{cq}=40$ ps, $t_{\text{hold}}=20$ ps, and launch-to-capture skew 60 ps, you need $t_{\text{net}}\ge40$ ps — roughly **two buffers** per link, where 667 µm of wire previously supplied it for free. Shift-mode skew is often *worse* than functional skew, because shift may use a different test clock while the tree was optimized for functional mode. Shift is a real silicon mode and must be hold-clean: a shift-hold failure means the chain cannot be loaded and **no** pattern passes. Price it honestly: two buffers on each link that shift-mode skew actually breaks — commonly a third to all of 20,000 links — is **15,000–40,000 cells**, which on a block of this size is the "10%+ of instances with heavy scan" band of [Clock Tree Synthesis](05_Clock_Tree_Synthesis.md) §9, not a rounding error. The accounting still favors reordering overwhelmingly — 13.2 m of wire eliminated against 40,000 minimum-size buffers — but it must be budgeted, not discovered, and the fixing happens after CTS when skew becomes real.
 
-```wavedrom
-{ "signal": [
-  { "name": "shift_clk",    "wave": "P........" },
-  { "name": "scan_en",      "wave": "01......." },
-  { "name": "FF_i / Q",     "wave": "x.3.4.5..", "data": ["b0","b1","b2"], "node": "..a" },
-  { "name": "FF_i+1 / SI",  "wave": "x.3.4.5..", "data": ["b0","b1","b2"], "node": "..b" },
-  { "name": "clk @ FF_i+1", "wave": "P........" }
- ],
- "edge": ["a~>b near-zero wire delay after reorder"],
- "head": {"text": "shift mode: reordering removes the wire delay that was holding the race open"}
-}
-```
+![shift mode: reordering removes the wire delay that was holding the race open](../figures/timing/094-placement-legalization-and-optimiza.svg)
+
+shift mode: reordering removes the wire delay that was holding the race open
+
+- `a~>b` near-zero wire delay after reorder
 
 The contract: with `scan_en` high, each `Q` must reach the next flop's `SI` within one shift cycle. The race is **not** against the period — at 20 MHz there is 50 ns of setup slack — it is against the **same edge**, since `FF_i+1` must not capture `b1` on the very edge that launched it from `FF_i`. Before reordering the 667 µm wire contributed the ~400 ps of §8.1 and the race was safe by accident; after, the only defense is $t_{cq} > t_{\text{hold}}+t_{\text{skew}}$, which at 60 ps of shift skew it is not.
 
@@ -281,13 +263,13 @@ The contract: with `scan_en` high, each `Q` must reach the next flop's `SI` with
 
 ## 9. Placement with power intent
 
-Power intent — domains, isolation, level shifting, retention, always-on — is specified in UPF or CPF and derived in [UPF_and_CPF_Power_Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md). Placement is where it becomes geometry, and where four violation classes are created.
+Power intent — domains, isolation, level shifting, retention, always-on — is specified in UPF or CPF and derived in [UPF and CPF Power Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md). Placement is where it becomes geometry, and where four violation classes are created.
 
 | Object | Placement legality rule | What fails if you break it |
 |---|---|---|
 | **Any cell in a voltage area** | must legalize *inside* its domain's region — hard, even when the nearest legal site is 8 µm away in another domain | a soft-constraint legalizer creates cells wired to one supply while sitting over another domain's rails. Trigger: a voltage area at 90%+ local utilization, where the search escapes the boundary hunting for space |
 | **Isolation cell** | in the always-on (destination) domain, physically *outside* the switchable area, near the boundary | it must still have power at the instant it clamps; placed inside the switchable region it loses its supply exactly when its output must be valid and drives an unknown into always-on logic — with no simulation signature unless the flow models supply corruption |
-| **Level shifter** | only where both rails are routed — a dual-rail row or always-on strip — and at the boundary, not merely somewhere legal | placed deep inside the high-voltage destination, a low-to-high shifter leaves a long wire carrying the *low* swing through the high-voltage region, where noise margin is worst ([Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md)) |
+| **Level shifter** | only where both rails are routed — a dual-rail row or always-on strip — and at the boundary, not merely somewhere legal | placed deep inside the high-voltage destination, a low-to-high shifter leaves a long wire carrying the *low* swing through the high-voltage region, where noise margin is worst ([Signal Integrity Reliability](02_Signal_Integrity_Reliability.md)) |
 | **Always-on buffer in a switchable domain** | inside the region but on the AON supply, via a secondary power pin (LEF-declared, routed to the AON grid) or an always-on strip | the isolation enable, retention `SAVE`/`RESTORE`, and power-switch daisy chain must stay live while the logic around them is dark. The placer must be told to use only AON-capable cells here *and* to reserve routing to the AON rail |
 
 The most common power-intent bug in the whole flow is *created by the optimizer*, not the designer: a buffering pass (§5) sees a long isolation-enable net crossing a switchable domain, decides it violates max-transition, and inserts an ordinary buffer powered by the switchable rail. When the domain powers down the enable is corrupted, the isolation cells clamp wrong or float, and garbage propagates into the always-on side — with nothing in the netlist looking wrong. **The check that catches it** is the multi-voltage rule check (`check_mv_design` / `verify_power_domain`, repeated as a signoff static low-power check), which reports cells outside their voltage area, missing or wrong-direction isolation, missing level shifters, isolation inside the switchable domain, always-on nets driven by non-AON cells, and AON cells with unconnected secondary power. It must run **after every optimization pass**, because every pass can create these from a clean start.
@@ -331,7 +313,7 @@ Placement is signed off before CTS because CTS commits buffer positions that are
 | **Scan DEF** | flop order matches what ATPG will read | checksum match |
 | **Congestion trend** | overflow across the last three iterations | monotonically improving, not oscillating |
 
-Pre-CTS timing runs with a zero-skew, zero-latency clock, optimistic by exactly what CTS will cost, so teams cover the gap with a **pre-CTS clock uncertainty** of typically 150–250 ps at 1.5 GHz — it must cover skew, jitter, and on-chip variation on a tree nobody has built, so it scales with insertion depth and die size rather than with the period, and [Floorplanning_and_Power_Planning](03_Floorplanning_and_Power_Planning.md) §12 uses the same band for its virtual-clock check — dropping to 40–70 ps post-CTS when skew becomes real and only jitter plus on-chip variation remains. An analysis with a tool-estimated virtual tree converts that guess into a measurement: if ideal-clock WNS is $+20$ ps and estimated-tree WNS is $-60$ ps, the block is **not** ready whatever the ideal number says. **Hold is deliberately absent** — with an ideal clock, skew is zero, so pre-CTS hold analysis is fiction and fixing it inserts buffers CTS then makes unnecessary. The exception is a structural hold problem (a same-edge path with no logic at all); real hold closure follows CTS ([Clock_Tree_Synthesis](05_Clock_Tree_Synthesis.md), [STA](../06_Signoff/01_STA.md)).
+Pre-CTS timing runs with a zero-skew, zero-latency clock, optimistic by exactly what CTS will cost, so teams cover the gap with a **pre-CTS clock uncertainty** of typically 150–250 ps at 1.5 GHz — it must cover skew, jitter, and on-chip variation on a tree nobody has built, so it scales with insertion depth and die size rather than with the period, and [Floorplanning and Power Planning](03_Floorplanning_and_Power_Planning.md) §12 uses the same band for its virtual-clock check — dropping to 40–70 ps post-CTS when skew becomes real and only jitter plus on-chip variation remains. An analysis with a tool-estimated virtual tree converts that guess into a measurement: if ideal-clock WNS is $+20$ ps and estimated-tree WNS is $-60$ ps, the block is **not** ready whatever the ideal number says. **Hold is deliberately absent** — with an ideal clock, skew is zero, so pre-CTS hold analysis is fiction and fixing it inserts buffers CTS then makes unnecessary. The exception is a structural hold problem (a same-edge path with no logic at all); real hold closure follows CTS ([Clock Tree Synthesis](05_Clock_Tree_Synthesis.md), [STA](../06_Signoff/01_STA.md)).
 
 ---
 
@@ -342,11 +324,17 @@ Pre-CTS timing runs with a zero-skew, zero-latency clock, optimistic by exactly 
 | **Cells piled at a macro edge** | a 2–10 µm band of very high density hugging one macro face, with a pin-density spike and clustered overflow | all the macro's pins are on one face, so the wirelength objective drags every connected cell to them and the density penalty loses locally — a thin band at 95% costs little density against a large wirelength gain | a **halo** sized for the buffers the connection needs, 5–15 µm at advanced nodes — a *floorplan* decision. A soft blockage is a stopgap; if the pins face a wall, only flipping the macro helps |
 | **Density hot-spot island** | global utilization 62%, a 30 µm × 30 µm region at 95%, overflow clustered exactly there — and HPWL *good* | a tightly connected cluster whose internal net count makes its wirelength gradient exceed the density force at the current $\lambda$. The placer is correct; the objective is the problem | padding or a partial blockage capping local density at 60% — but an $N\times N$ crossbar has $O(N^2)$ wires and no placement shortens them, so if padding fails the answer is **RTL** restructuring |
 | **Timing collapses at legalization** | global WNS $-8$ ps → post-legal $-70$ ps, HPWL $+0.8$%, mean displacement 0.9 µm — **every aggregate looks fine** | the aggregates hide the tail: the critical path's cells sat in the densest region and a handful moved 6–12 µm. Ten cells out of 200,000 do not move a mean | report the worst path's cells' displacements specifically, then lower target density there, raise $q_k$ in the Abacus reflow, or pin them and legalize around. The general repair is criticality-aware legalization |
-| **Looks fine, is unroutable** | zero global-route overflow and a clean density map, then 20,000+ detail-route DRCs on M1/M2 clustered by **cell type or adjacent-cell pair**, not by region | global routing counts tracks crossing gcell edges and never asks whether a pin shape is reachable from a given track; two neighbors can block each other's one or two access points in a half-empty region. Clustering by *pair* not *place* is the tell | padding on the offending cell types, enabling the detailed placer's pin-access cost, restricting the library subset, or a library-level fix. **"Zero overflow" is never sufficient evidence of routability** ([Routing_and_Parasitic_Extraction](06_Routing_and_Parasitic_Extraction.md)) |
+| **Looks fine, is unroutable** | zero global-route overflow and a clean density map, then 20,000+ detail-route DRCs on M1/M2 clustered by **cell type or adjacent-cell pair**, not by region | global routing counts tracks crossing gcell edges and never asks whether a pin shape is reachable from a given track; two neighbors can block each other's one or two access points in a half-empty region. Clustering by *pair* not *place* is the tell | padding on the offending cell types, enabling the detailed placer's pin-access cost, restricting the library subset, or a library-level fix. **"Zero overflow" is never sufficient evidence of routability** ([Routing and Parasitic Extraction](06_Routing_and_Parasitic_Extraction.md)) |
 
 ---
 
-## Numbers to memorize
+## How an analytical placer moves cells
+
+A global placer trades a smooth approximation of wirelength against a density penalty. In an electrostatic formulation crowded regions repel cells. A gradient step with momentum updates coordinates. Legalization later enforces actual rows, sites and non-overlap.
+
+**Try it.** A 100-site bin contains 92 sites of cell area against a target of 80. Moving twelve sites out can meet density while lengthening nets. Compare overflow, wirelength and slack before and after legalization. [OpenROAD global placement](https://openroad.readthedocs.io/en/latest/main/openroad/gpl/README.html)
+
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -398,11 +386,21 @@ The diagnosis: 0.2% of cells carry the failure and three of them are on the wors
 
 ---
 
+## Design check
+
+Inspect overlaps and legal sites. Snapping cells to rows and clearing conflicts can increase length. Compare displacement, congestion and slack at equal legality.
+
+**Read next**
+
+- [Clock Tree Synthesis](05_Clock_Tree_Synthesis.md) (builds onto the flop positions committed here)
+- [Routing and Parasitic Extraction](06_Routing_and_Parasitic_Extraction.md) (must realize the routing this page only estimated)
+- [STA](../06_Signoff/01_STA.md) (replaces every estimate here with extracted RC)
+
 ## Cross-references
 
-- **Down the stack (what this consumes):** [Floorplanning_and_Power_Planning](03_Floorplanning_and_Power_Planning.md) (rows, macros, halos, voltage areas), [Physical_Design](01_Physical_Design.md) (the analytical formulation assumed throughout), [Physical_Synthesis_and_Design_Planning](../04_Synthesis/05_Physical_Synthesis_and_Design_Planning.md) (the incoming netlist and its first cut at positions), [Standard_Cell_Libraries_and_Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (row height, site width, $V_t$ variants, cell-edge rules), [Constraints_SDC](../04_Synthesis/02_Constraints_SDC.md) (the clocks defining every slack optimized here), [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md) (the scan chain reordered in §8), [UPF_and_CPF_Power_Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) (the rules enforced in §9).
-- **Up the stack (what consumes this):** [Clock_Tree_Synthesis](05_Clock_Tree_Synthesis.md) (builds onto these flop positions), [Routing_and_Parasitic_Extraction](06_Routing_and_Parasitic_Extraction.md) (inherits the pin-access debt of §4 and §12), [STA](../06_Signoff/01_STA.md) (extracted RC replaces every estimate here), [Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md) (consequences of these density and buffering choices), [Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (leakage-vs-speed behind $V_t$ recovery), [Signoff_Orchestration_ECO_and_Tapeout_Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md) (late ECOs reuse every §5 transform).
-- **Section index:** [00_Index](00_Index.md).
+- **Down the stack (what this consumes):** [Floorplanning and Power Planning](03_Floorplanning_and_Power_Planning.md) (rows, macros, halos, voltage areas), [Physical Design](01_Physical_Design.md) (the analytical formulation assumed throughout), [Physical Synthesis and Design Planning](../04_Synthesis/05_Physical_Synthesis_and_Design_Planning.md) (the incoming netlist and its first cut at positions), [Standard Cell Libraries and Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (row height, site width, $V_t$ variants, cell-edge rules), [Constraints SDC](../04_Synthesis/02_Constraints_SDC.md) (the clocks defining every slack optimized here), [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) (the scan chain reordered in §8), [UPF and CPF Power Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) (the rules enforced in §9).
+- **Up the stack (what consumes this):** [Clock Tree Synthesis](05_Clock_Tree_Synthesis.md) (builds onto these flop positions), [Routing and Parasitic Extraction](06_Routing_and_Parasitic_Extraction.md) (inherits the pin-access debt of §4 and §12), [STA](../06_Signoff/01_STA.md) (extracted RC replaces every estimate here), [Signal Integrity Reliability](02_Signal_Integrity_Reliability.md) (consequences of these density and buffering choices), [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (leakage-vs-speed behind $V_t$ recovery), [Signoff Orchestration ECO and Tapeout Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md) (late ECOs reuse every §5 transform).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

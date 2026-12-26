@@ -1,23 +1,18 @@
 # AXI Coherency Extensions (ACE) and Coherent Hub Interface (CHI) — CPU Cache Coherence at the Interconnect
 
-> **First-time reader orientation:** AXI Coherency Extensions add snoop transactions to an AXI-based system; Coherent Hub Interface uses explicit request, snoop, response, and data channels with request nodes, home nodes, and subordinate nodes. These are CPU-coherence protocols: they transport the ownership and data rules introduced in the preceding coherence chapter across a real scalable fabric.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); system on chip (SoC); design-space exploration (DSE);
-> out-of-order (OoO); miss status holding register (MSHR); load-store queue (LSQ); static random-access memory (SRAM); dynamic random-access memory (DRAM);
-> high-bandwidth memory (HBM); double data rate (DDR); level-one cache (L1); level-two cache (L2); last-level cache (LLC);
-> network on chip (NoC); virtual network (VN); direct memory access (DMA); Advanced eXtensible Interface (AXI); Advanced High-performance Bus (AHB);
-> Advanced Peripheral Bus (APB); Advanced Microcontroller Bus Architecture (AMBA); Modified, Exclusive, Shared, Invalid (MESI); Modified, Owned, Exclusive, Shared, Invalid (MOESI); Compute Express Link (CXL);
-> Universal Chiplet Interconnect Express (UCIe); Peripheral Component Interconnect Express (PCIe); die-to-die (D2D); finite-state machine (FSM); artificial intelligence (AI);
-> read-modify-write (RMW); non-uniform memory access (NUMA); physical-layer interface (PHY); input/output (I/O); megabyte (MB);
-> gigabyte (GB); megahertz (MHz); gigahertz (GHz).
+**A snoop and an ownership request overlap. Is the first data beat enough to grant write permission?**
 
-> **Prerequisites:** [CPU_Architecture](../01_Core_Foundations/01_CPU_Architecture.md) §8–§9 (the architectural coherence/consistency contract), [Cache_Coherence](01_Cache_Coherence.md) (stable/transient controller states, races, directory formats, and correctness), [AHB_AXI_APB](../../04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) (AXI4 channels and handshake, the substrate ACE extends), [Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) §8 (private caches, MSHRs, and inclusion).
-> **Hands off to:** [Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (the mesh, routing, flow control, and deadlock the CHI protocol rides on), [DDR_Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) (the memory subordinate at the far end), [GPU_Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) & [NPU_Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) (coherence *clients* over CXL).
+AXI Coherency Extensions add snoop transactions to an AXI-based system; Coherent Hub Interface uses explicit request, snoop, response, and data channels with request nodes, home nodes, and subordinate nodes. These are CPU-coherence protocols: they transport the ownership and data rules introduced in the preceding coherence chapter across a real scalable fabric.
+
+> **Prerequisites** · [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md) §8–§9 (the architectural coherence/consistency contract), [Cache Coherence](01_Cache_Coherence.md) (stable/transient controller states, races, directory formats, and correctness), [AHB AXI APB](../../04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) (AXI4 channels and handshake, the substrate ACE extends), [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) §8 (private caches, MSHRs, and inclusion).
+
 > **Deep-dive coverage:** §§12–13 teach ACE and CHI implementation in this chapter, including channels/flits, endpoint tables, canonical message flows, transient races, deadlock analysis, assertions, and bring-up debugging.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 [CPU_Architecture §8](../01_Core_Foundations/01_CPU_Architecture.md) handed you the coherence **contract** — the single-writer, multiple-reader (SWMR) invariant (for any line, at any instant, either one cache writes and no other holds, or any number read and none writes) and the Data-Value invariant (a read returns the last write in coherence order) — and the four MESI (Modified/Exclusive/Shared/Invalid) states each cache uses to play its part. But a protocol is not a state machine sitting inside one cache. **It is an agreement enforced across many caches, over a real fabric that has latency, races, and no global atomic bus.** The MESI diagram assumes a genie that can instantly tell a cache "you are the only copy" or "invalidate everyone else." This page is about building that genie out of wires.
 
@@ -132,7 +127,7 @@ This is the theoretical heart of the page and the single fact that forces direct
 
 ### 3.1 Where $r$ comes from: the coherence miss (the fourth C), and false sharing
 
-The rate $r$ is not free traffic — it is the **coherence miss**, the *fourth* C beyond the compulsory/capacity/conflict misses of a uniprocessor cache ([Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md)): a miss caused not by the cache being too small but by *another core's write invalidating a line this core still wanted*. It exists only because sharing exists, and it is the entire reason a coherence fabric carries traffic at all. It has two sources — one irreducible, one pure waste:
+The rate $r$ is not free traffic — it is the **coherence miss**, the *fourth* C beyond the compulsory/capacity/conflict misses of a uniprocessor cache ([Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md)): a miss caused not by the cache being too small but by *another core's write invalidating a line this core still wanted*. It exists only because sharing exists, and it is the entire reason a coherence fabric carries traffic at all. It has two sources — one irreducible, one pure waste:
 
 - **True sharing.** Two cores genuinely communicate through a line — a lock word, a shared counter, a producer's output. Core A's write invalidates B's copy (SWMR forbids a reader beside a writer), so B's next access misses and re-fetches. This traffic is intrinsic to the algorithm; you cut it only by sharing less.
 - **False sharing.** Two cores touch *different* bytes that merely fall in the *same* line. Because coherence tracks state at **line granularity** ($B_{\text{line}}=64$ B), not per byte, the protocol cannot tell the independent accesses apart — A's write to byte 0 invalidates B's line even though B only ever reads byte 40. The miss is an artifact of *layout*, yet costs the full price of a real conflict.
@@ -230,7 +225,7 @@ The node taxonomy is just this picture: **Request Nodes (RN)** issue requests (R
 
 ### 4.2 One serializer per line, many home nodes
 
-A single home node serializing all of memory would be a bottleneck as brutal as the bus it replaced. The fix is that **each *line* needs exactly one serializer, but different lines can use different ones.** Physical addresses are **hash-interleaved across many HN-F slices**, so the coherence-ordering workload spreads uniformly while each individual line still has one, and only one, point of coherence (preserving its order). By Little's law a home node with $E$ outstanding-transaction trackers and per-transaction occupancy $T_{\text{occ}}$ sustains $\lambda = E/T_{\text{occ}}$ transactions/s; $H$ interleaved homes give $H \lambda$. **Coherence throughput scales with home-node count, not core count** — which is why an Arm CMN mesh scatters dozens of HN-F slices across the die ([Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) §7). The same address-hashing trick reappears at every scale (GPU L2 slices, DRAM channels): distribute to avoid a hotspot, but keep one owner per address to keep order.
+A single home node serializing all of memory would be a bottleneck as brutal as the bus it replaced. The fix is that **each *line* needs exactly one serializer, but different lines can use different ones.** Physical addresses are **hash-interleaved across many HN-F slices**, so the coherence-ordering workload spreads uniformly while each individual line still has one, and only one, point of coherence (preserving its order). By Little's law a home node with $E$ outstanding-transaction trackers and per-transaction occupancy $T_{\text{occ}}$ sustains $\lambda = E/T_{\text{occ}}$ transactions/s; $H$ interleaved homes give $H \lambda$. **Coherence throughput scales with home-node count, not core count** — which is why an Arm CMN mesh scatters dozens of HN-F slices across the die ([Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) §7). The same address-hashing trick reappears at every scale (GPU L2 slices, DRAM channels): distribute to avoid a hotspot, but keep one owner per address to keep order.
 
 ### 4.3 The five CHI cache-line states — the MOESI lattice, named
 
@@ -406,15 +401,15 @@ barely past a handful of cores. Yet ACE survives to ~8–16, because message cou
 
 CHI is not "ACE with more channels." It is a **clean-sheet, layered** coherence architecture, and the layering is the point. The coherence **protocol** (states, transactions, the ordering rules at the home node) is specified independently of the **link** layer (how a packet — a *flit* — is formatted and flow-controlled) and the **physical** fabric (mesh, ring, crossbar, or die-to-die link). This separation is what lets **one coherence semantics** run over a tiny ring in a mobile SoC, a 128-node mesh in a server, or a UCIe (Universal Chiplet Interconnect Express) link between chiplets (§7) — without redefining the protocol each time.
 
-Three consequences are load-bearing; the rest is transport detail owned by [Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md).
+Three consequences are load-bearing; the rest is transport detail owned by [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md).
 
 - **Message classes must not block each other — and the number of classes is derived, not chosen.** A coherence protocol carries a deadlock hazard invisible to routing analysis: the messages of a transaction form a **dependency chain** — a *request* triggers a *snoop*, a snoop triggers a *response*, a response carries or triggers *data*, i.e. $\text{REQ}\to\text{SNP}\to\text{RSP}\to\text{DAT}$ — and an agent cannot consume the earlier class until it can *emit* the next. If one buffer pool carried all four, a flood of requests could fill the very buffers the responses need to drain, closing a cycle **through the endpoints' transaction tables rather than through any channel** — a *protocol (message-dependent)* deadlock that the fabric's own acyclic-CDG proof (the Dally–Seitz channel-dependency theorem, [Network_on_Chip §4](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md)) cannot even see, because the cycle does not live in the channel dependency graph. The cure is forced by the chain: give each class its **own independent virtual network** — separate buffers and flow control end to end — so a lower class can *always* drain into the next without waiting on a busy predecessor. The minimum number of virtual networks is therefore the **length of the longest simultaneously-outstanding dependency chain**, and CHI's four classes $\{$REQ, SNP, RSP, DAT$\}$ are exactly that chain — *why there are four*, not three or five. There is a throughput half to the same argument: even absent deadlock, mixing classes in one queue lets a stalled *data* packet head-of-line-block unrelated *requests*, so independent VNs also keep one class's backpressure from throttling the others. The deadlock theorem and the virtual-network mechanism are [Network_on_Chip §4](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md); CHI supplies the coherence-specific reason the fabric must run $\ge\!4$ of them. (§4.4 walks one read miss through all four VNs and shows the `CompAck` closing handshake riding the independent RSP class.)
 
-- **Flow control is decoupled, because the endpoints are far apart.** AXI/ACE use same-cycle `valid`/`ready` handshakes, which assume both ends share a bus segment. Across a multi-hop mesh, propagating a `ready` back through routers every cycle is untenable, so CHI uses **credit-based** flow control: a receiver grants a sender $N$ credits (= buffer depth); the sender transmits while it has credits and the receiver returns them as it drains. This decouples sender and receiver timing across arbitrary hop counts. It is the *fabric's* mechanism, shared with any NoC, so the derivation lives in [Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) §3 — the coherence-relevant fact is only that CHI *needs* it because its endpoints are not on a shared bus.
+- **Flow control is decoupled, because the endpoints are far apart.** AXI/ACE use same-cycle `valid`/`ready` handshakes, which assume both ends share a bus segment. Across a multi-hop mesh, propagating a `ready` back through routers every cycle is untenable, so CHI uses **credit-based** flow control: a receiver grants a sender $N$ credits (= buffer depth); the sender transmits while it has credits and the receiver returns them as it drains. This decouples sender and receiver timing across arbitrary hop counts. It is the *fabric's* mechanism, shared with any NoC, so the derivation lives in [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) §3 — the coherence-relevant fact is only that CHI *needs* it because its endpoints are not on a shared bus.
 
 - **Retry instead of stall, because the home node is contended.** With 64+ requesters hammering a handful of home nodes, a home whose trackers are full cannot simply stop accepting flits — that would back-pressure the fabric and block *unrelated* requests (head-of-line blocking). Instead the home **accepts the request and bounces it** ("retry later, here is the credit to use"), freeing its buffer immediately; the requester re-sends when the home grants a protocol credit. Retry converts a blocking stall into a non-blocking rejection — a scalability mechanism for a many-to-few contention pattern, the same reason a busy web server returns 503 rather than holding the socket. The signaling is bookkeeping; the concept is *don't let one busy home stall the whole fabric.*
 
-Because a directory transaction is a *routed* message rather than a bus broadcast, CHI naturally lives on a **mesh**: home nodes and memory controllers are tiles, addresses hash across the home tiles (§4.2), and coherence becomes ordinary NoC traffic in dedicated virtual networks. The mesh is what makes 128 coherent cores physically buildable — and it is [Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md)'s subject from here.
+Because a directory transaction is a *routed* message rather than a bus broadcast, CHI naturally lives on a **mesh**: home nodes and memory controllers are tiles, addresses hash across the home tiles (§4.2), and coherence becomes ordinary NoC traffic in dedicated virtual networks. The mesh is what makes 128 coherent cores physically buildable — and it is [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md)'s subject from here.
 
 ---
 
@@ -451,7 +446,7 @@ The three CXL device types are just this taxonomy: **Type-1** (cache, no device 
 
 **The transport is what made it feasible now.** Coherent memory over a link is only sane if the link's bandwidth rivals a memory channel. **PCIe 6.0** delivers it: **PAM-4** signaling (4 voltage levels → 2 bits per unit interval, doubling rate without doubling frequency) plus **FLIT-mode** framing reach **64 GT/s**, so a ×16 link carries **~128 GB/s** — comparable to a DDR5 channel. That is the enabling condition for treating CXL-attached memory as real, NUMA (non-uniform memory access)-node memory rather than an IO buffer. The PAM-4 eye is noisier (it trades voltage margin for bits), so PCIe 6.0 adds lightweight forward error correction — a *transport* detail; the coherence story only needs the bandwidth headline.
 
-**Chiplets are the middle ground (CHI over D2D).** Between one die and an off-package accelerator sits the multi-die package: dies that *are* trusted and tightly coupled, connected by a die-to-die PHY (physical-layer interface) (UCIe). Here you do **not** go asymmetric — you *extend the CHI directory protocol* across the D2D link, carrying the same REQ/SNP/RSP/DAT classes over UCIe flits. Link latency still forces optimizations: **per-die home nodes** (keep most coherence on-die) and **cross-die snoop shortcuts** (a directory on die 0 that tracks die 1's sharers snoops them directly rather than proxying through die 1's home), cutting D2D crossings and roughly **40–60 % of cross-die coherence latency** in the common two-die case. The D2D physical layer itself is [Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) §8 and [IC_Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md).
+**Chiplets are the middle ground (CHI over D2D).** Between one die and an off-package accelerator sits the multi-die package: dies that *are* trusted and tightly coupled, connected by a die-to-die PHY (physical-layer interface) (UCIe). Here you do **not** go asymmetric — you *extend the CHI directory protocol* across the D2D link, carrying the same REQ/SNP/RSP/DAT classes over UCIe flits. Link latency still forces optimizations: **per-die home nodes** (keep most coherence on-die) and **cross-die snoop shortcuts** (a directory on die 0 that tracks die 1's sharers snoops them directly rather than proxying through die 1's home), cutting D2D crossings and roughly **40–60 % of cross-die coherence latency** in the common two-die case. The D2D physical layer itself is [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) §8 and [IC Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md).
 
 ---
 
@@ -484,7 +479,7 @@ Read it as one decision. A mobile SoC with a 2–8 core cluster sits *below* the
 
 ---
 
-## 10. Numbers to memorize
+## 10. Estimates and design rules
 
 | Parameter | Value | Why (section) |
 |---|---|---|
@@ -543,7 +538,7 @@ Read it as one decision. A mobile SoC with a 2–8 core cluster sits *below* the
 >
 > **Scope:** ACE's architectural purpose, interface channels and attributes, cache-line permissions, snoop controller structure, end-to-end transaction flows, ordering/completion, ACE-Lite, verification, and debug. Opcode and field encodings vary by edition; use the exact IHI 0022 issue selected by the project.
 
-> **Prerequisites:** [Cache Coherence](01_Cache_Coherence.md), [Memory Consistency and Atomics](02_Memory_Consistency_and_Atomics.md), and [the AXI designer section](../../04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md).
+> **Prerequisites** · [Cache Coherence](01_Cache_Coherence.md), [Memory Consistency and Atomics](02_Memory_Consistency_and_Atomics.md), and [the AXI designer section](../../04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md).
 >
 > **Official specification:** Arm, [AMBA AXI and ACE Protocol Specification, IHI 0022, latest edition](https://developer.arm.com/documentation/ihi0022/latest).
 
@@ -972,7 +967,7 @@ ACE attaches coherence to AXI-style channels around a snoop coordinator. §13 (C
 >
 > **Scope:** CHI node roles, protocol/link layering, message channels, IDs and ownership, home-node directory behavior, canonical flows, credits/retry, ordering, endpoint microarchitecture, verification, performance, and debug. CHI has several issues and feature profiles; field widths and opcode availability are configuration-dependent.
 
-> **Prerequisites:** §12 (ACE designer deep dive) and [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md).
+> **Prerequisites** · §12 (ACE designer deep dive) and [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md).
 >
 > **Official specification:** Arm, [AMBA 5 CHI Architecture Specification, IHI 0050, latest edition](https://developer.arm.com/documentation/ihi0050/latest).
 
@@ -1695,7 +1690,6 @@ Both mechanisms are fabric-level, not core-level, and they are shared by every p
 
 > **→ [System Atomics and Exclusive Access](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/04_System_Atomics_and_Exclusive_Access.md)** — the local/global monitor split, the legal-pair rules, why spurious failure is permitted, the `AtomicStore`/`AtomicLoad`/`AtomicSwap`/`AtomicCompare` family, the near-versus-far crossover arithmetic, and what the home node must implement. The core-side half is [Atomic Operations](04_Atomic_Operations.md).
 
-
 ## 16. CHI issue history — what changed, and the problem that forced each change
 
 > **Scope:** a version-by-version reading of AMBA 5 CHI with the *motivating failure* for each addition, quantified where it can be; then the practical questions — how to tell which issue an IP implements, and what it means to put two issues on one fabric.
@@ -1732,7 +1726,7 @@ A 64 B line is one packet on DAT but several flits, and the count follows direct
 
 The latency column is the small win: 1.5 ns saved per transfer against a ~90 ns DRAM miss is noise. The **bandwidth column is the binding constraint**, and it binds at the busiest node rather than the average one. A home slice fronting an SLC bank capable of 128 GB/s is capped at **32 GB/s by a 128-bit DAT channel** — a 4× loss of achievable last-level-cache bandwidth that no protocol cleverness recovers, because the data physically cannot leave faster. That is why server-class fabrics run 512-bit DAT and mobile fabrics do not: the mobile SoC's SLC bank does not produce 128 GB/s in the first place, so the extra 384 wires per link direction would buy nothing.
 
-And those wires are the cost. A 512-bit DAT channel plus REQ, RSP, SNP, and their credit returns is on the order of 700–900 wires **per direction per link**; on an 8×8 mesh with four links per router that is a floorplanning and routing-resource decision, not a protocol decision, and it is settled with [Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) and [Routing_Flow_Control_and_Deadlock](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/02_Routing_Flow_Control_and_Deadlock.md), not with the coherence architect.
+And those wires are the cost. A 512-bit DAT channel plus REQ, RSP, SNP, and their credit returns is on the order of 700–900 wires **per direction per link**; on an 8×8 mesh with four links per router that is a floorplanning and routing-resource decision, not a protocol decision, and it is settled with [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) and [Routing Flow Control and Deadlock](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/02_Routing_Flow_Control_and_Deadlock.md), not with the coherence architect.
 
 ### 16.3 DMT and DCT — two different shortcuts, often confused
 
@@ -1768,7 +1762,7 @@ The contract of this figure is that the home remains the point of coherence in a
 
 The bandwidth argument for DMT is larger than its latency argument, and it is the one that decides the feature. DMT removes a full 64 B line from the home's ingress **and** egress data path for every memory-sourced miss. At 20 M memory misses/s through one home that is $2\times20\text{M}\times64\text{ B} = \mathbf{2.56\ GB/s}$ of data traffic and the matching buffer occupancy removed from that home — and by shortening the transaction's lifetime $L_H$ it directly raises the home's acceptance rate $\lambda_H = T/L_H$ of §13.12.1.
 
-The trade-off to state explicitly, because it is not obvious from the name: **DMT and SLC allocation are mutually exclusive for the same request.** A design that wants both must either not use DMT for allocating reads or issue a separate fill. The usual policy is DMT for streaming, non-temporal, and read-once patterns and home-routed data for lines expected to be reused — which is the same allocate/no-allocate judgment the cache hierarchy already makes ([Prefetching_Replacement_and_QoS](../04_Cache_Hierarchy/02_Prefetching_Replacement_and_QoS.md)).
+The trade-off to state explicitly, because it is not obvious from the name: **DMT and SLC allocation are mutually exclusive for the same request.** A design that wants both must either not use DMT for allocating reads or issue a separate fill. The usual policy is DMT for streaming, non-temporal, and read-once patterns and home-routed data for lines expected to be reused — which is the same allocate/no-allocate judgment the cache hierarchy already makes ([Prefetching Replacement and QoS](../04_Cache_Hierarchy/02_Prefetching_Replacement_and_QoS.md)).
 
 ### 16.4 Cache stashing: pushing data to the consumer that will read it
 
@@ -1786,7 +1780,7 @@ The trade-off to state explicitly, because it is not obvious from the name: **DM
 
 **The fix.** Carry the tenant identity on every request. `PARTID` (partition identity) selects an allocation policy at every resource that has one — a portion of SLC capacity, a share of memory bandwidth. `PMG` (performance monitoring group) selects a counter set, which is the half people forget and the half that makes a control loop possible: you cannot enforce a partition you cannot measure.
 
-**The cost, and why it is a build-time decision.** `PARTID` and `PMG` ride on **every** REQ flit. At a 9–16-bit `PARTID` and an 8-bit `PMG`, that is 17–24 bits added to a request flit on the order of 100–150 bits — **15–20 % wider REQ links across the entire mesh**, paid on every link whether or not partitioning is ever enabled. That is why MPAM width is a configuration parameter and why small SoCs configure it to zero. On top of the wires sit per-partition allocation state and counters at each SLC bank and memory controller. The policy side of this — what to partition and how to set the shares — is [Prefetching_Replacement_and_QoS](../04_Cache_Hierarchy/02_Prefetching_Replacement_and_QoS.md) and [QoS_Ordering_and_IO_Coherence](../../04_SoC_and_Chiplet_Architecture/05_IO_and_Chiplets/01_QoS_Ordering_and_IO_Coherence.md).
+**The cost, and why it is a build-time decision.** `PARTID` and `PMG` ride on **every** REQ flit. At a 9–16-bit `PARTID` and an 8-bit `PMG`, that is 17–24 bits added to a request flit on the order of 100–150 bits — **15–20 % wider REQ links across the entire mesh**, paid on every link whether or not partitioning is ever enabled. That is why MPAM width is a configuration parameter and why small SoCs configure it to zero. On top of the wires sit per-partition allocation state and counters at each SLC bank and memory controller. The policy side of this — what to partition and how to set the shares — is [Prefetching Replacement and QoS](../04_Cache_Hierarchy/02_Prefetching_Replacement_and_QoS.md) and [QoS Ordering and IO Coherence](../../04_SoC_and_Chiplet_Architecture/05_IO_and_Chiplets/01_QoS_Ordering_and_IO_Coherence.md).
 
 ### 16.6 Memory tagging: 3 % of payload versus 100 % of requests
 
@@ -1816,7 +1810,7 @@ $$
 C_{\min} \;=\; \frac{BW \times RTT}{\text{bytes per credit}}
 $$
 
-*Worked number.* At 64 GB/s and a 60 ns round trip, in-flight bytes $= 64\times10^{9} \times 60\times10^{-9} = 3.84$ KB $=$ **60 cache lines**, so the receiver needs at least 60 line buffers **per virtual channel** merely to keep the link busy — against a handful on an on-die link with a 5 ns round trip. Under-provision it and the link runs at $C/C_{\min}$ of its wire rate: 16 credits on that link yields $16/60 = \mathbf{27\%}$ utilization, and no amount of PHY bandwidth fixes it, because the sender is idle waiting for returns. This is a *buffer* finding, not a protocol finding, and it is the most common surprise in a first D2D bring-up. The transport side lives in [Chiplets_CXL_and_Die_to_Die](../../04_SoC_and_Chiplet_Architecture/05_IO_and_Chiplets/02_Chiplets_CXL_and_Die_to_Die.md) and [Routing_Flow_Control_and_Deadlock](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/02_Routing_Flow_Control_and_Deadlock.md).
+*Worked number.* At 64 GB/s and a 60 ns round trip, in-flight bytes $= 64\times10^{9} \times 60\times10^{-9} = 3.84$ KB $=$ **60 cache lines**, so the receiver needs at least 60 line buffers **per virtual channel** merely to keep the link busy — against a handful on an on-die link with a 5 ns round trip. Under-provision it and the link runs at $C/C_{\min}$ of its wire rate: 16 credits on that link yields $16/60 = \mathbf{27\%}$ utilization, and no amount of PHY bandwidth fixes it, because the sender is idle waiting for returns. This is a *buffer* finding, not a protocol finding, and it is the most common surprise in a first D2D bring-up. The transport side lives in [Chiplets CXL and Die to Die](../../04_SoC_and_Chiplet_Architecture/05_IO_and_Chiplets/02_Chiplets_CXL_and_Die_to_Die.md) and [Routing Flow Control and Deadlock](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/02_Routing_Flow_Control_and_Deadlock.md).
 
 ### 16.8 Practical guidance: which issue, and what happens when you mix them
 
@@ -1847,12 +1841,65 @@ Every row is a configuration and integration task with a system-level consequenc
 
 ---
 
+## Design check
+
+Track the transaction identifier, data, permissions and required completions separately for the chosen protocol. Check the transition that actually authorizes a write.
+
+**Read next**
+
+- [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (the mesh, routing, flow control, and deadlock the CHI protocol rides on)
+- [DDR Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) (the memory subordinate at the far end)
+- [GPU Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) & [NPU Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) (coherence *clients* over CXL)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AHB | Advanced High-performance Bus |
+| AI | artificial intelligence |
+| AMBA | Advanced Microcontroller Bus Architecture |
+| APB | Advanced Peripheral Bus |
+| AXI | Advanced eXtensible Interface |
+| CPU | central processing unit |
+| CXL | Compute Express Link |
+| D2D | die-to-die |
+| DDR | double data rate |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| DSE | design-space exploration |
+| FSM | finite-state machine |
+| GB | gigabyte |
+| GHz | gigahertz |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| I/O | input/output |
+| L1 | level-one cache |
+| L2 | level-two cache |
+| LLC | last-level cache |
+| LSQ | load-store queue |
+| MB | megabyte |
+| MESI | Modified, Exclusive, Shared, Invalid |
+| MHz | megahertz |
+| MOESI | Modified, Owned, Exclusive, Shared, Invalid |
+| MSHR | miss status holding register |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| NUMA | non-uniform memory access |
+| OoO | out-of-order |
+| PCIe | Peripheral Component Interconnect Express |
+| PHY | physical-layer interface |
+| RMW | read-modify-write |
+| SoC | system on chip |
+| SRAM | static random-access memory |
+| UCIe | Universal Chiplet Interconnect Express |
+| VN | virtual network |
+
 ## Cross-references
 
-- **Down the stack (what this fabric is built from):** [Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (the mesh topology, credit-based flow control §3, routing/protocol deadlock and virtual networks §4, and the coherent-mesh/CMN realization §7 that CHI rides on; D2D physical layer §8), [AHB_AXI_APB](../../04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) (the AXI4 channels and handshakes ACE extends), [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) & [DDR_Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) (the SN-F memory endpoint), [IC_Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md) (the chiplet/D2D substrate of §7).
-- **Up the stack (what defines the contract this realizes):** [CPU_Architecture](../01_Core_Foundations/01_CPU_Architecture.md) §8 (the SWMR/Data-Value invariants and the MESI/MOESI *state*-count derivation whose *message*-set dual is §1.1 here — this page names and diagrams those same five states as CHI's I/UC/UD/SC/SD in §4.3, and walks their canonical read-miss transaction flow with the `CompAck` ordering handshake in §4.4) and §9 (the consistency model the fabric's ordering honors) — specifically §8.5 for the core-side *latency* of the ping-pong whose *fabric-bandwidth* cost is derived in §3.1, [Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) §8 (the in-cache coherence controller, MSHRs, and inclusion policy on the other side of the snoop; the four-Cs miss taxonomy and 64 B line geometry behind §3.1/§5.1).
-- **Controller dual:** [Cache_Coherence](01_Cache_Coherence.md) owns the transient states/TBEs, same-line races, acknowledgement proof, directory encodings, protocol deadlock, and safety/liveness properties that these fabric transactions must satisfy.
-- **Adjacent / consumers:** [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §5 (the LSQ that enforces per-core ordering the fabric completes), [GPU_Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) & [NPU_Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) (accelerators that become CXL coherence clients, §7), [Xiangshan_CPU_Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a complete core that plugs into such a fabric), [CPU workload and performance methods](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md) §4.4 (the Universal Scalability Law contention term the §3.1 coherence miss feeds; where these scaling models feed system design-space exploration).
+- **Down the stack (what this fabric is built from):** [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (the mesh topology, credit-based flow control §3, routing/protocol deadlock and virtual networks §4, and the coherent-mesh/CMN realization §7 that CHI rides on; D2D physical layer §8), [AHB AXI APB](../../04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) (the AXI4 channels and handshakes ACE extends), [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) & [DDR Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) (the SN-F memory endpoint), [IC Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md) (the chiplet/D2D substrate of §7).
+- **Up the stack (what defines the contract this realizes):** [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md) §8 (the SWMR/Data-Value invariants and the MESI/MOESI *state*-count derivation whose *message*-set dual is §1.1 here — this page names and diagrams those same five states as CHI's I/UC/UD/SC/SD in §4.3, and walks their canonical read-miss transaction flow with the `CompAck` ordering handshake in §4.4) and §9 (the consistency model the fabric's ordering honors) — specifically §8.5 for the core-side *latency* of the ping-pong whose *fabric-bandwidth* cost is derived in §3.1, [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) §8 (the in-cache coherence controller, MSHRs, and inclusion policy on the other side of the snoop; the four-Cs miss taxonomy and 64 B line geometry behind §3.1/§5.1).
+- **Controller dual:** [Cache Coherence](01_Cache_Coherence.md) owns the transient states/TBEs, same-line races, acknowledgement proof, directory encodings, protocol deadlock, and safety/liveness properties that these fabric transactions must satisfy.
+- **Adjacent / consumers:** [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §5 (the LSQ that enforces per-core ordering the fabric completes), [GPU Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) & [NPU Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) (accelerators that become CXL coherence clients, §7), [Xiangshan CPU Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a complete core that plugs into such a fabric), [CPU workload and performance methods](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md) §4.4 (the Universal Scalability Law contention term the §3.1 coherence miss feeds; where these scaling models feed system design-space exploration).
 
 ---
 
@@ -1873,10 +1920,10 @@ Every row is a configuration and integration task with a system-level consequenc
 
 | Direction | Link |
 |---|---|
-| Prerequisite | [CPU_Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (coherence contract §8–§9) |
-| Prerequisite | [Cache_Coherence](01_Cache_Coherence.md) (controller and correctness) |
-| Prerequisite | [AHB_AXI_APB](../../04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) (AXI4 substrate) |
-| Hands off to | [Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (the fabric CHI rides on) |
+| Prerequisite | [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (coherence contract §8–§9) |
+| Prerequisite | [Cache Coherence](01_Cache_Coherence.md) (controller and correctness) |
+| Prerequisite | [AHB AXI APB](../../04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) (AXI4 substrate) |
+| Hands off to | [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (the fabric CHI rides on) |
 | Related | [STA](../../../06_Signoff/01_STA.md) (interconnect timing closure) |
 | Back to Index | [Index](../../../Index.md) |
 

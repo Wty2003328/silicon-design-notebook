@@ -1,5 +1,9 @@
 # Power Reduction Techniques — Matching the Lever to the Term
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A change cuts active power 15% but raises runtime 25%. Does it save active energy?**
+
 ```mermaid
 %%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
 flowchart TD
@@ -15,12 +19,11 @@ flowchart TD
     PG --> RET["retention + isolation + state restore"]
 ```
 
-> **Prerequisites:** [Power Fundamentals](01_Power_Fundamentals.md) (the master power equation, energy-per-op, the alpha-power delay model and the DVFS cube, and the leakage physics — this page *uses* all of it and re-derives none of it), [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (why the design has these power, voltage, and clock boundaries, and which regulator feeds each rail), [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (MOSFET operation, transmission gates, latch structures), [Memory Circuits and Technologies](../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) (the 6T bitcell, static noise margin, bitline capacitance — §6 prices the power modes built on top of them), [static timing analysis (STA)](../06_Signoff/01_STA.md) (setup/hold and time-borrowing).
-> **Hands off to:** [Power Gating, Retention and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) (the switch circuit, sizing, rush-current staging, retention and isolation cells, and the power-down/up sequence behind §4's lever-map entry), [Runtime Power Management and Adaptive V/F](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (the controller, governors, and AVS/AVFS loops that *decide* when to pull the levers of §3), [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) (the language that *encodes* the domains, isolation, retention, and level-shifting this page *designs*), [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (measuring what these techniques claim to save), [Block Activity and Power](02_Block_Activity_and_Power.md) (where the activity factors come from).
+> **Prerequisites** · [Power Fundamentals](01_Power_Fundamentals.md) (the master power equation, energy-per-op, the alpha-power delay model and the DVFS cube, and the leakage physics — this page *uses* all of it and re-derives none of it), [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (why the design has these power, voltage, and clock boundaries, and which regulator feeds each rail), [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (MOSFET operation, transmission gates, latch structures), [Memory Circuits and Technologies](../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) (the 6T bitcell, static noise margin, bitline capacitance — §6 prices the power modes built on top of them), [static timing analysis (STA)](../06_Signoff/01_STA.md) (setup/hold and time-borrowing).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 There is exactly one power equation, and every reduction technique ever invented is an attack on one of its terms:
 
@@ -154,46 +157,17 @@ An element that is transparent at one clock level and opaque at the other is, by
 
 The cell is exactly those two elements — a transparent-low (negative) latch feeding one input of an AND gate:
 
-```tikz
-\begin{document}
-\begin{circuitikz}[scale=1.0]
-  % --- pass gate: conducts while CLK is low ---
-  \draw (0,0) node[left]{EN} -- (1.0,0);
-  \draw (1.0,-0.45) rectangle (2.2,0.45);
-  \node at (1.6,0) {TG};
-  \draw (1.6,0.45) -- (1.6,1.2) node[above]{CLK};
-  \draw (2.2,0) -- (3.9,0);
-  % --- storage node with keeper ---
-  \draw (3.0,0) node[circ]{};
-  \node at (3.0,0.42) {ENL};
-  \draw (3.0,0) -- (3.0,-1.0);
-  \draw (2.4,-1.0) rectangle (3.6,-1.8);
-  \node at (3.0,-1.4) {keeper};
-  % --- AND gate ---
-  \node[and port, anchor=in 1] (a1) at (4.6,0) {};
-  \draw (3.9,0) -- (a1.in 1);
-  \draw (a1.in 2) -- ++(-0.7,0) node[left]{CLK};
-  \draw (a1.out) -- ++(0.7,0) node[right]{GCLK};
-\end{circuitikz}
-\end{document}
-```
+![A low-transparent gate stores the enable before the clock rises](../figures/circuits/clock-gate.png)
 
 The contract of that circuit is one sentence: **`ENL` can only change while `CLK` is low, therefore `GCLK` can only be a clean copy of `CLK` or a clean constant 0.** The transmission gate `TG` conducts when `CLK` is low, so `EN` flows through to the storage node `ENL`; when `CLK` rises the gate opens and the keeper (a cross-coupled inverter pair) holds `ENL` static for the whole high phase. The AND then combines a *static* enable with a live clock, and an AND with one static input cannot glitch. A glitch on `EN` during `CLK = 1` arrives at an opaque gate and simply waits for the falling edge — the runt pulse is structurally unreachable, not merely improbable. Trace the failure the other way and the same figure explains it: delete the `TG` and the keeper, wire `EN` straight to the AND, and every `EN` change during the high phase cuts `GCLK` short.
 
 That is a cycle-accurate rule, so here it is on a cycle-accurate figure. Each tick below is a half clock phase; `EN` is deliberately made to rise in the *middle* of a high phase — the illegal moment:
 
-```wavedrom
-{ "signal": [
-  { "name": "CLK",            "wave": "hhllhhllhh" },
-  { "name": "EN",             "wave": "01........", "node": ".a........" },
-  { "name": "GCLK naive AND", "wave": "010.1.0.1.", "node": ".b........" },
-  { "name": "ENL latched",    "wave": "0.1......." },
-  { "name": "GCLK from ICG",  "wave": "0...1.0.1." }
- ],
- "edge": ["a~>b runt pulse: half-width edge, violates minimum pulse width"],
- "head": {"text": "one tick = one half clock phase; EN changes mid-high-phase"}
-}
-```
+![one tick = one half clock phase; EN changes mid-high-phase](../figures/timing/075-power-reduction-techniques.svg)
+
+one tick = one half clock phase; EN changes mid-high-phase
+
+- `a~>b` runt pulse: half-width edge, violates minimum pulse width
 
 Read the two `GCLK` rows against each other. The naive AND passes `EN`'s mid-phase rise straight through, producing a rising edge and then a falling edge inside a single high phase — an extra clock edge whose timing is set by a data path. Any flop below it may capture on that edge, may violate minimum pulse width and go metastable, and is in any case referenced to an edge that static timing analysis has no arc for. The ICG version holds `ENL` at 0 until the clock falls at tick 2, so the first gated pulse is the *whole* high phase at ticks 4–5: full width, full amplitude, aligned to the source clock. The cost of that guarantee is exactly one phase of latency on the enable — the enable takes effect at the next rising edge after the falling edge that latched it.
 
@@ -624,7 +598,7 @@ The levers are not bolted on at the end; each enters at a specific step, and ret
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -743,6 +717,18 @@ Energy per wire transition: $C V_{DD}^2 = 0.6\ \text{pF} \times 0.64 = 0.384$ pJ
 Partitioning nearly doubles the saving. It also *reduces* the encoder cost — eight 8-input majority voters are smaller and much faster than one 64-input voter, which on a 64-bit bus would sit on the critical path of the transmitter. The only thing partitioning costs is seven extra wires (8 flags instead of 1) on a route where wire tracks are the scarce resource; their switching energy is already inside the 15.8 %. The engineering judgment is therefore about routing resource, not power: if the channel has the tracks, partition; if it does not, the monolithic code recovers barely 8 % and may not justify the voter at all.
 
 ---
+
+## Design check
+
+At fixed work the ratio is 0.85 × 1.25 = 1.0625. Active energy rises 6.25%. Include any changed idle residency before making a system decision.
+
+**Read next**
+
+- [Power Gating, Retention and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) (the switch circuit, sizing, rush-current staging, retention and isolation cells, and the power-down/up sequence behind §4's lever-map entry)
+- [Runtime Power Management and Adaptive V/F](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (the controller, governors, and AVS/AVFS loops that *decide* when to pull the levers of §3)
+- [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) (the language that *encodes* the domains, isolation, retention, and level-shifting this page *designs*)
+- [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (measuring what these techniques claim to save)
+- [Block Activity and Power](02_Block_Activity_and_Power.md) (where the activity factors come from)
 
 ## Cross-references
 

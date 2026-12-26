@@ -1,5 +1,9 @@
 # Fixed-Point and DSP Hardware — turning a signal-processing algorithm into a datapath that closes timing
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Can an eight-bit signed accumulator sum sixteen arbitrary signed eight-bit samples without overflow?**
+
 ```mermaid
 %%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
 flowchart TD
@@ -14,13 +18,11 @@ flowchart TD
     BUDGET -.-> CMP
 ```
 
-> **Prerequisites:** [Adders_and_Multipliers](03_Adders_and_Multipliers.md) (the carry-save accumulator, the Booth-plus-tree multiplier, and the delay/area cost of a multiply — this page decides *how many* of them you buy), [Arithmetic_and_Memory_RTL](../03_Frontend_RTL_and_Verification/16_Arithmetic_and_Memory_RTL.md) (Q-format alignment rules, the saturating-add cell, the rounding modes, and RAM inference — those are the primitives; this page builds algorithms out of them).
-> **Hands off to:** [Floating_Point](04_Floating_Point.md) (when the dynamic-range analysis of §1 says no fixed word length works, and for the floating-point versions of the divide/root/elementary-function algorithms in §7–§8), [Sparsity_Quantization_and_Compression](../01_Architecture_and_PPA/03_NPU_Architecture/02_Mapping_and_Memory/02_Sparsity_Quantization_and_Compression.md) (INT8/INT4 neural-network quantization is this page's number-format engineering applied to weights and activations — §11).
-> **Abbreviation key — return as needed:** analog-to-digital converter (ADC); block floating point (BFP); canonical signed digit (CSD); cascaded integrator-comb (CIC); decimation in time (DIT); direct form II transposed (DF2T); digital signal processing (DSP); fan-out-of-four inverter delay (FO4); fast Fourier transform (FFT); finite impulse response (FIR); gate equivalent, the area of one two-input NAND (GE); infinite impulse response (IIR); least-significant bit (LSB); multiply-accumulate (MAC); numerically controlled oscillator (NCO); orthogonal frequency-division multiplexing (OFDM); radix-2 single-path delay feedback (R2SDF); root mean square (RMS); read-only memory (ROM); signal-to-noise ratio (SNR); static random-access memory (SRAM); static timing analysis (STA); unit in the last place (ULP).
+> **Prerequisites** · [Adders and Multipliers](03_Adders_and_Multipliers.md) (the carry-save accumulator, the Booth-plus-tree multiplier, and the delay/area cost of a multiply — this page decides *how many* of them you buy), [Arithmetic and Memory RTL](../03_Frontend_RTL_and_Verification/16_Arithmetic_and_Memory_RTL.md) (Q-format alignment rules, the saturating-add cell, the rounding modes, and RAM inference — those are the primitives; this page builds algorithms out of them).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 You will not be hired as a "DSP person," and you will still write this hardware. A camera pipeline has a lens-shading correction, a demosaic filter, and a tone curve — all fixed-point datapaths. A power-management block has a current-sense filter and a proportional-integral controller — a fixed-point IIR. A radio has a decimator, an automatic gain control loop, and an FFT. A neural-network accelerator has an INT8 multiply-accumulate array feeding a requantizer. A motor drive has a Clarke/Park transform, which is a rotation, which is CORDIC. Every one of these is the same engineering problem wearing a different hat: **you were handed an algorithm defined over the real numbers, and you must ship a circuit that computes it in a finite number of bits, at a stated sample rate, with an error you can defend in a review.**
 
@@ -28,7 +30,7 @@ The failure mode when engineers skip this material is specific and recognizable.
 
 The specific skill this page teaches is: **take a floating-point reference model and a specification, and produce a bit-exact fixed-point RTL implementation together with a proven error bound.** "Proven" means you can say, in a design review, "the output signal-to-noise ratio is at least 84 dB, here is the noise budget by stage, the accumulator cannot overflow because $\|h\|_1 = 1.168$ and I carry one guard bit, and the RTL matches a bit-exact Python model on every one of these directed corner vectors." That sentence is the deliverable. Everything below is how to earn the right to say it.
 
-The page assumes the *primitives* are already understood. Q-format notation, the saturating add cell, round-half-up versus round-half-to-even, and RAM inference live in [Arithmetic_and_Memory_RTL](../03_Frontend_RTL_and_Verification/16_Arithmetic_and_Memory_RTL.md); the adder and multiplier structures live in [Adders_and_Multipliers](03_Adders_and_Multipliers.md). What is new here is everything at the level above: *choosing* the format, *propagating* the error, *sizing* the accumulator, and *folding* the algorithm onto a number of arithmetic units chosen from the ratio of clock rate to sample rate.
+The page assumes the *primitives* are already understood. Q-format notation, the saturating add cell, round-half-up versus round-half-to-even, and RAM inference live in [Arithmetic and Memory RTL](../03_Frontend_RTL_and_Verification/16_Arithmetic_and_Memory_RTL.md); the adder and multiplier structures live in [Adders and Multipliers](03_Adders_and_Multipliers.md). What is new here is everything at the level above: *choosing* the format, *propagating* the error, *sizing* the accumulator, and *folding* the algorithm onto a number of arithmetic units chosen from the ratio of clock rate to sample rate.
 
 Read the opening figure as a contract. The float reference defines intent; the specification defines the error you may commit; word-length selection turns the specification into integers; the bit-exact model freezes every rounding decision so that the RTL has something to be *equal to*; the architecture step decides how much silicon computes it; and the comparison step proves the whole chain. Skip the bit-exact model and the final comparison degenerates into "the RTL is within a few percent of the float model, probably fine," which is not a signoff criterion — it is a hope.
 
@@ -346,21 +348,13 @@ The required arithmetic throughput is $32 \times 10\times10^6 = 320$ million mul
 
 The folded schedule looks like this in time:
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",     "wave": "p........." },
-  { "name": "x_valid", "wave": "010.......", "node": ".a........" },
-  { "name": "tap_idx", "wave": "x33333333x", "data": ["0","1","2","3","4","5","6","7"] },
-  { "name": "mac_en",  "wave": "01.......0" },
-  { "name": "acc",     "wave": "x444444445", "data": ["p0","+p1","+p2","+p3","+p4","+p5","+p6","+p7","hold"] },
-  { "name": "y_valid", "wave": "0........1", "node": ".........b" }
- ],
- "edge": ["a~>b F clocks per output sample"],
- "head": {"text": "Time-multiplexed FIR: one MAC unit, fold factor F = 8, one output every 8 clocks"}
-}
-```
+![Time-multiplexed FIR: one MAC unit, fold factor F = 8, one output every 8 clocks](../figures/timing/022-dsp-and-fixed-point-hardware.svg)
 
-The contract of that waveform: `x_valid` marks the arrival of one input sample; for the next $F$ clocks the address generator walks `tap_idx` across the coefficient ROM and the delay-line RAM, the MAC accumulates one product per clock, and `y_valid` marks the completed output. The trade it illustrates is exact: the multiplier is busy $F$ of every $f_{\text{clk}}/f_s$ clocks, so utilization is $F\cdot f_s/f_{\text{clk}}$, and the maximum supportable sample rate is $f_{\text{clk}}/F$. The failure it warns about is the boundary case — if a new `x_valid` arrives before `y_valid`, the delay-line RAM is being written while the previous output is still reading it, and you need either a second bank or a guaranteed gap. That is a flow-control problem, handled with the ready/valid discipline of [Flow_Control_and_FIFOs](../03_Frontend_RTL_and_Verification/15_Flow_Control_and_FIFOs.md).
+Time-multiplexed FIR: one MAC unit, fold factor F = 8, one output every 8 clocks
+
+- `a~>b` F clocks per output sample
+
+The contract of that waveform: `x_valid` marks the arrival of one input sample; for the next $F$ clocks the address generator walks `tap_idx` across the coefficient ROM and the delay-line RAM, the MAC accumulates one product per clock, and `y_valid` marks the completed output. The trade it illustrates is exact: the multiplier is busy $F$ of every $f_{\text{clk}}/f_s$ clocks, so utilization is $F\cdot f_s/f_{\text{clk}}$, and the maximum supportable sample rate is $f_{\text{clk}}/F$. The failure it warns about is the boundary case — if a new `x_valid` arrives before `y_valid`, the delay-line RAM is being written while the previous output is still reading it, and you need either a second bank or a guaranteed gap. That is a flow-control problem, handled with the ready/valid discipline of [Flow Control and FIFOs](../03_Frontend_RTL_and_Verification/15_Flow_Control_and_FIFOs.md).
 
 Area figures below use library-typical order-of-magnitude values — 16×16 signed multiplier ≈ 2000 GE, 40-bit adder ≈ 250 GE, flop ≈ 5.5 GE/bit — and are meant for *ratios*, not for a datasheet.
 
@@ -372,9 +366,9 @@ Area figures below use library-typical order-of-magnitude values — 16×16 sign
 | Semi-parallel, fold ×16 ($P=2$) | 2 | 16 | 31.2 MSa/s | 32% | ≈ 5.4 kGE | ≈ 20 clk | 1 kbit RAM + 512 b ROM | 3× rate headroom wanted |
 | Time-multiplexed, single MAC | 1 | 32 | 15.6 MSa/s | 64% | ≈ 3.0 kGE | ≈ 36 clk | 1 kbit RAM + 512 b ROM | minimum area, spec met |
 
-The single-MAC design is **53× smaller** than the fully parallel transposed one and meets the specification with 56% margin. That factor is not a rounding error in a PPA review; it is the difference between a block you can afford and one you cannot. The fully parallel design runs its 64 multipliers 2% of the time, meaning 98% of the most expensive silicon in the block is idle — and idle multipliers still leak, so the power argument points the same way ([Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) for the clock-gating and power-gating that partially recover it).
+The single-MAC design is **53× smaller** than the fully parallel transposed one and meets the specification with 56% margin. That factor is not a rounding error in a PPA review; it is the difference between a block you can afford and one you cannot. The fully parallel design runs its 64 multipliers 2% of the time, meaning 98% of the most expensive silicon in the block is idle — and idle multipliers still leak, so the power argument points the same way ([Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) for the clock-gating and power-gating that partially recover it).
 
-The **systolic** variant deserves its own note because its motivation is different from the others. A systolic FIR places a register between *every* multiplier and its adder and lets the input propagate as a wavefront, so no signal travels more than one cell per clock: there is no broadcast net and no long adder chain, only nearest-neighbor connections. Its throughput equals the fully parallel form's, its area is slightly higher (two extra register ranks per cell), and its latency is roughly $2N$ clocks. You choose it not for arithmetic reasons but for *physical* ones — a locally connected array places and routes at a higher frequency than a design with a 64-way broadcast, which is exactly the argument that produces systolic arrays in NPUs ([Systolic_Spatial_and_Vector_Dataflows](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/02_Systolic_Spatial_and_Vector_Dataflows.md)).
+The **systolic** variant deserves its own note because its motivation is different from the others. A systolic FIR places a register between *every* multiplier and its adder and lets the input propagate as a wavefront, so no signal travels more than one cell per clock: there is no broadcast net and no long adder chain, only nearest-neighbor connections. Its throughput equals the fully parallel form's, its area is slightly higher (two extra register ranks per cell), and its latency is roughly $2N$ clocks. You choose it not for arithmetic reasons but for *physical* ones — a locally connected array places and routes at a higher frequency than a design with a 64-way broadcast, which is exactly the argument that produces systolic arrays in NPUs ([Systolic Spatial and Vector Dataflows](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/02_Systolic_Spatial_and_Vector_Dataflows.md)).
 
 **Selection boundary.** Folding is free performance only while $f_{\text{clk}}/f_s \ge$ the required MACs per sample. When that ratio approaches 1 — a 500 MSa/s channelizer on a 600 MHz clock — folding is impossible and you are back to full parallelism, at which point the transposed or systolic forms are the only ones that close timing.
 
@@ -918,21 +912,13 @@ flowchart LR
 
 The load-bearing detail is the **two banks**. An in-place radix-2 butterfly at stage $s$ reads the pair of addresses that differ only in bit $s$, so if the bank select is the exclusive-OR of the address bits, the two operands always land in different banks and both reads happen in one cycle. Get that wrong and every butterfly serializes its two reads on one bank.
 
-Then count the accesses honestly, because this is where the cycle budget is usually mis-quoted. A butterfly is **two reads and two writes** — four accesses. Two *single-port* banks supply two accesses per cycle, so a butterfly takes **two** cycles and a transform takes $N\log_2 N$ cycles. Only with two **1R1W** banks, at roughly 1.6–1.9× the area per bit of a 1RW macro ([Memory_Circuits_and_Technologies](06_Memory_Circuits_and_Technologies.md)), does the read pair and the write pair overlap and give one butterfly per cycle, $\frac N2\log_2 N$ cycles per transform. Production engines pay for 1R1W, and the rest of this section assumes it; if you are costing a design with 1RW macros, double every memory-based cycle count below.
+Then count the accesses honestly, because this is where the cycle budget is usually mis-quoted. A butterfly is **two reads and two writes** — four accesses. Two *single-port* banks supply two accesses per cycle, so a butterfly takes **two** cycles and a transform takes $N\log_2 N$ cycles. Only with two **1R1W** banks, at roughly 1.6–1.9× the area per bit of a 1RW macro ([Memory Circuits and Technologies](06_Memory_Circuits_and_Technologies.md)), does the read pair and the write pair overlap and give one butterfly per cycle, $\frac N2\log_2 N$ cycles per transform. Production engines pay for 1R1W, and the rest of this section assumes it; if you are costing a design with 1RW macros, double every memory-based cycle count below.
 
 **Pipelined delay-feedback (R2SDF).** One butterfly per stage, $\log_2 N$ stages, each with a feedback shift register that holds $N/2^{s+1}$ words. Data streams through at one sample per clock.
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",       "wave": "p..........." },
-  { "name": "in",        "wave": "33333333xxxx", "data": ["x0","x1","x2","x3","x4","x5","x6","x7"] },
-  { "name": "bf_active", "wave": "0...1...0..." },
-  { "name": "fifo_wr",   "wave": "3...4...x...", "data": ["x0..x3 stored","b0..b3 stored"] },
-  { "name": "out",       "wave": "x...5...4...", "data": ["a0..a3 = x + x4","W times b0..b3"] }
- ],
- "head": {"text": "R2SDF stage 1 for N=8: fill 4, butterfly 4, drain 4 — one sample per clock, butterfly busy half the time"}
-}
-```
+![R2SDF stage 1 for N=8: fill 4, butterfly 4, drain 4 — one sample per clock, butterfly busy half the time](../figures/timing/023-dsp-and-fixed-point-hardware.svg)
+
+R2SDF stage 1 for N=8: fill 4, butterfly 4, drain 4 — one sample per clock, butterfly busy half the time
 
 Read the contract: for the first $N/2$ clocks the stage merely loads its feedback FIFO; for the next $N/2$ it computes both butterfly outputs, emitting the sum immediately and pushing the difference back into the FIFO; then it drains those differences through the twiddle multiplier. Every stage does this at its own scale, so the pipeline accepts one sample per clock forever and produces one transform every $N$ clocks. The trade the waveform exposes is **50% butterfly utilization** — the adder is idle during fill and drain — which is exactly what radix-$2^2$ and radix-4 variants improve. The failure it warns about is the gap: if the input stream stalls mid-frame, every stage's FIFO occupancy must stall coherently, so the enable must be global.
 
@@ -1015,7 +1001,7 @@ The sign-matched vector deserves emphasis. It is trivially constructible from th
 
 ### 10.3 Assertions and formal
 
-Immediate and concurrent assertions ([Assertions_and_Coverage](../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md)) turn the invariants above into always-on checks:
+Immediate and concurrent assertions ([Assertions and Coverage](../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md)) turn the invariants above into always-on checks:
 
 ```systemverilog
 // 1. The saturation flag is exactly the out-of-range condition -- not "usually".
@@ -1042,7 +1028,7 @@ assert property (@(posedge clk) (wide_a <= wide_b) |-> (sat_round(wide_a) <= sat
 
 Assertion 3 is the pattern worth internalizing. Sizing an accumulator from $\|h\|_1$ is a *claim*; a shadow register two bits wider, checked for sign-extension in its top bits, converts that claim into a continuously monitored invariant with no cost in synthesized hardware.
 
-Formal verification ([Formal_Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md)) is a poor fit for a 64-tap filter — the state space is enormous — but an excellent fit for the *cells*. A combinational round-and-saturate block with an 18-bit output is small enough to prove exhaustively equivalent to a reference expression, and once proven it never needs simulation coverage again. The productive split is: **prove the arithmetic cells formally, simulate the datapath that composes them.**
+Formal verification ([Formal Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md)) is a poor fit for a 64-tap filter — the state space is enormous — but an excellent fit for the *cells*. A combinational round-and-saturate block with an 18-bit output is small enough to prove exhaustively equivalent to a reference expression, and once proven it never needs simulation coverage again. The productive split is: **prove the arithmetic cells formally, simulate the datapath that composes them.**
 
 Finally, coverage. The two bins that matter and that nobody writes by default are (a) *did the accumulator ever come within one bit of its declared maximum?* — if not, the guard-bit budget is either untested or over-provisioned, and either finding is actionable — and (b) *did the rounding tie case ever occur?* Round-half-to-even and round-half-up differ only on exact ties, so a regression that never hits a tie has not distinguished them.
 
@@ -1070,7 +1056,7 @@ The correspondences are one-to-one:
 | **per-channel** scale | §1's word-length selection performed independently per output channel, because each channel's weight range differs |
 | **per-group / MX formats** (a shared exponent for 32 weights) | **block floating point**, §9.6 — the same mechanism the FFT uses for dynamic range |
 | INT32 accumulator | §3.2's guard-bit derivation |
-| requantization to INT8 after the accumulator | the multiply → round → saturate pipeline of [Arithmetic_and_Memory_RTL](../03_Frontend_RTL_and_Verification/16_Arithmetic_and_Memory_RTL.md) |
+| requantization to INT8 after the accumulator | the multiply → round → saturate pipeline of [Arithmetic and Memory RTL](../03_Frontend_RTL_and_Verification/16_Arithmetic_and_Memory_RTL.md) |
 | clipping / outlier handling | saturation strategy, §3.1 |
 
 **The accumulator width argument, done explicitly.** An INT8 × INT8 product spans $[-128\cdot127,\ 128\cdot128] = [-16256,\ 16384]$, which needs 16 signed bits. Accumulating $K$ such products over a reduction dimension of length $K$ requires, by the $L_1$ bound with unit coefficients,
@@ -1083,11 +1069,11 @@ For $K = 1024$ — a typical transformer feed-forward reduction — that is $16 
 
 **The requantization step, done explicitly.** After the INT32 accumulation, the result must return to INT8 for the next layer. The exact operation is multiply by $M = s_x s_w / s_y$, add the output zero point, round, and saturate. $M$ is a real number in $(0,1)$ known at compile time, so it is decomposed once as $M = 2^{-e}M_0$ with $M_0 \in [0.5, 1)$ held in Q0.31, and the runtime cost is one 32×32 multiply and one arithmetic shift — §1.1's rescale, with the shift amount and multiplier baked in by the compiler.
 
-**Where the analogy stops.** Two things genuinely differ. First, the scales are *calibrated from data* rather than derived from a specification: you run the network on representative inputs, observe the distribution at each tensor, and choose $s$ to minimize some error criterion, which is an optimization problem with no closed form. Second, real weight and activation distributions have **outliers** that violate the uniform-noise assumption badly — a handful of activation channels in a transformer have ranges 100× the median, so a per-tensor scale wastes almost all of the integer range on values that never occur. That is the failure that motivates per-channel scaling, group-wise scaling, and the outlier-migration techniques; and at INT4, where the 6.02 dB/bit rule allows only 24 dB of SNR, group-wise block floating point stops being an optimization and becomes mandatory. The full treatment — including sparsity, mixed precision, and the compression formats that ride alongside — is in [Sparsity_Quantization_and_Compression](../01_Architecture_and_PPA/03_NPU_Architecture/02_Mapping_and_Memory/02_Sparsity_Quantization_and_Compression.md).
+**Where the analogy stops.** Two things genuinely differ. First, the scales are *calibrated from data* rather than derived from a specification: you run the network on representative inputs, observe the distribution at each tensor, and choose $s$ to minimize some error criterion, which is an optimization problem with no closed form. Second, real weight and activation distributions have **outliers** that violate the uniform-noise assumption badly — a handful of activation channels in a transformer have ranges 100× the median, so a per-tensor scale wastes almost all of the integer range on values that never occur. That is the failure that motivates per-channel scaling, group-wise scaling, and the outlier-migration techniques; and at INT4, where the 6.02 dB/bit rule allows only 24 dB of SNR, group-wise block floating point stops being an optimization and becomes mandatory. The full treatment — including sparsity, mixed precision, and the compression formats that ride alongside — is in [Sparsity Quantization and Compression](../01_Architecture_and_PPA/03_NPU_Architecture/02_Mapping_and_Memory/02_Sparsity_Quantization_and_Compression.md).
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1270,12 +1256,49 @@ Angle ROM: 17 entries × 22 bits = 374 bits, negligible. Latency 17 clocks, thro
 
 ---
 
+## Design check
+
+The range is −2048 through 2032. Twelve signed bits cover it. Specify rounding or saturation separately if the output must return to eight bits.
+
+**Read next**
+
+- [Floating Point](04_Floating_Point.md) (when the dynamic-range analysis of §1 says no fixed word length works, and for the floating-point versions of the divide/root/elementary-function algorithms in §7–§8)
+- [Sparsity Quantization and Compression](../01_Architecture_and_PPA/03_NPU_Architecture/02_Mapping_and_Memory/02_Sparsity_Quantization_and_Compression.md) (INT8/INT4 neural-network quantization is this page's number-format engineering applied to weights and activations — §11)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ADC | analog-to-digital converter |
+| BFP | block floating point |
+| CIC | cascaded integrator-comb |
+| CSD | canonical signed digit |
+| DF2T | direct form II transposed |
+| DIT | decimation in time |
+| DSP | digital signal processing |
+| FFT | fast Fourier transform |
+| FIR | finite impulse response |
+| FO4 | fan-out-of-four inverter delay |
+| GE | gate equivalent, the area of one two-input NAND |
+| IIR | infinite impulse response |
+| LSB | least-significant bit |
+| MAC | multiply-accumulate |
+| NCO | numerically controlled oscillator |
+| OFDM | orthogonal frequency-division multiplexing |
+| R2SDF | radix-2 single-path delay feedback |
+| RMS | root mean square |
+| ROM | read-only memory |
+| SNR | signal-to-noise ratio |
+| SRAM | static random-access memory |
+| STA | static timing analysis |
+| ULP | unit in the last place |
+
 ## Cross-references
 
-- **Down the stack (what this consumes):** [Adders_and_Multipliers](03_Adders_and_Multipliers.md) (the multiplier whose cost drives every folding decision in §4, the carry-save accumulator behind the MAC, and the prefix adder in the transposed-FIR critical path), [Arithmetic_and_Memory_RTL](../03_Frontend_RTL_and_Verification/16_Arithmetic_and_Memory_RTL.md) (Q-format alignment, the saturating-add cell of §3, the rounding modes of §2, and the RAM/ROM inference every folded design in §4.5 depends on), [Logic_Building_Blocks](02_Logic_Building_Blocks.md) (the barrel shifter that makes an iterative CORDIC cost more than a pipelined one, and the comparator behind the block-floating-point max detector), [Memory_Circuits_and_Technologies](06_Memory_Circuits_and_Technologies.md) (single- versus dual-port SRAM area, which is what the FFT two-bank addressing scheme of §9.3 is buying).
-- **Up the stack (what consumes this):** [Sparsity_Quantization_and_Compression](../01_Architecture_and_PPA/03_NPU_Architecture/02_Mapping_and_Memory/02_Sparsity_Quantization_and_Compression.md) (INT8/INT4 affine quantization, per-channel scaling, and microscaling block formats — §11 shows they are this page's §1, §3, and §9.6), [Systolic_Spatial_and_Vector_Dataflows](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/02_Systolic_Spatial_and_Vector_Dataflows.md) (the systolic FIR of §4.5 generalized to a two-dimensional MAC array), [NPU_Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) (the MAC array and its accumulator width), [Assertions_and_Coverage](../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md) and [Formal_Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) (the saturation-flag, no-overflow, and monotonicity properties of §10.3).
-- **Adjacent:** [Floating_Point](04_Floating_Point.md) (what to do when §1's dynamic-range analysis says no single fixed point works; also the SRT/Goldschmidt division and elementary-function machinery that §7–§8 only sketch), [Flow_Control_and_FIFOs](../03_Frontend_RTL_and_Verification/15_Flow_Control_and_FIFOs.md) (the valid/ready discipline a folded datapath needs at its boundaries), [RTL_Design_Patterns](../03_Frontend_RTL_and_Verification/14_RTL_Design_Patterns.md) (the address generators and FSMs that drive folded arithmetic), [Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (clock gating an under-utilized parallel datapath, and why folding beats gating), [STA](../06_Signoff/01_STA.md) (where the iteration bound of §6.1 shows up as an unfixable loop violation).
-- **Section index:** [00_Index](00_Index.md). **Vocabulary:** [Glossary](../Glossary.md). **Where this sits in the whole map:** [Concept_Dependency_Map](../Concept_Dependency_Map.md).
+- **Down the stack (what this consumes):** [Adders and Multipliers](03_Adders_and_Multipliers.md) (the multiplier whose cost drives every folding decision in §4, the carry-save accumulator behind the MAC, and the prefix adder in the transposed-FIR critical path), [Arithmetic and Memory RTL](../03_Frontend_RTL_and_Verification/16_Arithmetic_and_Memory_RTL.md) (Q-format alignment, the saturating-add cell of §3, the rounding modes of §2, and the RAM/ROM inference every folded design in §4.5 depends on), [Logic Building Blocks](02_Logic_Building_Blocks.md) (the barrel shifter that makes an iterative CORDIC cost more than a pipelined one, and the comparator behind the block-floating-point max detector), [Memory Circuits and Technologies](06_Memory_Circuits_and_Technologies.md) (single- versus dual-port SRAM area, which is what the FFT two-bank addressing scheme of §9.3 is buying).
+- **Up the stack (what consumes this):** [Sparsity Quantization and Compression](../01_Architecture_and_PPA/03_NPU_Architecture/02_Mapping_and_Memory/02_Sparsity_Quantization_and_Compression.md) (INT8/INT4 affine quantization, per-channel scaling, and microscaling block formats — §11 shows they are this page's §1, §3, and §9.6), [Systolic Spatial and Vector Dataflows](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/02_Systolic_Spatial_and_Vector_Dataflows.md) (the systolic FIR of §4.5 generalized to a two-dimensional MAC array), [NPU Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) (the MAC array and its accumulator width), [Assertions and Coverage](../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md) and [Formal Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) (the saturation-flag, no-overflow, and monotonicity properties of §10.3).
+- **Adjacent:** [Floating Point](04_Floating_Point.md) (what to do when §1's dynamic-range analysis says no single fixed point works; also the SRT/Goldschmidt division and elementary-function machinery that §7–§8 only sketch), [Flow Control and FIFOs](../03_Frontend_RTL_and_Verification/15_Flow_Control_and_FIFOs.md) (the valid/ready discipline a folded datapath needs at its boundaries), [RTL Design Patterns](../03_Frontend_RTL_and_Verification/14_RTL_Design_Patterns.md) (the address generators and FSMs that drive folded arithmetic), [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (clock gating an under-utilized parallel datapath, and why folding beats gating), [STA](../06_Signoff/01_STA.md) (where the iteration bound of §6.1 shows up as an unfixable loop violation).
+- **Section index:** [00 Index](00_Index.md). **Vocabulary:** [Glossary](../Glossary.md). **Where this sits in the whole map:** [Concept Dependency Map](../Concept_Dependency_Map.md).
 
 ---
 

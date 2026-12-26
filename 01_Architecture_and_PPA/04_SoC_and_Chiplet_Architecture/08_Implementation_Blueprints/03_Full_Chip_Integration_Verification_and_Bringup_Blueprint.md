@@ -1,8 +1,10 @@
 # Full-Chip Integration, Verification, and Bring-up Blueprint
 
-> **Abbreviation key:** system on chip (SoC); central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); artificial intelligence (AI); double data rate (DDR); network on chip (NoC); quality of service (QoS); input-output memory management unit (IOMMU); service-level objective (SLO); Unified Power Format (UPF); Common Power Format (CPF); clock-domain crossing (CDC); reset-domain crossing (RDC); error-correcting code (ECC); Joint Test Action Group debug (JTAG); read-only memory (ROM); serializer/deserializer (SerDes).
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-## 0. Purpose and design ideology
+**A newly integrated chip never reaches firmware. What can you observe before software runs?**
+
+## 0. Design goals and constraints
 
 Full-chip integration is where locally correct blocks encounter incompatible assumptions. A CPU may expect probes during debug halt; an accelerator may power down with DMA outstanding; a bridge may drop an error attribute; firmware may program an address before its target clock exists. The full-chip design ideology is **generate shared truth, verify composed behavior, and bring up by dependency order**.
 
@@ -197,5 +199,32 @@ A full-chip architecture is ready for implementation/tapeout review when:
 ← [NoC/QoS/I/O/Chiplet Blueprint](02_NoC_QoS_IO_and_Chiplet_Integration_Blueprint.md) · [SoC/Chiplet Blueprint Index](00_Index.md)
 
 ---
+
+## Design check
+
+Establish a sequence of observable milestones from supplies, clock and reset to the first fetch and memory response. Find the earliest absent event.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| CDC | clock-domain crossing |
+| CPF | Common Power Format |
+| CPU | central processing unit |
+| DDR | double data rate |
+| ECC | error-correcting code |
+| GPU | graphics processing unit |
+| IOMMU | input-output memory management unit |
+| JTAG | Joint Test Action Group debug |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| QoS | quality of service |
+| RDC | reset-domain crossing |
+| ROM | read-only memory |
+| SerDes | serializer/deserializer |
+| SLO | service-level objective |
+| SoC | system on chip |
+| UPF | Unified Power Format |
 
 ⬅ prev [SoC NoC, QoS, I/O, and Chiplet-Integration Blueprint](02_NoC_QoS_IO_and_Chiplet_Integration_Blueprint.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md)

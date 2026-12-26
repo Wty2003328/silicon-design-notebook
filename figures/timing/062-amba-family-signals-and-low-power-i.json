@@ -1,0 +1,42 @@
+{
+  "signal": [
+    {
+      "name": "CLK",
+      "wave": "p........."
+    },
+    {
+      "name": "QACTIVE",
+      "wave": "1........."
+    },
+    {
+      "name": "QREQn",
+      "wave": "1.0...1..."
+    },
+    {
+      "name": "QACCEPTn",
+      "wave": "1........."
+    },
+    {
+      "name": "QDENY",
+      "wave": "0...1...0."
+    },
+    {
+      "name": "state",
+      "wave": "3.4.7.8.3.",
+      "data": [
+        "Q_RUN",
+        "Q_REQUEST",
+        "Q_DENIED",
+        "Q_CONTINUE",
+        "Q_RUN"
+      ]
+    },
+    {
+      "name": "CLK_dev",
+      "wave": "p........."
+    }
+  ],
+  "head": {
+    "text": "Denied quiescence: the device refuses, the clock never stops, and the channel returns to Q_RUN"
+  }
+}

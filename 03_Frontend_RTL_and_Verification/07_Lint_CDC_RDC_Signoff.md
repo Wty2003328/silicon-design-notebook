@@ -1,18 +1,21 @@
 # Lint, CDC, and RDC Signoff — Proving Structural Bug Classes Absent Without Simulation
 
-> **Prerequisites:** [RTL_Design_Methodology](01_RTL_Design_Methodology.md) (RTL-as-a-contract, the inferred-latch derivation), [Async_Design_and_CDC](06_Async_Design_and_CDC.md) (the metastability / MTBF / synchronizer *physics* this page proves you applied).
-> **Hands off to:** [Assertions_and_Coverage](09_Assertions_and_Coverage.md) (SVA for CDC protocol checks), [Formal_Verification](12_Formal_Verification.md) (formal CDC), and dynamic verification ([UVM_Methodology](10_UVM_Methodology.md), [Gate_Level_Sim_and_Emulation](13_Gate_Level_Sim_and_Emulation.md)).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A crossing report recognizes two synchronizer flops. What failure could remain?**
+
+> **Prerequisites** · [RTL Design Methodology](01_RTL_Design_Methodology.md) (RTL-as-a-contract, the inferred-latch derivation), [Async Design and CDC](06_Async_Design_and_CDC.md) (the metastability / MTBF / synchronizer *physics* this page proves you applied).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Dynamic verification is a **search**: a test finds a bug only if the stimulus happens to drive the input that exposes it, and only if the simulator's semantics even *model* the failure. Two whole categories of hardware bug slip through both filters at once:
 
 - **Failures whose physics simulation does not model.** A missing two-flop synchronizer on one of 400 clock crossings passes *every* RTL test, because RTL simulation treats an asynchronous crossing as a zero-delay clean wire — metastability simply does not exist in the model. The design then fails intermittently in silicon, on a mean-time-between-failures measured in hours-to-years. There is no stimulus that reproduces it in the testbench.
 - **Structural defects no test happens to exercise.** An inferred latch that holds only on an un-assigned code path, a bus bit that is silently truncated, a net with two drivers — these are legal, compilable RTL. Simulation catches them only if a test drives the exact combination that reveals them, which coverage almost never guarantees.
 
-**Static signoff** attacks both by abandoning stimulus entirely. It analyzes the *structure* of the RTL — the elaborated graph, the clocks, the reset domains — and **proves a property over all inputs and all paths at once**: lint proves the RTL falls inside the safe synthesizable subset, CDC proves every clock crossing is correctly synchronized, RDC proves every reset crossing is safe. Because these classes are un-searchable, static proof is not a cheaper alternative to simulation — for these bugs it is the *only sound* method, and it is a hard gate to tape-out. This page is the theory of why that is true and the methodology for discharging it; the underlying metastability physics lives in [Async_Design_and_CDC](06_Async_Design_and_CDC.md) and is not re-derived here.
+**Static signoff** attacks both by abandoning stimulus entirely. It analyzes the *structure* of the RTL — the elaborated graph, the clocks, the reset domains — and **proves a property over all inputs and all paths at once**: lint proves the RTL falls inside the safe synthesizable subset, CDC proves every clock crossing is correctly synchronized, RDC proves every reset crossing is safe. Because these classes are un-searchable, static proof is not a cheaper alternative to simulation — for these bugs it is the *only sound* method, and it is a hard gate to tape-out. This page is the theory of why that is true and the methodology for discharging it; the underlying metastability physics lives in [Async Design and CDC](06_Async_Design_and_CDC.md) and is not re-derived here.
 
 ---
 
@@ -35,7 +38,7 @@ $$
 
 By Rice's theorem, exact detection of nontrivial semantic properties is undecidable, so no terminating tool can be simultaneously sound, complete, and general. Signoff tools deliberately **choose soundness and sacrifice completeness**: they over-approximate, never miss a real crossing, and pay with false positives. That single choice explains the entire methodology downstream — the tool is *loud on purpose*, and the resulting waiver list (§6) is the price of never missing.
 
-**Why "prove absence" strictly dominates "search with tests" for the metastability class.** The event that triggers a metastable capture is not a digital input at all — it is an analog timing coincidence with a per-cycle probability so small that the MTBF is *years* (model in [Async_Design_and_CDC](06_Async_Design_and_CDC.md) §2). No finite simulation samples a years-mean continuous-time event, and the event is not in the RTL model to begin with. For this class, search is not merely incomplete — it is **structurally blind**: *no* stimulus makes an unsynchronized crossing fail in RTL simulation. The only sound signoff is to prove, structurally, that the synchronizer is present. Hold this one idea and the rest of the page is its consequences.
+**Why "prove absence" strictly dominates "search with tests" for the metastability class.** The event that triggers a metastable capture is not a digital input at all — it is an analog timing coincidence with a per-cycle probability so small that the MTBF is *years* (model in [Async Design and CDC](06_Async_Design_and_CDC.md) §2). No finite simulation samples a years-mean continuous-time event, and the event is not in the RTL model to begin with. For this class, search is not merely incomplete — it is **structurally blind**: *no* stimulus makes an unsynchronized crossing fail in RTL simulation. The only sound signoff is to prove, structurally, that the synchronizer is present. Hold this one idea and the rest of the page is its consequences.
 
 ### 1.1 Lint vs CDC vs RDC vs STA — four static gates, four different questions
 
@@ -56,9 +59,9 @@ The load-bearing contrast: **STA and CDC are opposites that partition the design
 
 **Lint is static structural analysis of the RTL source: it needs no stimulus, no clock, and no testbench.** It reads the elaborated code and proves — for all inputs at once — that each module stays inside the safe *synthesizable subset*, the constructs that map to the hardware you meant. Every category below is one such structural property, decidable from the code alone.
 
-The RTL-to-hardware mapping is many-to-one and lossy: the *same* legal SystemVerilog can synthesize to a flop, a latch, or a wire depending on subtle completeness properties of the code ([RTL_Design_Methodology](01_RTL_Design_Methodology.md)). A whole bug class is therefore "the hardware you inferred is not the hardware you meant," and its defining feature is that each instance is **decidable from the code's structure alone** — you never need to run it. Lint is the static proof that the RTL stays inside the safe synthesizable subset. Read the categories not as a style checklist but as *properties being proved*:
+The RTL-to-hardware mapping is many-to-one and lossy: the *same* legal SystemVerilog can synthesize to a flop, a latch, or a wire depending on subtle completeness properties of the code ([RTL Design Methodology](01_RTL_Design_Methodology.md)). A whole bug class is therefore "the hardware you inferred is not the hardware you meant," and its defining feature is that each instance is **decidable from the code's structure alone** — you never need to run it. Lint is the static proof that the RTL stays inside the safe synthesizable subset. Read the categories not as a style checklist but as *properties being proved*:
 
-- **Inferred latch** → proves *complete assignment*: every output of a combinational process is assigned on every branch. A latch is inferred exactly when some path leaves a variable unassigned; that is a structural property of the code (the derivation is in [RTL_Design_Methodology](01_RTL_Design_Methodology.md) §2.1). Simulation misses it because the latch only misbehaves when a test both hits the un-assigned path *and* the stale value differs from the intended one — a conjunction no test is guaranteed to drive.
+- **Inferred latch** → proves *complete assignment*: every output of a combinational process is assigned on every branch. A latch is inferred exactly when some path leaves a variable unassigned; that is a structural property of the code (the derivation is in [RTL Design Methodology](01_RTL_Design_Methodology.md) §2.1). Simulation misses it because the latch only misbehaves when a test both hits the un-assigned path *and* the stale value differs from the intended one — a conjunction no test is guaranteed to drive.
 - **Incomplete sensitivity list / case** → proves *semantic agreement*: the process's read-set equals its sensitivity list, so simulated (event-driven) behavior matches synthesized behavior. A mismatch is a silent sim-vs-silicon divergence, detectable by comparing two sets in the parse tree. (`always_comb`/`always_ff` exist to make this property syntactic.)
 - **Width mismatch / truncation** → proves *bit-width consistency* across each assignment. A dropped high bit is a silent functional bug and a purely static property of the expression.
 - **Multiple drivers / multiply-driven net** → proves *single-driver* on every net. Two structural drivers build shorted or undefined hardware; it is a fan-in property of the connectivity graph.
@@ -66,7 +69,7 @@ The RTL-to-hardware mapping is many-to-one and lossy: the *same* legal SystemVer
 
 Every one of these is provable in seconds over the *entire* module, for *all* inputs, at RTL — which is the point. Catching them here is orders of magnitude cheaper than downstream, by the shift-left cost model of §7: an RTL fix is minutes, while the same defect at gate sim, emulation, or bring-up costs $\sim 10^k\times$ more because you must first *hit* it with stimulus and then localize it through layers of transformed netlist.
 
-**Methodology, trimmed to essentials.** Running *all* available rules drowns real defects in noise — that is the false-positive problem of §1 in miniature, so real flows run a **curated ruleset** tuned to the project. The deliverable is **lint-clean with a reviewed waiver list**: every violation either fixed or explicitly waived with justification. "Lint-clean" is part of the RTL hand-off contract ([RTL_Design_Methodology](01_RTL_Design_Methodology.md)).
+**Methodology, trimmed to essentials.** Running *all* available rules drowns real defects in noise — that is the false-positive problem of §1 in miniature, so real flows run a **curated ruleset** tuned to the project. The deliverable is **lint-clean with a reviewed waiver list**: every violation either fixed or explicitly waived with justification. "Lint-clean" is part of the RTL hand-off contract ([RTL Design Methodology](01_RTL_Design_Methodology.md)).
 
 ### 2.1 Recognizing the four smells — GOOD vs BAD RTL
 
@@ -202,9 +205,9 @@ $$
 
 — because the resolutions are *uncorrelated* random variables. No amount of per-bit checking proves the bus safe. The fixes eliminate the *multiplicity*, not the metastability: **gray code** makes only one bit change per source step (Hamming distance 1), so at most one bit is ambiguous and the observed value collapses to old-or-new; a **handshake/MCP** holds all $n$ data bits stable and synchronizes a single `req` bit, so only that one bit ever crosses. Both collapse the $2^n$ corner set back to two. This is the rigorous reason for the rule *never independently 2-FF a bus*.
 
-**Gray-coding of bused crossings.** For counters that cross (async-FIFO read/write pointers), the tool must prove the bus is gray-encoded (or handshake/FIFO-protected): Hamming-1 successors guarantee a mid-transition sample yields the old or the new value, never a spurious third — coherency by construction. The gray-code derivation lives in [Async_Design_and_CDC](06_Async_Design_and_CDC.md) §5; here it is a property to *prove*, structural-plus-functional.
+**Gray-coding of bused crossings.** For counters that cross (async-FIFO read/write pointers), the tool must prove the bus is gray-encoded (or handshake/FIFO-protected): Hamming-1 successors guarantee a mid-transition sample yields the old or the new value, never a spurious third — coherency by construction. The gray-code derivation lives in [Async Design and CDC](06_Async_Design_and_CDC.md) §5; here it is a property to *prove*, structural-plus-functional.
 
-**Data stability / handshake correctness.** For MCP and handshake crossings, correctness is a *temporal* property: the source must hold the data word stable from the moment `req` launches until the destination has captured it. "Data stable while the control bit crosses, on all inputs" is exactly the kind of $\forall$-time property that needs assertions plus formal to discharge — simulation can check that *one* trace obeyed the protocol but cannot prove *all* traces do ([Assertions_and_Coverage](09_Assertions_and_Coverage.md), [Formal_Verification](12_Formal_Verification.md) §6).
+**Data stability / handshake correctness.** For MCP and handshake crossings, correctness is a *temporal* property: the source must hold the data word stable from the moment `req` launches until the destination has captured it. "Data stable while the control bit crosses, on all inputs" is exactly the kind of $\forall$-time property that needs assertions plus formal to discharge — simulation can check that *one* trace obeyed the protocol but cannot prove *all* traces do ([Assertions and Coverage](09_Assertions_and_Coverage.md), [Formal Verification](12_Formal_Verification.md) §6).
 
 ### 3.4 Structural CDC vs metastability-injection simulation — the real dynamic complement
 
@@ -219,7 +222,7 @@ So real flows use structural/formal CDC to *prove the property* and injection si
 
 ### 3.5 Structural vs formal CDC — over-approximation and false positives
 
-Within static analysis the soundness/completeness trade of §1 reappears. **Structural CDC** is fast and sound-for-topology but over-approximates functional intent: it does not know that two enables are mutually exclusive, or that a config bit is quasi-static, so it flags reconvergence that can never actually occur — false positives that become waiver load (§6). **Formal CDC** model-checks the functional properties (stability, protocol, gray-ness) precisely, discharging many of those false positives at the cost of setup and convergence effort ([Formal_Verification](12_Formal_Verification.md) §6). The choice between them *is* a completeness-for-effort trade: pay formal's setup to shrink $F$, or pay the waiver review instead.
+Within static analysis the soundness/completeness trade of §1 reappears. **Structural CDC** is fast and sound-for-topology but over-approximates functional intent: it does not know that two enables are mutually exclusive, or that a config bit is quasi-static, so it flags reconvergence that can never actually occur — false positives that become waiver load (§6). **Formal CDC** model-checks the functional properties (stability, protocol, gray-ness) precisely, discharging many of those false positives at the cost of setup and convergence effort ([Formal Verification](12_Formal_Verification.md) §6). The choice between them *is* a completeness-for-effort trade: pay formal's setup to shrink $F$, or pay the waiver review instead.
 
 The signoff deliverable is a report classifying every crossing as *synchronized / waived / violation*, and the gate is **zero unwaived violations**.
 
@@ -235,7 +238,7 @@ The reason RDC is a *separate* signoff, invisible to CDC, is sharp: the two flop
 
 **Why it is newly important.** A classic chip had one global reset — no reset domains, no RDC problem. Modern SoCs have many *independently asserted* resets: power-gated blocks that reset on power-up ([UPF/CPF Power Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md)), partial/warm resets, per-cluster resets, and functional-safety islands that must reset without disturbing neighbors. Reset-domain crossings proliferate exactly as clock domains did, so RDC has become its own tape-out gate in low-power SoCs.
 
-The proof obligation has the *same shape* as CDC: a **reset-domain specification** declares which resets are independent; the tool enumerates every source-reset → destination-different-reset pair over the graph; and it proves each is protected — reset the destination too, sequence the resets so both are in reset together, or insert an isolation cell / reset-aware synchronizer. Same soundness argument, same constraint contract (§5), same waiver structure (§6). The reset-synchronizer physics is in [Async_Design_and_CDC](06_Async_Design_and_CDC.md) §9.
+The proof obligation has the *same shape* as CDC: a **reset-domain specification** declares which resets are independent; the tool enumerates every source-reset → destination-different-reset pair over the graph; and it proves each is protected — reset the destination too, sequence the resets so both are in reset together, or insert an isolation cell / reset-aware synchronizer. Same soundness argument, same constraint contract (§5), same waiver structure (§6). The reset-synchronizer physics is in [Async Design and CDC](06_Async_Design_and_CDC.md) §9.
 
 ---
 
@@ -246,7 +249,7 @@ Static CDC/RDC proves "every crossing is synchronized" only **relative to** the 
 - **Under-specification** — forget an asynchronous clock, or leave a generated clock undefined, and the tool either misses real crossings (**a false negative injected by the setup itself** — the worst outcome, because signoff then "passes" while blind) or floods you with false crossings that bury the real ones.
 - **Over-waiving** — declare a genuinely dynamic crossing "quasi-static" or "false" to silence it, and you have **assumed the bug away**: the proof still reports clean, but it is unsound with respect to the actual silicon. A legitimate quasi-static waiver (e.g., a config bit written once at boot and never toggled during operation) is safe *only if the assumption is truly true* — and the tool trusts you on that.
 
-Every constraint and every waiver is therefore an *assumption you are asserting*, and the tool discharges its proof *on top of* those assumptions — structurally identical to the assume/assert duality in formal verification, where an over-constraint silently hides real bugs ([Formal_Verification](12_Formal_Verification.md) §5.2). The consequence for practice: **reviewing the constraint and waiver set is as load-bearing as reviewing the violations**, because that set defines what "proved" even means.
+Every constraint and every waiver is therefore an *assumption you are asserting*, and the tool discharges its proof *on top of* those assumptions — structurally identical to the assume/assert duality in formal verification, where an over-constraint silently hides real bugs ([Formal Verification](12_Formal_Verification.md) §5.2). The consequence for practice: **reviewing the constraint and waiver set is as load-bearing as reviewing the violations**, because that set defines what "proved" even means.
 
 ---
 
@@ -311,11 +314,27 @@ where $C_0$ = cost to fix at RTL, $r$ = per-stage escalation factor, $k$ = stage
 
 ---
 
+## Why a waiver needs a functional argument
+
+A static checker conservatively follows possible paths through muxes. Case analysis removes paths that the active mode excludes. A mode-specific waiver is justified only if the exclusion is enforced throughout that mode.
+
+**Try it.** A test clock feeds a mux during scan. Prove its select cannot change while functional traffic is enabled, then analyze scan separately. Keep a negative test in which the select changes so a broad waiver cannot hide the crossing.
+
+## Design check
+
+Trace the first stage’s fanout, reset release and reconvergence of related signals. Recognition of one chain cannot establish bus coherence or event delivery.
+
+**Read next**
+
+- [Assertions and Coverage](09_Assertions_and_Coverage.md) (SVA for CDC protocol checks)
+- [Formal Verification](12_Formal_Verification.md) (formal CDC), and dynamic verification ([UVM Methodology](10_UVM_Methodology.md)
+- [Gate Level Sim and Emulation](13_Gate_Level_Sim_and_Emulation.md))
+
 ## Cross-references
 
-- **Down the stack (the physics and inputs this proof rests on):** [Async_Design_and_CDC](06_Async_Design_and_CDC.md) (metastability, MTBF, and the synchronizer / gray-code / handshake / async-FIFO / reset-synchronizer designs this page proves you applied), [RTL_Design_Methodology](01_RTL_Design_Methodology.md) (RTL-as-a-contract, the inferred-latch derivation §2.1, the synthesizable subset lint proves).
-- **Up the stack (what discharges or consumes a clean signoff):** [Formal_Verification](12_Formal_Verification.md) §6 (formal CDC — proves precisely the functional properties structural CDC over-approximates), [Assertions_and_Coverage](09_Assertions_and_Coverage.md) (SVA for CDC data-stability/protocol checks and metastability-injection assertions), [Verification_Planning_and_Coverage_Closure](11_Verification_Planning_and_Coverage_Closure.md) (where these gates sit in the plan), [UVM_Methodology](10_UVM_Methodology.md) & [Gate_Level_Sim_and_Emulation](13_Gate_Level_Sim_and_Emulation.md) (the dynamic verification this gate precedes; metastability-injection sim).
-- **Adjacent:** [UPF/CPF Power Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) (the power/reset domains that create RDCs), [Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (where an escaped metastability bug surfaces — intermittently, at $\sim 10^4\times$ the RTL cost).
+- **Down the stack (the physics and inputs this proof rests on):** [Async Design and CDC](06_Async_Design_and_CDC.md) (metastability, MTBF, and the synchronizer / gray-code / handshake / async-FIFO / reset-synchronizer designs this page proves you applied), [RTL Design Methodology](01_RTL_Design_Methodology.md) (RTL-as-a-contract, the inferred-latch derivation §2.1, the synthesizable subset lint proves).
+- **Up the stack (what discharges or consumes a clean signoff):** [Formal Verification](12_Formal_Verification.md) §6 (formal CDC — proves precisely the functional properties structural CDC over-approximates), [Assertions and Coverage](09_Assertions_and_Coverage.md) (SVA for CDC data-stability/protocol checks and metastability-injection assertions), [Verification Planning and Coverage Closure](11_Verification_Planning_and_Coverage_Closure.md) (where these gates sit in the plan), [UVM Methodology](10_UVM_Methodology.md) & [Gate Level Sim and Emulation](13_Gate_Level_Sim_and_Emulation.md) (the dynamic verification this gate precedes; metastability-injection sim).
+- **Adjacent:** [UPF/CPF Power Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) (the power/reset domains that create RDCs), [Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (where an escaped metastability bug surfaces — intermittently, at $\sim 10^4\times$ the RTL cost).
 
 ---
 
@@ -324,7 +343,7 @@ where $C_0$ = cost to fix at RTL, $r$ = per-stage escalation factor, $k$ = stage
 1. Dijkstra, E.W., *Notes on Structured Programming*, 1970 — "testing shows the presence, not the absence, of bugs" (§1).
 2. Cummings, C.E., "Clock Domain Crossing (CDC) Design & Verification Techniques Using SystemVerilog," SNUG, 2008 — gray-code pointers, async FIFO, and MCP handshake (§3.3).
 3. Litterick, M., "Pragmatic Simulation-Based Verification of Clock Domain Crossing Signals and Jitter using SystemVerilog Assertions," DVCon, 2006 — metastability-injection simulation (§3.4).
-4. Ginosar, R., "Metastability and Synchronizers: A Tutorial," *IEEE Design & Test*, 28(5), 2011 — the MTBF model cross-referenced from [Async_Design_and_CDC](06_Async_Design_and_CDC.md).
+4. Ginosar, R., "Metastability and Synchronizers: A Tutorial," *IEEE Design & Test*, 28(5), 2011 — the MTBF model cross-referenced from [Async Design and CDC](06_Async_Design_and_CDC.md).
 5. Rice, H.G., "Classes of Recursively Enumerable Sets and Their Decision Problems," *Trans. AMS*, 1953 — undecidability of nontrivial semantic properties, the reason static analysis trades soundness against completeness (§1).
 
 ---

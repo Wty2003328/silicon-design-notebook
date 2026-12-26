@@ -1,10 +1,10 @@
 # SoC and Chiplet Simulation Methodology and Evidence
 
-> **First-time reader orientation:** SoC simulation composes software execution, CPU/GPU/NPU/device commands, coherence, transaction protocols, NoC packets, memory requests, interrupts, clocks, and power states. The decisive question is not whether every component has a model, but whether their interfaces preserve timing feedback and the workload path needed by the system claim.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** system on chip (SoC); system-level modeling (SLM); transaction-level modeling (TLM); network on chip (NoC); dynamic random-access memory (DRAM); direct memory access (DMA); operating system (OS); input/output memory management unit (IOMMU); region of interest (ROI); parallel discrete-event simulation (PDES); quality of service (QoS); service-level objective (SLO); power, performance, and area (PPA).
+**A multicore model matches aggregate throughput. What could still invalidate the chiplet study?**
 
-> **Hands off to:** [Full-Chip Modeling](../01_System_Modeling/01_Full_Chip_Modeling.md), [DRAM Simulators](../06_Simulation/01_DRAM_Simulators.md), and architecture-owned CPU/GPU/NPU simulation chapters for their command/instruction boundaries.
+SoC simulation composes software execution, CPU/GPU/NPU/device commands, coherence, transaction protocols, NoC packets, memory requests, interrupts, clocks, and power states. The decisive question is not whether every component has a model, but whether their interfaces preserve timing feedback and the workload path needed by the system claim.
 
 ---
 
@@ -282,6 +282,33 @@ Use adapters that preserve address, ordering, backpressure, clocks, and statisti
 ## 13. Reproducible result package
 
 Preserve software/artifact hashes, full topology/configuration, trace points/hashes, clock/time mappings, commands/seeds, ROI/warm-up, raw event/counter logs, extraction/formulas, validation, and known model gaps. A plotted end-to-end point must be traceable through every component boundary.
+
+## Design check
+
+Compare per-agent latency, link utilization and queue depth across the same intervals. Balanced averages can hide starvation of one endpoint.
+
+**Read next**
+
+- [Full-Chip Modeling](../01_System_Modeling/01_Full_Chip_Modeling.md)
+- [DRAM Simulators](../06_Simulation/01_DRAM_Simulators.md), and architecture-owned CPU/GPU/NPU simulation chapters for their command/instruction boundaries
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| IOMMU | input/output memory management unit |
+| NoC | network on chip |
+| OS | operating system |
+| PDES | parallel discrete-event simulation |
+| PPA | power, performance, and area |
+| QoS | quality of service |
+| ROI | region of interest |
+| SLM | system-level modeling |
+| SLO | service-level objective |
+| SoC | system on chip |
+| TLM | transaction-level modeling |
 
 ## Cross-references
 

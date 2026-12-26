@@ -1,10 +1,14 @@
 # RTL Coding Questions — Classic Problems with Full Solutions
 
-> The whiteboard-RTL canon. Each problem: statement → key insight → SystemVerilog solution → follow-ups interviewers actually ask. Theory backup: [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md), [Clock_Division_and_Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md), [Async_Design_and_CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (CDC, async FIFO).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**How would you test a parameterized FIFO beyond random traffic?**
+
+> The whiteboard-RTL canon. Each problem: statement → key insight → SystemVerilog solution → follow-ups interviewers actually ask. Theory backup: [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md), [Clock Division and Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md), [Async Design and CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (CDC, async FIFO).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Hardware interviews almost always include live RTL (Register-Transfer Level). The problem set is remarkably stable — arbiters, FIFOs (first-in first-out), dividers, detectors, CDC (clock domain crossing) cells — because each one tests a specific habit: clean sequential/combinational separation, reset discipline, full-case thinking, and "what does this synthesize to." This page is the drill set: canonical solutions with the reasoning, plus the standard follow-up twists. Write every one of these from memory at least once.
 
@@ -56,7 +60,7 @@ module div3_50 (input logic clk, rst_n, output logic clk_o);
 endmodule
 ```
 
-**Follow-ups:** generalize to any odd N (same trick: two phases, OR); is `clk_o` a "real" clock? — only via CTS-aware implementation; prefer clock generators/ICG (integrated clock gating) cells in production ([Clock_Division_and_Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md) has the full zoo). Even N → counter + toggle at N/2.
+**Follow-ups:** generalize to any odd N (same trick: two phases, OR); is `clk_o` a "real" clock? — only via CTS-aware implementation; prefer clock generators/ICG (integrated clock gating) cells in production ([Clock Division and Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md) has the full zoo). Even N → counter + toggle at N/2.
 
 ---
 
@@ -103,7 +107,7 @@ module rr_arb #(parameter N=4)
 endmodule
 ```
 
-`x & ~(x-p)` isolates the least-significant 1 of `x` at or above one-hot `p` (subtract borrows through the low zeros). **Follow-ups:** fairness definition (work-conserving, bounded waiting ≤ N−1 grants); weighted RR (per-source credit counters); matrix arbiter alternative; how this becomes the SA (switch allocation) stage of a NoC (Network-on-Chip) router ([Network_on_Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md)).
+`x & ~(x-p)` isolates the least-significant 1 of `x` at or above one-hot `p` (subtract borrows through the low zeros). **Follow-ups:** fairness definition (work-conserving, bounded waiting ≤ N−1 grants); weighted RR (per-source credit counters); matrix arbiter alternative; how this becomes the SA (switch allocation) stage of a NoC (Network-on-Chip) router ([Network on Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md)).
 
 ---
 
@@ -243,7 +247,7 @@ always_ff @(posedge sclk) t3 <= t2;
 assign pulse_s = t2 ^ t3;
 ```
 
-**Why:** a 1-cycle fast pulse can fall entirely between slow edges; a toggle *level* cannot be missed. **Constraint:** source pulses must be spaced > 2–3 slow periods, else toggles merge — add a busy/ack handshake (`req` toggle one way, `ack` toggle back) for arbitrary rates. This toggle-handshake is the universal single-event CDC primitive; multi-bit data → async FIFO or req/ack + qualifier ([Async_Design_and_CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md)).
+**Why:** a 1-cycle fast pulse can fall entirely between slow edges; a toggle *level* cannot be missed. **Constraint:** source pulses must be spaced > 2–3 slow periods, else toggles merge — add a busy/ack handshake (`req` toggle one way, `ack` toggle back) for arbitrary rates. This toggle-handshake is the universal single-event CDC primitive; multi-bit data → async FIFO or req/ack + qualifier ([Async Design and CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md)).
 
 ---
 
@@ -317,7 +321,7 @@ module skid #(parameter W=32)
 endmodule
 ```
 
-**Why it's asked:** it is the atom of every AXI (Advanced eXtensible Interface) register slice ([AHB_AXI_APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md)) and elastic pipeline. Follow-up: full-throughput proof (accepts every cycle downstream is ready; skid absorbs exactly the one in-flight beat) and the half-bandwidth naive alternative (deassert ready whenever output valid — 50% duty under stall).
+**Why it's asked:** it is the atom of every AXI (Advanced eXtensible Interface) register slice ([AHB AXI APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md)) and elastic pipeline. Follow-up: full-throughput proof (accepts every cycle downstream is ready; skid absorbs exactly the one in-flight beat) and the half-bandwidth naive alternative (deassert ready whenever output valid — 50% duty under stall).
 
 ---
 
@@ -406,11 +410,15 @@ What senior interviewers actually score:
 
 ---
 
+## Design check
+
+Drive empty and full boundaries, wrap both pointers, combine simultaneous operations and reset with pending data. Compare every accepted item with a reference queue.
+
 ## Cross-references
 
-- Building blocks: [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md), [Adders_and_Multipliers](../00_Fundamentals/03_Adders_and_Multipliers.md).
-- Deep dives behind problems: [CPU PPA and Physical Implementation](../01_Architecture_and_PPA/01_CPU_Architecture/00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (SRAM/CAM cells, arrays, ports, and ECC), [Clock_Division_and_Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md), [Async_Design_and_CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (CDC and FIFOs), [Network_on_Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (arbiter in context).
-- Companion: [Hardware_Interview_Questions](09_Hardware_Interview_Questions.md) (concept Q&A + timing/power math); the AI-systems counterpart (*System Design Interview*) lives in the companion AI-infra notebook.
+- Building blocks: [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md), [Adders and Multipliers](../00_Fundamentals/03_Adders_and_Multipliers.md).
+- Deep dives behind problems: [CPU PPA and Physical Implementation](../01_Architecture_and_PPA/01_CPU_Architecture/00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (SRAM/CAM cells, arrays, ports, and ECC), [Clock Division and Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md), [Async Design and CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (CDC and FIFOs), [Network on Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (arbiter in context).
+- Companion: [Hardware Interview Questions](09_Hardware_Interview_Questions.md) (concept Q&A + timing/power math); the AI-systems counterpart (*System Design Interview*) lives in the companion AI-infra notebook.
 
 ---
 

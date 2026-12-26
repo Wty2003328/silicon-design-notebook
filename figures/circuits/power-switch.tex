@@ -1,0 +1,12 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[scale=1.0]
+  \draw (0,0) node[pmos](M){};
+  \draw (M.S) -- (0,2) node[above]{VDD always-on};
+  \draw (M.G) -- (-2.6,0) node[left]{SW\_EN\_N};
+  \draw (M.D) -- (0,-1.6);
+  \draw (0,-1.6) node[below left]{VDD\_SW};
+  \draw (0,-1.6) -- (2.4,-1.6) to[C, l=$C_{\mathrm{dom}}$] (2.4,-3.2) node[ground]{};
+\end{circuitikz}
+\end{document}

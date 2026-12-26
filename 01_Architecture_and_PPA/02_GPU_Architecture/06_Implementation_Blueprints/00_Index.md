@@ -1,5 +1,7 @@
 # GPU Implementation Blueprints
 
+[Architecture](../../00_Index.md) · [First chapter](01_SIMT_Core_and_Tensor_Pipeline_Implementation_Blueprint.md) · [How the tools work](../../../Tool_Theory.md)
+
 These blueprints convert the graphics processing unit (GPU) book into a buildable specification. They describe state and interfaces inside a streaming multiprocessor, the memory and scale-up transaction paths, and the software/simulator/verification chain that makes the hardware usable. No particular RTL language or vendor implementation is assumed.
 
 | Order | Blueprint | Reconstruction outcome |

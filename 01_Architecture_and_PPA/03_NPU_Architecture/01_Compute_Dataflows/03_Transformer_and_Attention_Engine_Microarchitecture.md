@@ -1,11 +1,12 @@
 # Transformer and Attention Engine Microarchitecture — From Matrix Tiles to Token Pipelines
 
-> **First-time reader orientation:** A Transformer processes a sequence of tokens. Most work is matrix multiplication, but attention also needs reductions, exponentials, normalization, and a growing key–value history. An effective neural processing unit (NPU) must keep its matrix engine busy while a vector engine, scratchpad, memory system, and control sequencer handle those non-matrix steps.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** neural processing unit (NPU); deep neural network (DNN); large language model (LLM); multi-head attention (MHA); grouped-query attention (GQA); feed-forward network (FFN); general matrix multiplication (GEMM); general matrix-vector multiplication (GEMV); multiply-accumulate (MAC); tera operations per second (TOPS); processing element (PE); key–value (KV); high-bandwidth memory (HBM); direct memory access (DMA); static random-access memory (SRAM); first in, first out (FIFO); floating point (FP); integer (INT); operations per byte (Op/B); time to first token (TTFT); time per output token (TPOT).
+**What state lets softmax process scores in tiles without storing a full row?**
 
-> **Prerequisites:** [NPU Accelerators](01_NPU_Accelerators.md) for the array–scratchpad map, [Systolic and Spatial Dataflows](02_Systolic_Spatial_and_Vector_Dataflows.md) for stationary operands, and [Tensor Tiling](../02_Mapping_and_Memory/01_Tensor_Tiling_and_Data_Movement.md) for blocking.
-> **Hands off to:** [Dynamic Sparsity and Mixture-of-Experts](04_Dynamic_Sparsity_MoE_and_Irregular_Execution.md), [Decoupled Access–Execute](../02_Mapping_and_Memory/03_Decoupled_Access_Execute_and_Scratchpad_Scheduling.md), and [HBM Systems](../../02_GPU_Architecture/02_Memory_System/02_HBM_and_Advanced_Memory_Systems.md).
+A Transformer processes a sequence of tokens. Most work is matrix multiplication, but attention also needs reductions, exponentials, normalization, and a growing key–value history. An effective neural processing unit (NPU) must keep its matrix engine busy while a vector engine, scratchpad, memory system, and control sequencer handle those non-matrix steps.
+
+> **Prerequisites** · [NPU Accelerators](01_NPU_Accelerators.md) for the array–scratchpad map, [Systolic and Spatial Dataflows](02_Systolic_Spatial_and_Vector_Dataflows.md) for stationary operands, and [Tensor Tiling](../02_Mapping_and_Memory/01_Tensor_Tiling_and_Data_Movement.md) for blocking.
 
 ---
 
@@ -393,7 +394,7 @@ Counters should report array utilization by shape, vector backlog, reduction occ
 
 **4 — Attention core cost.** For one head at sequence length $S$ and head dimension $d_h$, scores $QK^T$ cost $2S^2d_h$ operations and the probability–value product costs another $2S^2d_h$, so the attention core is $4S^2d_h=2\times(2S^2d_h)$ operations — quadratic in $S$, unlike projections that are linear in $S$. At $S=2048$, $d_h=128$ that is about $4\times2048^2\times128\approx2.1$ GFLOP per head. Prefill runs this compute-heavy and reuses each K/V tile across many query rows. In decode the shape collapses: one query against $T$ cached keys costs $2Td_h$ operations while reading $\approx b_wTd_h$ KV bytes, an intensity of only $\approx2/b_w$ Op/B. Decode attention is therefore memory-bound on KV reads for the same reason decode projection is memory-bound on weights — and unlike projection it cannot be rescued by batching independent requests, because each request reads its own KV cache.
 
-## Numbers to remember
+## Estimates and design rules
 
 | Quantity | Typical scale | Why it matters |
 |---|---:|---|
@@ -405,6 +406,41 @@ Counters should report array utilization by shape, vector backlog, reduction occ
 | accumulator precision | wider than input precision | prevents long reductions from losing accuracy |
 | chunk boundary | bounded prefill safe point | trades tail blocking against fill/control overhead |
 | speculative KV tail | commit/rollback state | provisional tokens must not corrupt committed history |
+
+## Design check
+
+Keep a running maximum, normalization sum and weighted output. When the maximum rises, rescale the previous contributions before adding the new tile.
+
+**Read next**
+
+- [Dynamic Sparsity and Mixture-of-Experts](04_Dynamic_Sparsity_MoE_and_Irregular_Execution.md)
+- [Decoupled Access–Execute](../02_Mapping_and_Memory/03_Decoupled_Access_Execute_and_Scratchpad_Scheduling.md), and [HBM Systems](../../02_GPU_Architecture/02_Memory_System/02_HBM_and_Advanced_Memory_Systems.md)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| DMA | direct memory access |
+| DNN | deep neural network |
+| FFN | feed-forward network |
+| FIFO | first in, first out |
+| FP | floating point |
+| GEMM | general matrix multiplication |
+| GEMV | general matrix-vector multiplication |
+| GQA | grouped-query attention |
+| HBM | high-bandwidth memory |
+| INT | integer |
+| KV | key–value |
+| LLM | large language model |
+| MAC | multiply-accumulate |
+| MHA | multi-head attention |
+| NPU | neural processing unit |
+| Op/B | operations per byte |
+| PE | processing element |
+| SRAM | static random-access memory |
+| TOPS | tera operations per second |
+| TPOT | time per output token |
+| TTFT | time to first token |
 
 ## Cross-references
 

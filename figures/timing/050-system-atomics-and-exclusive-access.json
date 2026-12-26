@@ -1,0 +1,69 @@
+{
+  "signal": [
+    {
+      "name": "ACLK",
+      "wave": "p..........."
+    },
+    {
+      "name": "AWVALID",
+      "wave": "010........."
+    },
+    {
+      "name": "AWATOP",
+      "wave": "x2x.........",
+      "data": [
+        "AtomicLoad ADD"
+      ]
+    },
+    {
+      "name": "AWID",
+      "wave": "x2x.........",
+      "data": [
+        "0x7"
+      ]
+    },
+    {
+      "name": "WVALID",
+      "wave": "0.10........"
+    },
+    {
+      "name": "WDATA",
+      "wave": "x.2x........",
+      "data": [
+        "operand = +1"
+      ]
+    },
+    {
+      "name": "RVALID",
+      "wave": "0.....10...."
+    },
+    {
+      "name": "RID",
+      "wave": "x.....2x....",
+      "data": [
+        "0x7"
+      ]
+    },
+    {
+      "name": "RDATA",
+      "wave": "x.....3x....",
+      "data": [
+        "original value"
+      ]
+    },
+    {
+      "name": "BVALID",
+      "wave": "0.......10.."
+    },
+    {
+      "name": "BID",
+      "wave": "x.......2x..",
+      "data": [
+        "0x7"
+      ]
+    }
+  ],
+  "head": {
+    "text": "AtomicLoad ADD: one write-channel request produces BOTH an R response and a B response, sharing one ID"
+  }
+}

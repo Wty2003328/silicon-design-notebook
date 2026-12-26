@@ -1,8 +1,10 @@
 # NPU Compiler, Runtime, and Executable Implementation Blueprint
 
-> **Abbreviation key:** neural processing unit (NPU); artificial intelligence (AI); intermediate representation (IR); direct memory access (DMA); input-output memory management unit (IOMMU); central processing unit (CPU); graphics processing unit (GPU); application programming interface (API).
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-## 0. Purpose and design ideology
+**Which mismatch should a runtime reject before launching a compiled graph?**
+
+## 0. Design goals and constraints
 
 This chapter reconstructs an NPU software stack from framework import through a versioned executable and protected runtime submission. The design ideology is **move dynamic decisions into a compiler only when their assumptions are representable and validated; retain explicit runtime state for everything that remains dynamic**. A highly scheduled NPU reduces hardware control but increases compiler proof, artifact compatibility, and fallback obligations.
 
@@ -173,16 +175,7 @@ flowchart LR
 
 Each buffer has `(allocation, generation, bank, offset, extent, producer_event, remaining_consumers, phase)`. A DMA descriptor has source/destination address and address-space identity, extents/strides, transfer size, burst/alignment, expected translation/fault behavior, completion event, and invocation epoch. A compute command names input phases, output phase, operation parameters, edge mask, and completion event. The event table stores produced/not-produced, remaining waiters, error/poison, and epoch.
 
-```wavedrom
-{ "signal": [
-  { "name": "dma_A0_B0",  "wave": "01..0........" },
-  { "name": "compute_k0", "wave": "0...1..0....." },
-  { "name": "dma_A1_B1",  "wave": "0...1..0....." },
-  { "name": "compute_k1", "wave": "0.......1..0." },
-  { "name": "vector",     "wave": "0..........10" },
-  { "name": "output_dma", "wave": "0...........1" }
-] }
-```
+![Exact command and buffer lifecycle for one output tile timing](../../../figures/timing/038-npu-compiler-runtime-and-executable.svg)
 
 At cycle boundaries shown conceptually above, `compute_k0` may consume `A0/B0` only after both ready events. DMA may overwrite `A0/B0` for a later tile only after their consumer count reaches zero and the phase toggles. A single ready bit without a phase/generation has an ABA failure: a delayed waiter can mistake a later reuse for its original data. Double buffering therefore requires both storage and control state.
 
@@ -251,5 +244,22 @@ The stack is reconstructable when compiler legality and diagnostics, executable 
 ← [NPU Performance/Compiler Research](03_Performance_Compiler_Profiling_and_Research_Methodology.md) · next → [NPU Serving Engine, Scheduler, and State](05_NPU_Serving_Engine_Scheduler_and_State_Implementation_Blueprint.md)
 
 ---
+
+## Design check
+
+Check target revision, supported operations, shape bounds, layout and memory requirements. Try a shape one element beyond the compiled bound.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| API | application programming interface |
+| CPU | central processing unit |
+| DMA | direct memory access |
+| GPU | graphics processing unit |
+| IOMMU | input-output memory management unit |
+| IR | intermediate representation |
+| NPU | neural processing unit |
 
 ⬅ prev [Neural Processing Unit Performance, Compiler, Profiling, and Research Methodology](03_Performance_Compiler_Profiling_and_Research_Methodology.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md) · next ➡ [NPU Serving-Engine, Scheduler, and State Implementation Blueprint](05_NPU_Serving_Engine_Scheduler_and_State_Implementation_Blueprint.md)

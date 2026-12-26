@@ -1,11 +1,14 @@
 # The Synthesis Flow and QoR Closure — from a script to a signed-off netlist
 
-> **Prerequisites:** [Synthesis_and_Optimization](01_Synthesis_and_Optimization.md) (what `compile` does inside — mapping as covering, retiming, the timing/area/power Pareto surface; never re-derived here), [Constraints_SDC](02_Constraints_SDC.md) (the SDC this flow sources, and why a wrong exception is invisible), [Standard_Cell_Libraries_and_Characterization](03_Standard_Cell_Libraries_and_Characterization.md) (the `.db`/`.lib` the run links against — corners, drive strengths, and the tables behind every `Incr` column read in §8).
-> **Hands off to:** [Physical_Synthesis_and_Design_Planning](05_Physical_Synthesis_and_Design_Planning.md) (replaces this page's wireload fiction with a floorplan inside the loop), [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md) (places and routes the netlist, and owns the wire delay and the hold fixing this page defers).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A new run reduces area but worsens slack. How do you tell whether the change is real?**
+
+> **Prerequisites** · [Synthesis and Optimization](01_Synthesis_and_Optimization.md) (what `compile` does inside — mapping as covering, retiming, the timing/area/power Pareto surface; never re-derived here), [Constraints SDC](02_Constraints_SDC.md) (the SDC this flow sources, and why a wrong exception is invisible), [Standard Cell Libraries and Characterization](03_Standard_Cell_Libraries_and_Characterization.md) (the `.db`/`.lib` the run links against — corners, drive strengths, and the tables behind every `Incr` column read in §8).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A student who has only run a simulator has one mental model of an EDA tool: give it source and a stimulus, get waveforms, and if the waveforms are right you are done. Synthesis breaks every part of that. There is no stimulus, and there is no single right answer — there is a netlist *plus a stack of numbers*, and the numbers are as much the deliverable as the netlist. The tool will happily produce a netlist for broken RTL, nonsense constraints, and a library it only half found, and it will say so only in warnings buried in a 40,000-line log.
 
@@ -78,9 +81,9 @@ flowchart LR
 | SAIF activity | per-net toggle rate $\alpha$ | power reports a flat guess; gating optimizes the wrong nets |
 | Tool version, `search_path`, `dont_use`, naming rules | which cells are legal, what names are emitted | a drifting `dont_use` list changes QoR with no RTL change |
 
-**Outputs, and who eats them.** `block.syn.v` goes to PnR, gate-level simulation, LEC, and ATPG; `block.syn.ddc` preserves attributes and constraint state so a later incremental session need not re-elaborate. `block.syn.sdc` is the constraint set *as the tool understood it after elaboration*, and this — not the hand-written source — is what PnR should read, because renaming during compile invalidates hand-written object references. `block.syn.sdf` carries delays for gate-level simulation ([Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md)); `block.scan.def` declares the chains *reorderable* and `block.spf` tells ATPG how to enter shift mode; `block.syn.upf` records the low-power cells inserted; `block.svf` is the transformation journal LEC replays (§10); the reports are the evidence that the run is releasable (§11).
+**Outputs, and who eats them.** `block.syn.v` goes to PnR, gate-level simulation, LEC, and ATPG; `block.syn.ddc` preserves attributes and constraint state so a later incremental session need not re-elaborate. `block.syn.sdc` is the constraint set *as the tool understood it after elaboration*, and this — not the hand-written source — is what PnR should read, because renaming during compile invalidates hand-written object references. `block.syn.sdf` carries delays for gate-level simulation ([Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md)); `block.scan.def` declares the chains *reorderable* and `block.spf` tells ATPG how to enter shift mode; `block.syn.upf` records the low-power cells inserted; `block.svf` is the transformation journal LEC replays (§10); the reports are the evidence that the run is releasable (§11).
 
-**Reproducibility is a property of the whole set.** Scripts, filelist, SDC, UPF, and DFT config live in git under one tag, and the tool version string plus every library path and checksum are logged at run start and archived with the reports. Anything typed interactively is a bug. The test: *check out the tag, run one command, get the same netlist* — otherwise you cannot bisect a regression or answer "what changed?" after tape-out ([Design_Methodology_and_EDA_Infrastructure](../08_Cross_Cutting_Engineering/03_Design_Methodology_and_EDA_Infrastructure.md)).
+**Reproducibility is a property of the whole set.** Scripts, filelist, SDC, UPF, and DFT config live in git under one tag, and the tool version string plus every library path and checksum are logged at run start and archived with the reports. Anything typed interactively is a bug. The test: *check out the tag, run one command, get the same netlist* — otherwise you cannot bisect a regression or answer "what changed?" after tape-out ([Design Methodology and EDA Infrastructure](../08_Cross_Cutting_Engineering/03_Design_Methodology_and_EDA_Infrastructure.md)).
 
 ---
 
@@ -230,7 +233,7 @@ Elaboration is where RTL stops being text and becomes a graph, and where most re
 
 **Inferred latches.** A variable assigned in a combinational process but not on every path must hold its value, and the only clockless hardware that holds a value is a level-sensitive latch. Latches are legal; an *unintended* latch is a stop-the-line bug — transparent for half the cycle, so STA must do time-borrowing, hold checks tighten, and DFT cannot scan it without extra work.
 
-**Width mismatch** truncates silently under Verilog semantics; the tool warns and obeys, and simulation truncates identically, so this is an RTL bug synthesis merely mentions first. **`X` propagation:** RTL simulation starts flops at `X`, but synthesis has no `X` and ignores `initial` blocks for ASIC targets, so a design relying on simulation-time initialization powers up arbitrarily — and conversely the netlist's flops are `X` at time 0 in gate-level simulation, where `X`-pessimism can wedge a testbench the RTL passed. The fix is architectural: reset every flop whose initial value matters ([RTL_Design_Methodology](../03_Frontend_RTL_and_Verification/01_RTL_Design_Methodology.md)). **Multiply-driven nets** have no gate-level meaning and are one of the few genuinely fatal conditions.
+**Width mismatch** truncates silently under Verilog semantics; the tool warns and obeys, and simulation truncates identically, so this is an RTL bug synthesis merely mentions first. **`X` propagation:** RTL simulation starts flops at `X`, but synthesis has no `X` and ignores `initial` blocks for ASIC targets, so a design relying on simulation-time initialization powers up arbitrarily — and conversely the netlist's flops are `X` at time 0 in gate-level simulation, where `X`-pessimism can wedge a testbench the RTL passed. The fix is architectural: reset every flop whose initial value matters ([RTL Design Methodology](../03_Frontend_RTL_and_Verification/01_RTL_Design_Methodology.md)). **Multiply-driven nets** have no gate-level meaning and are one of the few genuinely fatal conditions.
 
 **Reading the log, in a fixed order.** Count errors (must be zero); read the **link** section and compare its black-box list against the expected macros; read `check_design`; diff inferred latches against the expected list (usually empty, or the ICG latches); group width mismatches by module; then compare the warning **census** — a count per message class — against the previous run. A mature block emits hundreds of benign warnings nobody reads in full; what you *can* do is notice a class jumping by 40. Identifiers differ across DC, Genus, and Yosys, so the table below gives representative text, with fatality graded **tool-fatal** (the run is invalid), **design-fatal** (the run completes, the hardware is wrong), or benign.
 
@@ -329,49 +332,19 @@ The countermeasure is procedural: derive budgets from one top-level source, asse
 
 ## 6. DFT-aware synthesis
 
-Scan replaces each D flip-flop with a **scan flip-flop**: the same storage element preceded by a 2:1 multiplexer selecting the functional data `D` or the serial input `SI` from the previous flop, under a global `SE` (scan enable). Why that works — turning a sequential test problem into a combinational one — is [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md). What matters here is that the substitution is not free.
+Scan replaces each D flip-flop with a **scan flip-flop**: the same storage element preceded by a 2:1 multiplexer selecting the functional data `D` or the serial input `SI` from the previous flop, under a global `SE` (scan enable). Why that works — turning a sequential test problem into a combinational one — is [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md). What matters here is that the substitution is not free.
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.9,transform shape]
-  \draw (2.0,1.7) -- (3.3,1.1) -- (3.3,-1.1) -- (2.0,-1.7) -- cycle;
-  \node at (2.35,1.0) {\small 0};
-  \node at (2.35,-1.0) {\small 1};
-  \node at (2.72,0.05) {\small MUX};
-  \draw (0.2,1.0) node[left]{$D$}  -- (2.0,1.0);
-  \draw (0.2,-1.0) node[left]{$SI$} -- (2.0,-1.0);
-  \draw (2.65,-2.7) node[below]{$SE$} -- (2.65,-1.44);
-  \draw (3.3,0.0) -- (4.6,0.0);
-  \draw (4.6,-1.2) rectangle (6.5,1.2);
-  \node at (5.55,0.85) {\small DFF};
-  \node[anchor=west] at (4.65,0.05) {\small D};
-  \node[anchor=east] at (6.45,0.05) {\small Q};
-  \draw (5.2,-1.2) -- (5.55,-0.85) -- (5.9,-1.2);
-  \draw (5.55,-2.7) node[below]{$CK$} -- (5.55,-1.2);
-  \draw (6.5,0.0) -- (8.7,0.0) node[right]{$Q$};
-  \draw (7.9,0.0) node[circ]{} -- (7.9,-2.4) node[below]{$SO$};
-\end{circuitikz}
-\end{document}
-```
+![Scan enable selects functional data or serial input](../figures/circuits/scan-flop.png)
 
 **Contract:** `SE = 0` selects `D` (mission mode), `SE = 1` selects `SI` (shift); `SO` is just `Q`, wired to the next cell's `SI`. **Trace:** in mission mode a signal arriving at `D` now traverses the mux before reaching the storage node, so the effective setup requirement grows by the mux delay — **15–30 ps at 7 nm, roughly 1–2 FO4** (7 nm FO4 $\approx$ 11–14 ps) — while `Q` carries an extra fanout (the next cell's `SI` pin) plus its routing, slowing every functional path *out of* that flop. **The trade-off:** the scan cell costs **+12–25% area** over a plain D flop and perturbs *both ends* of every register-to-register path, which is why it cannot be added after closure — inserting scan into a netlist that closed at 1.0 ns adds 15–30 ps of setup and extra load to every path with the optimization budget already spent.
 
 The repair is **test-ready compile** (`compile -scan`), which maps to scan-equivalent flops from the first mapping pass so the mux delay and area are inside the loop. `insert_dft` afterwards only *stitches* — `Q` to the next `SI`, plus `SE` routing — and the incremental compile repairs the induced load. What it cannot repair is a `dont_touch` region, which is why §8.5's violation lands where it does.
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",      "wave": "p........" },
-  { "name": "scan_en",  "wave": "1...0.1..", "node": "....a.b.." },
-  { "name": "scan_in",  "wave": "2345x....", "data": ["p0","p1","p2","p3"] },
-  { "name": "chain Q",  "wave": "x2345x...", "data": ["p0","p1","p2","p3"] },
-  {},
-  { "name": "mode",     "wave": "3...4.3..", "data": ["shift","capture","shift"] }
- ],
- "edge": ["a<->b at-speed capture window"],
- "head": {"text": "scan: load state serially, run one functional cycle, shift the result out"}
-}
-```
+![scan: load state serially, run one functional cycle, shift the result out](../figures/timing/091-synthesis-flow-and-qor-closure.svg)
+
+scan: load state serially, run one functional cycle, shift the result out
+
+- `a<->b` at-speed capture window
 
 **Contract:** with `scan_en = 1` the chain is one long shift register on the functional clock; dropping it for one or two cycles lets the combinational logic drive the flops — the actual test. **Trace:** a 4-bit chain takes 4 shift cycles to load, 1 to capture, 4 to unload (overlapped with the next load). **The trade-off:** `scan_en` must reach **every flop in the block** and switch cleanly between the last shift edge and the capture edge, making it one of the highest-fanout nets in the design — and it is created *after* the main compile, so it is a structurally guaranteed max-transition risk unless the incremental pass buffers it, and an impossible one to fix inside a `dont_touch` module.
 
@@ -383,7 +356,7 @@ The repair is **test-ready compile** (`compile -scan`), which maps to scan-equiv
 
 ## 7. Power-aware synthesis
 
-**Reading UPF.** `load_upf` supplies which logic belongs to which power domain, which supplies exist, and what must happen at each boundary ([UPF_and_CPF_Power_Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md)). Synthesis inserts three cell classes: **isolation cells** clamping a switchable domain's outputs so a powered-down domain never drives an indeterminate level into a live one, in the functional path at 10–25 ps; **level shifters** wherever a signal crosses a voltage boundary, since a logic level is meaningful only relative to a rail; and **retention flops** carrying a shadow element on an always-on supply, at roughly **+30–60% area** plus always-on rail routing. The synthesis-specific failure: those cells must be in `target_library` and *not* caught by `set_dont_use`, because an over-broad pattern silently defeats the strategy — check inserted-cell counts against the UPF strategy count explicitly.
+**Reading UPF.** `load_upf` supplies which logic belongs to which power domain, which supplies exist, and what must happen at each boundary ([UPF and CPF Power Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md)). Synthesis inserts three cell classes: **isolation cells** clamping a switchable domain's outputs so a powered-down domain never drives an indeterminate level into a live one, in the functional path at 10–25 ps; **level shifters** wherever a signal crosses a voltage boundary, since a logic level is meaningful only relative to a rail; and **retention flops** carrying a shadow element on an always-on supply, at roughly **+30–60% area** plus always-on rail routing. The synthesis-specific failure: those cells must be in `target_library` and *not* caught by `set_dont_use`, because an over-broad pattern silently defeats the strategy — check inserted-cell counts against the UPF strategy count explicitly.
 
 **Clock gating.** Dynamic power is $P=\alpha C V_{DD}^2 f$, and the clock is the one net with $\alpha=1$ by construction: it toggles every cycle whether or not data changes. That is why the clock network is typically **20–35% of dynamic power** (35–50% counting the flop-internal clock, which is what gating also kills) and why gating is the highest-yield transform synthesis has. (Why you cannot simply `AND` the clock, and why the ICG contains a latch, is derived in [Power_Reduction_Techniques §2.2](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md).) The tool finds opportunities *structurally*: RTL of the form
 
@@ -413,7 +386,7 @@ which is exactly why `-minimum_bitwidth` defaults to **3**: below that you pay a
 
 **Operand isolation** applies the same idea to datapath: when an expensive operator's result is unused its inputs still toggle and it burns power computing a discarded value, so AND gates hold the operands stable. The break-even is a width argument — an $n\times n$ multiplier costs $O(n^2)$ gates while isolating it costs $2n$ AND gates plus enable extraction, so at $n=32$ that is ~2000 GE against 64 GE and it pays whenever the operator idles more than a few percent of cycles, while at $n=4$ the isolation logic is a large fraction of the operator and its operand-path delay may cost more than the power saved. Isolate multipliers, dividers, and wide shifters; do not isolate incrementers.
 
-**Activity.** Every number in `report_power` depends on per-net $\alpha$, and without annotation the tool propagates a default (commonly 0.1 on primary inputs) so the report is a shape, not a measurement. Annotating a **SAIF** (Switching Activity Interchange Format) file from an RTL simulation of a representative workload typically moves reported dynamic power by **20–50%** and changes *which* nets the optimizer targets. Choosing that workload — and why average-power and peak-power vectors are different files — is [Block_Activity_and_Power](../02_Power_and_Low_Power/02_Block_Activity_and_Power.md); signoff-grade analysis is [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md).
+**Activity.** Every number in `report_power` depends on per-net $\alpha$, and without annotation the tool propagates a default (commonly 0.1 on primary inputs) so the report is a shape, not a measurement. Annotating a **SAIF** (Switching Activity Interchange Format) file from an RTL simulation of a representative workload typically moves reported dynamic power by **20–50%** and changes *which* nets the optimizer targets. Choosing that workload — and why average-power and peak-power vectors are different files — is [Block Activity and Power](../02_Power_and_Low_Power/02_Block_Activity_and_Power.md); signoff-grade analysis is [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md).
 
 ---
 
@@ -633,13 +606,13 @@ The tool cannot tell margin you need from margin you do not: a period 50 ps tigh
 
 ### 9.4 Why huge hold violations at synthesis are correct to ignore
 
-From [page 02 §1.1](02_Constraints_SDC.md), $S_{hold} = t_{cq}^{\min} + t_{comb}^{\min} - T_{skew} - t_{h}$. **Hold has no $T_{clk}$ term** — it is a same-edge check dominated by $T_{skew}$, the difference in clock arrival between launch and capture. At synthesis the clock is *ideal*, with identical network delay at both ends, so every hold number is computed against a clock tree that does not exist. Fixing hold now would insert delay buffers sized against fictional skew that CTS then makes unnecessary or insufficient and PnR rips out; those buffers cost area and make setup worse where the path is also setup-critical. Hold is properly fixed after CTS, where skew is real and the placer can insert delay locally ([Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md), [Clock_Tree_Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md)).
+From [page 02 §1.1](02_Constraints_SDC.md), $S_{hold} = t_{cq}^{\min} + t_{comb}^{\min} - T_{skew} - t_{h}$. **Hold has no $T_{clk}$ term** — it is a same-edge check dominated by $T_{skew}$, the difference in clock arrival between launch and capture. At synthesis the clock is *ideal*, with identical network delay at both ends, so every hold number is computed against a clock tree that does not exist. Fixing hold now would insert delay buffers sized against fictional skew that CTS then makes unnecessary or insufficient and PnR rips out; those buffers cost area and make setup worse where the path is also setup-critical. Hold is properly fixed after CTS, where skew is real and the placer can insert delay locally ([Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md), [Clock Tree Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md)).
 
 The exceptions — hold you *do* care about now — are the ones independent of the clock tree: I/O paths against an external `set_input_delay -min`; paths where a `set_multicycle_path` was written without its $N-1$ hold partner ([page 02 §4.2](02_Constraints_SDC.md)); and the scan shift path between chain-adjacent flops in different clock domains, which is what lockup latches exist to solve (§6).
 
 ### 9.5 Congestion is caused at synthesis and visible before placement
 
-Routing resource is proportional to *area*, but routing demand is proportional to the pins and nets connected within that area, so a netlist packing many small high-pin-count cells into little area demands more routing per unit area than the metal stack provides. The offenders: **large flat multiplexers** (a 64:1 mux converges 64 inputs on a small region, while a tree of 4:1 stages has the same function, slightly more delay, and far lower local pin density); **crossbars**, register files, and wide bypass networks, with $O(N^2)$ wiring by construction — architectural decisions synthesis cannot fix; and very high average fanout, which forces long buffer trees that eat tracks. Watch **pin density** — pins per unit cell area — against the block average; a region at $1.5\times$ the average is a hotspot even at modest utilization. Mitigations by increasing cost: restructure in RTL, keep the module as its own hierarchy so it can get its own physical region, add congestion-aware compile options, then move to physical synthesis so the tool sees the hotspot while still choosing gates ([Physical_Synthesis_and_Design_Planning](05_Physical_Synthesis_and_Design_Planning.md), [Floorplanning_and_Power_Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md)).
+Routing resource is proportional to *area*, but routing demand is proportional to the pins and nets connected within that area, so a netlist packing many small high-pin-count cells into little area demands more routing per unit area than the metal stack provides. The offenders: **large flat multiplexers** (a 64:1 mux converges 64 inputs on a small region, while a tree of 4:1 stages has the same function, slightly more delay, and far lower local pin density); **crossbars**, register files, and wide bypass networks, with $O(N^2)$ wiring by construction — architectural decisions synthesis cannot fix; and very high average fanout, which forces long buffer trees that eat tracks. Watch **pin density** — pins per unit cell area — against the block average; a region at $1.5\times$ the average is a hotspot even at modest utilization. Mitigations by increasing cost: restructure in RTL, keep the module as its own hierarchy so it can get its own physical region, add congestion-aware compile options, then move to physical synthesis so the tool sees the hotspot while still choosing gates ([Physical Synthesis and Design Planning](05_Physical_Synthesis_and_Design_Planning.md), [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md)).
 
 ### 9.6 "Closed in synthesis, failed in PnR": the wireload fiction
 
@@ -709,11 +682,17 @@ The two `set_constant` lines are the ones beginners omit. The netlist contains s
 | 15 | Netlist hygiene | parses standalone; no `assign` aliases, no tri-state, no unconnected outputs; names legal and stable | PnR, ATPG, and GLS all re-parse it |
 | 16 | Manifest | tool version, every library file plus checksum, git tag of RTL/SDC/UPF/scripts | §1 |
 
-**Version discipline.** Tag every release across all inputs at once — `aes_core_syn_R1.3` covers RTL, SDC, UPF, DFT config, and scripts, so one string identifies the whole input set. Pin the tool and library by version string *in the script*, not the environment, so a library bump appears in a diff. Archive the reports with the netlist; a netlist without its `report_qor` is unfalsifiable. Have the run generate a manifest of every input path and checksum, which turns "reproduce from the tag" into a mechanical check. And **never hand-edit a netlist** — a change goes in the RTL or in a version-controlled, re-runnable ECO script, because the netlist is a build artifact ([Signoff_Orchestration_ECO_and_Tapeout_Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md)).
+**Version discipline.** Tag every release across all inputs at once — `aes_core_syn_R1.3` covers RTL, SDC, UPF, DFT config, and scripts, so one string identifies the whole input set. Pin the tool and library by version string *in the script*, not the environment, so a library bump appears in a diff. Archive the reports with the netlist; a netlist without its `report_qor` is unfalsifiable. Have the run generate a manifest of every input path and checksum, which turns "reproduce from the tag" into a mechanical check. And **never hand-edit a netlist** — a change goes in the RTL or in a version-controlled, re-runnable ECO script, because the netlist is a build artifact ([Signoff Orchestration ECO and Tapeout Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md)).
 
 ---
 
-## Numbers to memorize
+## How incremental optimization ranks a repair
+
+Use slack to choose a critical cone. Try a cell substitution, recompute load at its driver and propagate changed arrival and slew downstream. Reject changes that introduce larger violations elsewhere. Heuristics differ in which moves and scenarios they revisit.
+
+**Try it.** A stronger cell saves 24 ps locally but adds 15 ps of upstream delay. The net gain is 9 ps if other terms stay fixed. Compare the neighboring hold path and total negative slack as well as the improved endpoint.
+
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -803,16 +782,25 @@ $$
 
 *The diagnostic that would have caught it earlier.* The wire fraction of the path went from $0.088/0.663 = 13\%$ at synthesis to $0.265/0.840 = 32\%$ post-route. Any synthesis critical path reporting under ~15% wire at an advanced node is describing the model, not the circuit.
 
-*Why PnR cannot simply recover it.* The gate sizes and logic structure were chosen to be optimal for 88 ps of wire. With 265 ps of real wire the optimal netlist has different sizes, more repeaters, and possibly fewer levels between long hops — decisions that belong to *mapping*, which PnR is not free to redo wholesale, so re-optimization typically recovers a third to a half. The actual fix is to stop synthesizing against fiction: with a floorplan in the loop ([Physical_Synthesis_and_Design_Planning](05_Physical_Synthesis_and_Design_Planning.md)) the same path would have shown ~0.24 ns of net delay from the start, and the tool would have optimized the right thing.
+*Why PnR cannot simply recover it.* The gate sizes and logic structure were chosen to be optimal for 88 ps of wire. With 265 ps of real wire the optimal netlist has different sizes, more repeaters, and possibly fewer levels between long hops — decisions that belong to *mapping*, which PnR is not free to redo wholesale, so re-optimization typically recovers a third to a half. The actual fix is to stop synthesizing against fiction: with a floorplan in the loop ([Physical Synthesis and Design Planning](05_Physical_Synthesis_and_Design_Planning.md)) the same path would have shown ~0.24 ns of net delay from the start, and the tool would have optimized the right thing.
 
 ---
 
+## Design check
+
+Hold constraints, corners, libraries and design revision constant. Compare path groups, cell choices and fanout, and verify functional equivalence before attributing the change.
+
+**Read next**
+
+- [Physical Synthesis and Design Planning](05_Physical_Synthesis_and_Design_Planning.md) (replaces this page's wireload fiction with a floorplan inside the loop)
+- [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) (places and routes the netlist, and owns the wire delay and the hold fixing this page defers)
+
 ## Cross-references
 
-- **Down the stack (what this flow consumes):** [Synthesis_and_Optimization](01_Synthesis_and_Optimization.md) (the optimizer inside `compile`), [Constraints_SDC](02_Constraints_SDC.md) (the SDC sourced in §2), [Standard_Cell_Libraries_and_Characterization](03_Standard_Cell_Libraries_and_Characterization.md) (the `.db` files and delay tables behind every `Incr`), [RTL_Design_Methodology](../03_Frontend_RTL_and_Verification/01_RTL_Design_Methodology.md) (the coding rules whose violation produces §3's warnings), [Lint_CDC_RDC_Signoff](../03_Frontend_RTL_and_Verification/07_Lint_CDC_RDC_Signoff.md) (checks that should catch §3 before synthesis runs).
-- **Sideways:** [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md) (why scan exists; §6 owns only its synthesis cost), [Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (the derivation §7 applies), [UPF_and_CPF_Power_Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) (the intent §7 reads and §10 verifies against), [Block_Activity_and_Power](../02_Power_and_Low_Power/02_Block_Activity_and_Power.md) (choosing the SAIF workload), [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (what §8.4 becomes at signoff), [Formal_Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) (the LEC engine of §10), [Design_Methodology_and_EDA_Infrastructure](../08_Cross_Cutting_Engineering/03_Design_Methodology_and_EDA_Infrastructure.md) (run management behind §1).
-- **Up the stack (what consumes this output):** [Physical_Synthesis_and_Design_Planning](05_Physical_Synthesis_and_Design_Planning.md) (removes §9.6's fiction), [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md) (places, routes, fixes the hold §9.4 defers), [Floorplanning_and_Power_Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) (the floorplan §2 step 7 reads), [Clock_Tree_Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) (turns §8.1's ideal clock delay into real skew), [STA](../06_Signoff/01_STA.md) (signs off the timing §8 estimates), [Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) (consumes the netlist and SDF), [Signoff_Orchestration_ECO_and_Tapeout_Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md) (the ECO discipline §11 forbids short-circuiting).
-- **Section index:** [00_Index](00_Index.md).
+- **Down the stack (what this flow consumes):** [Synthesis and Optimization](01_Synthesis_and_Optimization.md) (the optimizer inside `compile`), [Constraints SDC](02_Constraints_SDC.md) (the SDC sourced in §2), [Standard Cell Libraries and Characterization](03_Standard_Cell_Libraries_and_Characterization.md) (the `.db` files and delay tables behind every `Incr`), [RTL Design Methodology](../03_Frontend_RTL_and_Verification/01_RTL_Design_Methodology.md) (the coding rules whose violation produces §3's warnings), [Lint CDC RDC Signoff](../03_Frontend_RTL_and_Verification/07_Lint_CDC_RDC_Signoff.md) (checks that should catch §3 before synthesis runs).
+- **Sideways:** [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) (why scan exists; §6 owns only its synthesis cost), [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (the derivation §7 applies), [UPF and CPF Power Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) (the intent §7 reads and §10 verifies against), [Block Activity and Power](../02_Power_and_Low_Power/02_Block_Activity_and_Power.md) (choosing the SAIF workload), [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (what §8.4 becomes at signoff), [Formal Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) (the LEC engine of §10), [Design Methodology and EDA Infrastructure](../08_Cross_Cutting_Engineering/03_Design_Methodology_and_EDA_Infrastructure.md) (run management behind §1).
+- **Up the stack (what consumes this output):** [Physical Synthesis and Design Planning](05_Physical_Synthesis_and_Design_Planning.md) (removes §9.6's fiction), [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) (places, routes, fixes the hold §9.4 defers), [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) (the floorplan §2 step 7 reads), [Clock Tree Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) (turns §8.1's ideal clock delay into real skew), [STA](../06_Signoff/01_STA.md) (signs off the timing §8 estimates), [Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) (consumes the netlist and SDF), [Signoff Orchestration ECO and Tapeout Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md) (the ECO discipline §11 forbids short-circuiting).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

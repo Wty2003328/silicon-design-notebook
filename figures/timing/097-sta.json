@@ -1,0 +1,23 @@
+{
+  "signal": [
+    {
+      "name": "launch_clk",
+      "wave": "01..0..1...."
+    },
+    {
+      "name": "data",
+      "wave": "0..1........"
+    },
+    {
+      "name": "capture_clk",
+      "wave": "01..0..1...."
+    },
+    {
+      "name": "captured_Q",
+      "wave": "0.......1..."
+    }
+  ],
+  "head": {
+    "text": "A launch at the first rising edge changes D after a delay. The next rising edge captures it. This sketch omits clock skew."
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "signal": [
+    {
+      "name": "idle_req",
+      "wave": "0.1......0..."
+    },
+    {
+      "name": "admit_enable",
+      "wave": "1..0........1"
+    },
+    {
+      "name": "outstanding",
+      "wave": "=.=.=0.......",
+      "data": [
+        "3",
+        "2",
+        "1"
+      ]
+    },
+    {
+      "name": "retention_save",
+      "wave": "0....10......"
+    },
+    {
+      "name": "isolate",
+      "wave": "0.....1.....0"
+    },
+    {
+      "name": "clock_enable",
+      "wave": "1......0...1."
+    },
+    {
+      "name": "power_good",
+      "wave": "1.......0.1.."
+    },
+    {
+      "name": "wake_req",
+      "wave": "0........10.."
+    }
+  ]
+}

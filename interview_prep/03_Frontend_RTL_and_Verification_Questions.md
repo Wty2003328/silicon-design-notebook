@@ -1,5 +1,9 @@
 # 03 — Frontend RTL and Verification: Interview Questions
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Which waveform proves a stalled sender is behaving correctly?**
+
 Consolidated interview Q&A and worked problems from every page in `03_Frontend_RTL_and_Verification/`, moved here to keep topic pages focused on concepts. Each section links back to its source page for full context.
 
 ---
@@ -82,7 +86,7 @@ sampled at clock edges, can span multiple cycles, evaluated in the Observed regi
 sampled values. Use immediate for single-cycle checks (combinational invariants). Use concurrent
 for multi-cycle protocols and temporal properties.
 
-### Q10: Explain $past and its limitations.
+### Q10: Explain `$past` and its limitations.
 
 **A:** `$past(signal, N)` returns the sampled value of signal from N clock edges ago. Default
 N=1. Limitations: (1) at the start of simulation, past values are X (4-state) or 0 (2-state);
@@ -1073,7 +1077,7 @@ can reproduce failures with `+seed=N`; (2) adding a printf in one component does
 the random sequence in another. However, changing object creation ORDER or adding new
 randomize() calls within the SAME thread will change that thread's sequence.
 
-### Q13: Explain $cast -- when does it succeed and when does it fail?
+### Q13: Explain `$cast` -- when does it succeed and when does it fail?
 
 **A:** `$cast(target, source)` succeeds when the actual object type of `source` is the same as
 or derived from `target`'s type. It fails (returns 0) when the object doesn't match -- e.g.,
@@ -1297,5 +1301,9 @@ sequence of other processes. The older `$random` is NOT thread-stable and should
 **Q: How do constrained-random and functional coverage relate?** They're the two halves of CDV: random stimulus reaches breadth and corners cheaply; functional coverage measures what was actually exercised; the un-hit bins feed back as new constraints/seeds (or coverage-driven generation). One produces volume, the other measures meaning.
 
 ---
+
+## Design check
+
+Show valid and every payload field stable across each stalled edge through acceptance. Include the first transfer after release.
 
 ⬅ prev [02](02_Power_and_Low_Power_Questions.md) · [Section Index](00_Index.md) · [Root Index](../Index.md) · next ➡ [04](04_Synthesis_Questions.md)

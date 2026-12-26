@@ -1,0 +1,48 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p......."
+    },
+    {
+      "name": "victim driver",
+      "wave": "0.1.....",
+      "node": "..a....."
+    },
+    {
+      "name": "aggr same dir",
+      "wave": "0.1....."
+    },
+    {
+      "name": "victim rx MF=0",
+      "wave": "0..1....",
+      "node": "...c...."
+    },
+    {
+      "name": "aggr quiet",
+      "wave": "0......."
+    },
+    {
+      "name": "victim rx MF=1",
+      "wave": "0...1...",
+      "node": "....b..."
+    },
+    {
+      "name": "aggr opposite",
+      "wave": "1.0....."
+    },
+    {
+      "name": "victim rx MF=2",
+      "wave": "0....1..",
+      "node": ".....d.."
+    }
+  ],
+  "edge": [
+    "a~>c 60 ps",
+    "a~>b 90 ps",
+    "a~>d 119 ps"
+  ],
+  "head": {
+    "text": "One victim, one driver, three neighbor behaviors: effective load swings 2x"
+  }
+}

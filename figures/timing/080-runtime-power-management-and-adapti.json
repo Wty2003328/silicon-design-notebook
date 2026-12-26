@@ -1,0 +1,55 @@
+{
+  "signal": [
+    {
+      "name": "aon_clk",
+      "wave": "p.............."
+    },
+    {
+      "name": "QACTIVE",
+      "wave": "10............."
+    },
+    {
+      "name": "QREQn",
+      "wave": "1.0............"
+    },
+    {
+      "name": "QACCEPTn",
+      "wave": "1.....0........"
+    },
+    {
+      "name": "QDENY",
+      "wave": "0.............."
+    },
+    {
+      "name": "clk_en",
+      "wave": "1......0......."
+    },
+    {
+      "name": "iso_en",
+      "wave": "0........1....."
+    },
+    {
+      "name": "ret_save",
+      "wave": "0.........10..."
+    },
+    {
+      "name": "sw_en",
+      "wave": "1...........0.."
+    },
+    {
+      "name": "pmu_state",
+      "wave": "3.4...5.6.7.8..",
+      "data": [
+        "RUN",
+        "QUIESCE",
+        "GATE_CLK",
+        "ISOLATE",
+        "SAVE",
+        "PWR_DOWN"
+      ]
+    }
+  ],
+  "head": {
+    "text": "Accepted quiescence: the device drains, accepts, and the sequencer walks the physical shutdown"
+  }
+}

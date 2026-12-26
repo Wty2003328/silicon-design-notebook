@@ -1,0 +1,33 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p........"
+    },
+    {
+      "name": "enable",
+      "wave": "0.1..0...",
+      "node": "..a..b..."
+    },
+    {
+      "name": "en_latched",
+      "wave": "0..1..0..",
+      "node": "...c..d.."
+    },
+    {
+      "name": "gclk",
+      "wave": "0..p..0.."
+    },
+    {
+      "name": "FF clk pin",
+      "wave": "0..p..0.."
+    }
+  ],
+  "edge": [
+    "a~>c enable sampled on the low phase",
+    "b~>d released on the low phase"
+  ],
+  "head": {
+    "text": "integrated clock gating: the enable is latched transparent-low, so gclk never chops a pulse"
+  }
+}

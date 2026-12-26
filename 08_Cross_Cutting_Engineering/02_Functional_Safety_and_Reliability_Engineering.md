@@ -1,11 +1,14 @@
 # Functional Safety and Reliability Engineering — designing hardware that fails in a survivable way
 
-> **Prerequisites:** [Memory_Circuits_and_Technologies](../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) (the 6T SRAM cell, its storage node capacitance, and the ECC/interleaving machinery this page budgets against — never re-derived here), [Signal_Integrity_Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (the *physics* of BTI, HCI, TDDB, and electromigration; this page converts that physics into a lifetime budget and a signoff derate).
-> **Hands off to:** [Design_Methodology_and_EDA_Infrastructure](03_Design_Methodology_and_EDA_Infrastructure.md) (owns the flow automation, tool qualification, and regression infrastructure that a safety program's traceability and fault-injection campaigns actually run on), [IP_Reuse_Integration_and_Register_Automation](04_IP_Reuse_Integration_and_Register_Automation.md) (packages the safety manual and assumptions-of-use of §9.5 as an IP deliverable).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A periodic diagnostic runs every 8 ms and reaction takes 3 ms. Can it meet a 10 ms fault-tolerant interval?**
+
+> **Prerequisites** · [Memory Circuits and Technologies](../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) (the 6T SRAM cell, its storage node capacitance, and the ECC/interleaving machinery this page budgets against — never re-derived here), [Signal Integrity Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (the *physics* of BTI, HCI, TDDB, and electromigration; this page converts that physics into a lifetime budget and a signoff derate).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Every other page in this notebook assumes the chip works. Timing closure asks whether a path meets setup at the slow corner; verification asks whether the RTL implements the specification; physical verification asks whether the layout is manufacturable. All three questions share a hidden premise: that once the part passes, it *stays* correct. It does not. A neutron from a cosmic-ray shower flips a bit in your register file. A metal void that took nine years to grow finally opens a via. A gate oxide breaks down. None of this is a design bug — the design is exactly what you taped out — and none of it is caught by anything in folders 03 through 06.
 
@@ -106,22 +109,17 @@ $$\text{FTTI} \;\ge\; \text{FDTI} + \text{FRTI}$$
 
 where **FDTI** is the fault detection time interval (fault occurrence to error flag) and **FRTI** is the fault reaction time interval (error flag to safe state reached). A periodic diagnostic with test interval $T_{\text{diag}}$ contributes $\text{FDTI} \le T_{\text{diag}} + t_{\text{exec}}$ in the worst case, because the fault may occur just after a test completes.
 
-```wavedrom
-{ "signal": [
-  {"name": "fault present",   "wave": "0..1........", "node": "...a........"},
-  {"name": "diagnostic tick", "wave": "0.10.10.10.1", "node": "............"},
-  {"name": "error flag",      "wave": "0....1......", "node": ".....c......"},
-  {"name": "safe state",      "wave": "0......1....", "node": ".......d...."},
-  {"name": "hazard if idle",  "wave": "0..........1", "node": "...........e"}
- ],
- "edge": ["a~>c FDTI", "c~>d FRTI", "a~>e FTTI"],
- "head": {"text": "FTTI budget: the fault lands just after a diagnostic tick, so detection costs a full test interval"}
-}
-```
+![FTTI budget: the fault lands just after a diagnostic tick, so detection costs a full test interval](../figures/timing/100-functional-safety-and-reliability-e.svg)
+
+FTTI budget: the fault lands just after a diagnostic tick, so detection costs a full test interval
+
+- `a~>c` FDTI
+- `c~>d` FRTI
+- `a~>e` FTTI
 
 **Contract of the figure.** The diagnostic runs on a fixed period. The fault is drawn arriving immediately *after* a tick, which is the worst case and therefore the case you must budget. Trace it with real numbers: FTTI = 100 ms for a steering safety goal; reaching the safe state means disabling the inverter gate drivers, which takes FRTI = 10 ms including the software handler and the gate-driver discharge. That leaves FDTI ≤ 90 ms. A windowed watchdog with a 25 ms window that trips on two consecutive misses gives FDTI ≤ 50 ms — it fits. A software self-test library scheduled once per second gives FDTI ≈ 1000 ms — it does not fit, no matter how high its diagnostic coverage is. **A mechanism's coverage is worthless if its latency exceeds FDTI**, and this is the check most often missed by engineers who treat the FMEDA as a spreadsheet exercise.
 
-A second, much longer interval governs latent faults: the **multiple-point fault detection interval (MPFDI)**, typically one driving cycle (key-on to key-off) or a small number of hours. That is why LBIST and MBIST at key-on are acceptable latent-fault mechanisms even though they take 50 ms and cannot run continuously.
+A second, much longer interval governs latent faults: the **multiple-point fault detection interval (MPFDI)**, typically one driving cycle (key-on to key-off) or a few hours. That is why LBIST and MBIST at key-on are acceptable latent-fault mechanisms even though they take 50 ms and cannot run continuously.
 
 Finally, **freedom from interference (FFI)** is the absence of cascading failures between two elements that could lead to violating a safety requirement. It is what lets you put a QM (quality-managed, no ASIL) infotainment stack and an ASIL-D safety island on the same die. It is *not* automatic — it must be argued, element pair by element pair, in a dependent-failure analysis (§8).
 
@@ -264,21 +262,7 @@ $$Q_{\text{crit}} \approx C_{\text{node}}\, V_{DD} + I_{\text{restore}}\, t_{\te
 
 with the first term dominant for fast strikes. This is the circuit-level figure of merit, and it fell hard with scaling because *both* factors shrank:
 
-```tikz
-\begin{document}
-\begin{circuitikz}[scale=1.0]
-  \draw (0,0) node[not port](INV){};
-  \draw (INV.out) -- (2.4,0);
-  \draw (2.4,0) node[circle,fill,inner sep=1.5pt]{};
-  \draw (2.4,0.4) node{$Q$};
-  \draw (2.4,0) to[C=$C_{node}$] (2.4,-2.2) node[ground]{};
-  \draw (2.4,0) -- (4.4,0);
-  \draw (4.4,0) to[I=$i_{strike}$] (4.4,-2.2) node[ground]{};
-  \draw (INV.in) -- (-1.6,0);
-  \draw (-1.6,0.4) node{$\overline{Q}$};
-\end{circuitikz}
-\end{document}
-```
+![A current pulse removes charge from a storage node](../figures/circuits/critical-charge.png)
 
 **Contract of the figure.** This is the struck node reduced to what matters: a capacitance holding the state, a restoring device trying to hold it, and a current source representing the collected charge from the ionizing track. Trace it at 130 nm: $C_{\text{node}} \approx 2$ fF, $V_{DD} = 1.2$ V, so $Q_{\text{crit}} \approx 2.4$ fC. At 16 nm FinFET: $C_{\text{node}} \approx 0.5$ fF, $V_{DD} = 0.8$ V, so $Q_{\text{crit}} \approx 0.4$ fC — a 6× reduction. A single alpha depositing tens of fC along its track now exceeds $Q_{\text{crit}}$ by more than an order of magnitude, so *every strike that collects meaningful charge flips the cell*.
 
@@ -314,7 +298,7 @@ The architectural generalization of all three is the **architectural vulnerabili
 
 **Failure.** A single particle's ionization track is not a point. At 65 nm the track's charge cloud is small compared to the cell pitch and multi-cell upsets (MCU) are 1–5% of events. At 16 nm the cells are so tightly packed that one track's collection region spans several of them, and **30–50% of upset events flip two or more physically adjacent cells**. If those adjacent cells belong to the same ECC word, SEC-DED cannot correct them — and a triple upset is not even *detected*, which turns a benign correction into a silent data corruption. The nominal 48 → 0.24 FIT improvement of §2.3 evaporates.
 
-**Derived repair.** Break the correspondence between physical adjacency and logical word membership. **Bit interleaving** (also called column multiplexing) lays the array out so that bits $0, 1, 2, \dots$ of one logical word are separated by $N-1$ cells belonging to *other* words. With $N = 4$, a track that flips four adjacent cells produces four single-bit errors in four different words, each of which SEC-DED corrects. The physical layout, sense-amplifier sharing, and column decode of this arrangement are the memory designer's problem and are covered in [Memory_Circuits_and_Technologies](../00_Fundamentals/06_Memory_Circuits_and_Technologies.md); what matters here is that **the interleaving degree is a safety parameter you must specify and verify**, not a memory-compiler default to accept silently.
+**Derived repair.** Break the correspondence between physical adjacency and logical word membership. **Bit interleaving** (also called column multiplexing) lays the array out so that bits $0, 1, 2, \dots$ of one logical word are separated by $N-1$ cells belonging to *other* words. With $N = 4$, a track that flips four adjacent cells produces four single-bit errors in four different words, each of which SEC-DED corrects. The physical layout, sense-amplifier sharing, and column decode of this arrangement are the memory designer's problem and are covered in [Memory Circuits and Technologies](../00_Fundamentals/06_Memory_Circuits_and_Technologies.md); what matters here is that **the interleaving degree is a safety parameter you must specify and verify**, not a memory-compiler default to accept silently.
 
 **Cost.** Interleaving lengthens the bitlines seen per logical access and complicates the column mux, costing a few percent of array area and a small access-time penalty. It also interacts badly with fine-grained write masking. Its selection boundary: for a small register file with 32-bit words and no adjacency, plain parity plus a rewrite is cheaper and adequate; for a multi-megabit cache in a safety part at an advanced node, interleaving is mandatory and its degree should be at least 4.
 
@@ -403,7 +387,7 @@ The label is not the deliverable; the evidence package is. This table is the one
 | Independence of review | Confirmation reviews; functional safety audit; independent functional safety assessment for ASIL C/D | Independent person / department / organization, scaling with SIL | DER / certification-authority involvement, stage-of-involvement reviews |
 | Shipped with the part | **Safety manual** with assumptions of use, the FMEDA, and the DFA results | Safety manual for compliant items, with SFF and diagnostic assumptions | Hardware accomplishment summary, HCI/HCD data package |
 
-The row that surprises hardware engineers is *tool trust*. Under ISO 26262-8 clause 11 you must classify every EDA tool by **tool impact (TI)** — can a malfunction introduce or fail to detect an error in the safety-related item — and **tool error detection (TD)** — how likely is such a malfunction to be caught by other means. The combination yields TCL1 (no action), TCL2, or TCL3 (full qualification, with a validation suite and a documented error list). Your synthesis tool, your equivalence checker, and your fault simulator all land in this net, which is why safety programs pin tool versions with the rigor of §9.1 and why [Design_Methodology_and_EDA_Infrastructure](03_Design_Methodology_and_EDA_Infrastructure.md) is a prerequisite of a real safety program rather than a nicety.
+The row that surprises hardware engineers is *tool trust*. Under ISO 26262-8 clause 11 you must classify every EDA tool by **tool impact (TI)** — can a malfunction introduce or fail to detect an error in the safety-related item — and **tool error detection (TD)** — how likely is such a malfunction to be caught by other means. The combination yields TCL1 (no action), TCL2, or TCL3 (full qualification, with a validation suite and a documented error list). Your synthesis tool, your equivalence checker, and your fault simulator all land in this net, which is why safety programs pin tool versions with the rigor of §9.1 and why [Design Methodology and EDA Infrastructure](03_Design_Methodology_and_EDA_Infrastructure.md) is a prerequisite of a real safety program rather than a nicety.
 
 ---
 
@@ -545,7 +529,7 @@ Append one bit per word such that the total number of ones is even (or odd). **D
 
 ### 6.2 SEC-DED and stronger ECC
 
-SEC-DED Hamming with an overall parity bit corrects one error and detects two. For $W = 64$ data bits it needs 8 check bits (**12.5% array overhead**), an encoder of a few XOR levels on write and a syndrome decode plus correction mux on read — typically one extra pipeline stage, which is why ECC'd SRAM often has one more cycle of latency than unprotected SRAM. **DC 90–99%** against the array's fault modes. The mechanics, code construction, and layout implications are covered in [Memory_Circuits_and_Technologies](../00_Fundamentals/06_Memory_Circuits_and_Technologies.md); the safety-specific points are:
+SEC-DED Hamming with an overall parity bit corrects one error and detects two. For $W = 64$ data bits it needs 8 check bits (**12.5% array overhead**), an encoder of a few XOR levels on write and a syndrome decode plus correction mux on read — typically one extra pipeline stage, which is why ECC'd SRAM often has one more cycle of latency than unprotected SRAM. **DC 90–99%** against the array's fault modes. The mechanics, code construction, and layout implications are covered in [Memory Circuits and Technologies](../00_Fundamentals/06_Memory_Circuits_and_Technologies.md); the safety-specific points are:
 
 - **A detected-uncorrectable error (DUE) is not the same as a silent data corruption (SDC).** SEC-DED turns a would-be SDC into a DUE, which is a *detected* failure and can be steered to the safe state. From an availability standpoint a DUE is still a failure; from a safety standpoint it is a success. Confusing the two is why an availability engineer and a safety engineer will argue about the same ECC scheme.
 - **Interleaving degree and scrub period are safety parameters** (§3.4), and both belong in the safety manual as assumptions of use.
@@ -555,7 +539,7 @@ SEC-DED Hamming with an overall parity bit corrects one error and detects two. F
 
 A cyclic redundancy check appends $n$ check bits computed as the remainder of a polynomial division. **Detects** all burst errors up to $n$ bits, all odd-weight errors if the polynomial has an $(x+1)$ factor, and a fraction $1 - 2^{-n}$ of random corruptions — so CRC-32 misses about one random corruption in $4\times10^9$. Its unique value on a bus is that it is applied **end-to-end**: the producer computes it, the consumer checks it, and *everything in between* — arbiters, buffers, clock-domain crossings, retiming flops, NoC routers — is covered by one mechanism without any of it needing its own diagnostic. **DC 99–99.9%** for the transport path. **Cost:** an LFSR-style generator and checker at each endpoint (a few hundred gates), $n$ extra wires or a tail beat on the payload, and one to two cycles of latency at each end.
 
-The subtlety on a transaction protocol like AXI is that **data integrity is not enough**: the mechanism must also cover *address* corruption and *routing* corruption. A transaction whose payload is intact but whose address was corrupted lands in the wrong place with a perfectly valid CRC. So an end-to-end scheme must cover the address in the CRC, and independently check the transaction ID and the source ID at the endpoint. See [AHB_AXI_APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) for the channel structure this rides on; the safety extension is to protect all five channels, not just the write-data channel, and to add a timeout on every outstanding transaction so that a lost response becomes a detected error rather than a hang.
+The subtlety on a transaction protocol like AXI is that **data integrity is not enough**: the mechanism must also cover *address* corruption and *routing* corruption. A transaction whose payload is intact but whose address was corrupted lands in the wrong place with a perfectly valid CRC. So an end-to-end scheme must cover the address in the CRC, and independently check the transaction ID and the source ID at the endpoint. See [AHB AXI APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) for the channel structure this rides on; the safety extension is to protect all five channels, not just the write-data channel, and to add a timeout on every outstanding transaction so that a lost response becomes a detected error rather than a hang.
 
 ### 6.4 Residue and AN codes for datapaths
 
@@ -571,19 +555,11 @@ Encoding does not naturally survive arithmetic — you cannot ECC the output of 
 
 **Derived repair: delayed (temporal) lockstep.** Run the checker core $N$ cycles behind the master (typically 1–3, most commonly 2). Delay the checker's inputs by $N$ cycles through shift registers, and delay the master's outputs by $N$ so the comparison is aligned. Now a disturbance arriving at time $t$ finds the two cores in *different* pipeline states executing *different* instructions, so it cannot produce identical corruption. Combine with **spatial diversity** — physical separation on the floorplan, a different placement orientation, independent clock-tree leaves — and often **encoding diversity**, where the checker's inputs and outputs are inverted so that the two channels store complementary values and a common-mode disturbance pushes them in opposite logical directions.
 
-```wavedrom
-{ "signal": [
-  {"name": "clk",            "wave": "p........."},
-  {"name": "core A out",     "wave": "x23456x...", "data": ["d0","d1","BAD","d3","d4"], "node": "...a......"},
-  {"name": "A delayed by 2", "wave": "x..23456x.", "data": ["d0","d1","BAD","d3","d4"]},
-  {"name": "core B out",     "wave": "x..23456x.", "data": ["d0","d1","d2","d3","d4"]},
-  {"name": "mismatch",       "wave": "0....1.0..", "node": ".....b...."},
-  {"name": "error sticky",   "wave": "0.....1..."}
- ],
- "edge": ["a~>b two-cycle skew plus compare latency"],
- "head": {"text": "Delayed lockstep: the checker runs 2 cycles behind, so a disturbance cannot corrupt both channels identically"}
-}
-```
+![Delayed lockstep: the checker runs 2 cycles behind, so a disturbance cannot corrupt both channels identically](../figures/timing/101-functional-safety-and-reliability-e.svg)
+
+Delayed lockstep: the checker runs 2 cycles behind, so a disturbance cannot corrupt both channels identically
+
+- `a~>b` two-cycle skew plus compare latency
 
 **Contract of the figure.** Core A is the master and its results are used by the system; core B is the checker, running two cycles behind on delayed inputs, and its results go only to the comparator. Trace the fault: a particle flips a flop in core A during the cycle producing `d2`, so A emits `BAD` at slot 3. That value is *already committed to the system* — DCLS does not prevent the error, it detects it. Two cycles later the delayed A stream presents `BAD` to the comparator while B presents the correct `d2`, the mismatch fires at slot 5, and the sticky error output asserts at slot 6.
 
@@ -615,11 +591,11 @@ An MPU (memory protection unit) or MMU checks every access from a master against
 
 ### 6.10 BIST at startup and at runtime
 
-**MBIST (memory BIST)** runs March-family algorithms against every array to find stuck-at, coupling, and address-decode faults; **LBIST (logic BIST)** uses an on-chip LFSR to generate pseudo-random patterns into the scan chains and a MISR to compact responses, finding stuck-at faults in random logic. Both are covered in [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md) as production-test features; the safety use is different and is what justifies their extra cost.
+**MBIST (memory BIST)** runs March-family algorithms against every array to find stuck-at, coupling, and address-decode faults; **LBIST (logic BIST)** uses an on-chip LFSR to generate pseudo-random patterns into the scan chains and a MISR to compact responses, finding stuck-at faults in random logic. Both are covered in [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) as production-test features; the safety use is different and is what justifies their extra cost.
 
 **Detects** permanent faults — including the *latent* ones sitting in safety mechanisms. **DC 80–95% (LBIST, stuck-at)** and **90–99% (MBIST)**. **Cost:** the BIST controllers and collar logic (1–3% of area), and, crucially, **key-on time**. A vehicle must be drivable within a few hundred milliseconds of the ignition, so the safety part's power-on self-test budget is typically 10–100 ms total for all arrays and logic. That budget, not coverage, is usually the binding constraint, and it is met by running MBIST on arrays in parallel and by partitioning LBIST into slices that run across several key-on cycles or in the background.
 
-**Runtime BIST** is the harder variant: run LBIST on one core while the other carries the load, then swap. It needs state save/restore, isolation of the block under test from the live bus, and careful power management because LBIST's pseudo-random patterns have far higher switching activity than functional traffic — a real IR-drop hazard that must be planned in the power grid ([Floorplanning_and_Power_Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md)).
+**Runtime BIST** is the harder variant: run LBIST on one core while the other carries the load, then swap. It needs state save/restore, isolation of the block under test from the live bus, and careful power management because LBIST's pseudo-random patterns have far higher switching activity than functional traffic — a real IR-drop hazard that must be planned in the power grid ([Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md)).
 
 **Software test libraries (STL)** are the software analogue: vendor-supplied instruction sequences that exercise the core's datapath, register file, and control logic and compare against golden signatures. **DC 60–90%** of the core's permanent faults, running as a periodic task at 1–10% CPU utilization. They exist because they need no hardware at all, and they lose to LBIST on coverage per unit cost whenever you control the silicon.
 
@@ -802,13 +778,13 @@ The output is a DFA report that an assessor reads alongside the FMEDA. A common 
 | Coupling channel | Countermeasure | Where it lands in the flow |
 |---|---|---|
 | Shared memory | MPU at every master **and** a target-side firewall keyed on master ID; ECC that is address-covering so a mis-addressed write fails the check at the victim | RTL + system architecture |
-| Shared interconnect — data corruption | end-to-end CRC covering address and control, endpoint ID checking (§6.3) | RTL, [AHB_AXI_APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) |
+| Shared interconnect — data corruption | end-to-end CRC covering address and control, endpoint ID checking (§6.3) | RTL, [AHB AXI APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) |
 | Shared interconnect — *timing* interference | QoS classes and bandwidth regulators giving the safety path a guaranteed minimum, plus a bounded-latency argument; a timeout on every outstanding transaction | architecture; this is the failure mode most often missed, because the data is perfect and only the deadline is violated |
-| Shared clock | separate PLL and separate reference for the safety domain; a frequency monitor per domain; if truly asynchronous, proper CDC synchronizers with their own metastability budget | [Clock_Tree_Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md), [Async_Design_and_CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) |
+| Shared clock | separate PLL and separate reference for the safety domain; a frequency monitor per domain; if truly asynchronous, proper CDC synchronizers with their own metastability budget | [Clock Tree Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md), [Async Design and CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) |
 | Shared reset | separate reset trees, a reset-sequence checker, and no path by which QM software can assert the safety domain's reset | RTL + PD |
-| Shared supply | separate rail or at minimum a separate grid region with its own decap and a dedicated on-die voltage monitor with a fast comparator; margin the droop analysis with the aggressor at worst-case activity | [Floorplanning_and_Power_Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md), [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) |
+| Shared supply | separate rail or at minimum a separate grid region with its own decap and a dedicated on-die voltage monitor with a fast comparator; margin the droop analysis with the aggressor at worst-case activity | [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md), [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) |
 | Shared thermal path | thermal placement that keeps the safety island away from the hottest block; a temperature sensor inside the island; the aging derate of §10 computed at the *island's* local temperature, not the die average | floorplan + signoff |
-| Shared test/debug | lifecycle-state lock that disables scan and JTAG outside manufacturing mode; **separate scan chains per redundant channel**; no shared test-mode control between channels | DFT + [Hardware_Security_Architecture](01_Hardware_Security_Architecture.md) |
+| Shared test/debug | lifecycle-state lock that disables scan and JTAG outside manufacturing mode; **separate scan chains per redundant channel**; no shared test-mode control between channels | DFT + [Hardware Security Architecture](01_Hardware_Security_Architecture.md) |
 | Shared configuration | separate register blocks per domain, safety-critical registers write-protected by a key sequence and read back and checked by the safety software |RTL + register automation |
 | Physical proximity | keep-out spacing between redundant channels — a single particle track, a single mask defect, or a single metal short cannot reach both; separate power straps; different routing regions | floorplan, enforced with placement bounds and verified in the final DEF |
 
@@ -822,7 +798,7 @@ The row worth dwelling on is **timing interference on the interconnect**. Data-i
 
 The chain is: **safety goal → functional safety requirement → technical safety requirement → hardware safety requirement → design element → verification result.** Every link must be navigable in both directions, and the backward direction is the one assessors test: pick a module at random and ask which requirement it implements; pick a requirement and ask which test closed it. Requirements with no implementation and implementation with no requirement are both findings — the second because unrequested logic in a safety element is unanalyzed logic.
 
-In practice this means a requirements database with unique IDs, RTL and testbench annotated with those IDs, and a report that computes the coverage of the requirement set. It also means **configuration management with real rigor**: the exact RTL revision, the exact library version, the exact tool version, the exact constraint files, and the exact FMEDA revision that together produced the signed-off metrics must be reproducible years later, because a field failure will demand it. This is the same discipline that [Synthesis_Flow_and_QoR_Closure](../04_Synthesis/04_Synthesis_Flow_and_QoR_Closure.md) argues for on QoR-reproducibility grounds; safety turns it from good practice into an audited requirement, and the infrastructure to do it is the subject of [Design_Methodology_and_EDA_Infrastructure](03_Design_Methodology_and_EDA_Infrastructure.md).
+In practice this means a requirements database with unique IDs, RTL and testbench annotated with those IDs, and a report that computes the coverage of the requirement set. It also means **configuration management with real rigor**: the exact RTL revision, the exact library version, the exact tool version, the exact constraint files, and the exact FMEDA revision that together produced the signed-off metrics must be reproducible years later, because a field failure will demand it. This is the same discipline that [Synthesis Flow and QoR Closure](../04_Synthesis/04_Synthesis_Flow_and_QoR_Closure.md) argues for on QoR-reproducibility grounds; safety turns it from good practice into an audited requirement, and the infrastructure to do it is the subject of [Design Methodology and EDA Infrastructure](03_Design_Methodology_and_EDA_Infrastructure.md).
 
 ### 9.2 Safety-aware synthesis: the optimizer is your adversary
 
@@ -900,9 +876,9 @@ Every DC number in the FMEDA is a claim that must be measured. The measurement i
 3. **Inject and classify.** For each fault: run the safety-relevant stimulus, inject at a randomized time, and observe. The classification maps directly onto §5.1: **not activated** (the fault never propagated → safe), **detected** (a safety mechanism flagged it within FDTI → covered), **not detected but no effect on the safety-relevant outputs** (safe), **not detected and the safety-relevant output was wrong** (residual — the number that hurts).
 4. **Compute** $\text{DC} = \text{detected} / (\text{detected} + \text{residual})$ and feed it back into the FMEDA.
 
-The observation window matters as much as the injection: a fault "detected" 200 ms after injection is not detected if FDTI is 90 ms. Campaigns must therefore check *latency*, not just occurrence, and this is where assertion-based checkers ([Assertions_and_Coverage](../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md)) earn their place — an SVA property of the form "if a fault is injected, `err` rises within $N$ cycles" is the right checker.
+The observation window matters as much as the injection: a fault "detected" 200 ms after injection is not detected if FDTI is 90 ms. Campaigns must therefore check *latency*, not just occurrence, and this is where assertion-based checkers ([Assertions and Coverage](../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md)) earn their place — an SVA property of the form "if a fault is injected, `err` rises within $N$ cycles" is the right checker.
 
-The cost is the reason emulation exists. A single gate-level simulation of a safety scenario may take minutes; $10^5$ injections is months of CPU. Concurrent fault simulation (many faults propagated in one pass), fault collapsing, and hardware emulation with fault-injection instrumentation are the standard accelerations — see [Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md).
+The cost is the reason emulation exists. A single gate-level simulation of a safety scenario may take minutes; $10^5$ injections is months of CPU. Concurrent fault simulation (many faults propagated in one pass), fault collapsing, and hardware emulation with fault-injection instrumentation are the standard accelerations — see [Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md).
 
 ### 9.4 Formal fault-propagation analysis
 
@@ -914,7 +890,7 @@ The construction: for a candidate fault site $n$, build two copies of the design
 - **Proven detected within $K$ cycles** → the fault is **covered**, with a proof rather than a sample. This is the strongest possible DC evidence and it comes with the FDTI bound attached.
 - **Counterexample found** → the fault is **residual**, and you get a concrete waveform showing how it escapes, which is far more actionable than a statistical miss.
 
-The practical division of labour: **formal classifies the safe and the provably-covered faults exhaustively; simulation measures coverage on whatever formal could not decide**, which is usually the deep sequential logic where the model checker runs out of capacity. Between them they cover the fault list with evidence an assessor accepts. The technique, its capacity limits, and how to set up the miter and the bound are covered in [Formal_Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md); the safety-specific point is that the *safe fault* proof is where most of the value is, because it shrinks the denominator problem instead of forcing more silicon.
+The practical division of labour: **formal classifies the safe and the provably-covered faults exhaustively; simulation measures coverage on whatever formal could not decide**, which is usually the deep sequential logic where the model checker runs out of capacity. Between them they cover the fault list with evidence an assessor accepts. The technique, its capacity limits, and how to set up the miter and the bound are covered in [Formal Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md); the safety-specific point is that the *safe fault* proof is where most of the value is, because it shrinks the denominator problem instead of forcing more silicon.
 
 ### 9.5 The safety manual
 
@@ -926,13 +902,13 @@ An IP block shipped into a safety program is not a netlist; it is a netlist plus
 - **The safe states supported**, the FTTI/FDTI/FRTI the IP can meet, and the error-reporting interface's semantics.
 - **The list of faults the IP does not cover**, honestly stated, so the integrator can cover them at the system level.
 
-This is the deliverable that [IP_Reuse_Integration_and_Register_Automation](04_IP_Reuse_Integration_and_Register_Automation.md) packages, and the integrator's corresponding job is to produce a document showing that every AoU has been met, with evidence.
+This is the deliverable that [IP Reuse Integration and Register Automation](04_IP_Reuse_Integration_and_Register_Automation.md) packages, and the integrator's corresponding job is to produce a document showing that every AoU has been met, with evidence.
 
 ---
 
 ## 10. Reliability physics as a lifetime budget
 
-[Signal_Integrity_Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) derives the device and interconnect physics of the four wear-out mechanisms. This section does the different job the safety program needs: treating them as a **budget that a mission profile spends**, and converting that into a number a timing tool will accept.
+[Signal Integrity Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) derives the device and interconnect physics of the four wear-out mechanisms. This section does the different job the safety program needs: treating them as a **budget that a mission profile spends**, and converting that into a number a timing tool will accept.
 
 ### 10.1 The four mechanisms as budget consumers
 
@@ -1003,7 +979,7 @@ Modern practice therefore trends away from blanket burn-in toward **defect-orien
 
 ### 11.1 Test coverage and DPPM
 
-The escape model is $\text{DL} = 1 - Y^{1-T}$ for yield $Y$ and fault coverage $T$, derived in [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md) and not repeated here. The safety-relevant consequence is the target table:
+The escape model is $\text{DL} = 1 - Y^{1-T}$ for yield $Y$ and fault coverage $T$, derived in [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) and not repeated here. The safety-relevant consequence is the target table:
 
 | Part class | Coverage target | DPPM target | What it takes |
 |---|---|---|---|
@@ -1050,7 +1026,7 @@ A field return is the only unambiguous evidence you will ever get. The loop:
 5. **Root cause and corrective action**, documented in an 8D report: is it a design margin problem (fix the netlist or the rules), a process excursion (fab corrective action), or a test escape (add the test that would have caught it, and re-screen inventory).
 6. **Feed back into the FMEDA and the mission profile.** If the observed failure rate exceeds the budgeted $\lambda$, the safety case is invalid and must be re-argued — ISO 26262-7 makes field monitoring an explicit obligation, not a courtesy.
 
-The connection to bringup is direct: the same instrumentation, the same isolation equipment, and often the same engineers as [Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md), applied to one part instead of a first-silicon lot.
+The connection to bringup is direct: the same instrumentation, the same isolation equipment, and often the same engineers as [Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md), applied to one part instead of a first-silicon lot.
 
 ---
 
@@ -1076,7 +1052,13 @@ The pattern across every row is the same: **the safety part does not do differen
 
 ---
 
-## Numbers to memorize
+## How a fault campaign earns a coverage claim
+
+Choose a fault population and injection times, simulate the faulty and reference systems, then classify detected, late, masked and unresolved cases against a defined deadline. Keep exclusions traceable to the fault model.
+
+**Try it.** In a teaching set of 100 equally weighted injections, 88 detected on time and 4 late give 88% timely detection over all injections. Report the other eight outcomes. This sample alone cannot establish a product safety metric.
+
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1242,12 +1224,21 @@ Parity plus a rewrite meets this. The same block, the same silicon, and a two-AS
 
 ---
 
+## Design check
+
+A fault just after a check may wait almost 8 ms. Adding 3 ms already exceeds the budget before any further delay. Revisit detection interval or reaction time.
+
+**Read next**
+
+- [Design Methodology and EDA Infrastructure](03_Design_Methodology_and_EDA_Infrastructure.md) (owns the flow automation, tool qualification, and regression infrastructure that a safety program's traceability and fault-injection campaigns actually run on)
+- [IP Reuse Integration and Register Automation](04_IP_Reuse_Integration_and_Register_Automation.md) (packages the safety manual and assumptions-of-use of §9.5 as an IP deliverable)
+
 ## Cross-references
 
-- **Down the stack (what this consumes):** [Memory_Circuits_and_Technologies](../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) (the SRAM cell, $Q_{\text{crit}}$, ECC codes, interleaving, and BIST/repair machinery that §3 and §6.2 budget against), [Signal_Integrity_Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (the BTI/HCI/TDDB/EM physics that §10 converts into a mission-profile derate), [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (node capacitance and drive, behind $Q_{\text{crit}} \approx C V$), [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (defect density and yield, the origin of the infant-mortality region of the bathtub curve).
-- **Adjacent (cross-cutting siblings):** [Hardware_Security_Architecture](01_Hardware_Security_Architecture.md) (shares the debug-lockout, lifecycle-state, and isolation machinery of §8.3 for a different threat model — a fault the attacker *causes* rather than one nature causes), [Design_Methodology_and_EDA_Infrastructure](03_Design_Methodology_and_EDA_Infrastructure.md) (the configuration management, tool qualification, and regression capacity that §9.1 and §9.3 require), [IP_Reuse_Integration_and_Register_Automation](04_IP_Reuse_Integration_and_Register_Automation.md) (packages the safety manual and assumptions of use of §9.5).
-- **Up the stack (what consumes this):** [Synthesis_Flow_and_QoR_Closure](../04_Synthesis/04_Synthesis_Flow_and_QoR_Closure.md) (must honor the `dont_touch` and no-sharing constraints of §9.2 and run the cone-intersection check), [Floorplanning_and_Power_Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) (implements the physical separation, independent straps, and thermal placement of §8.3), [Clock_Tree_Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) (builds the independent clock trees the independence claim rests on), [STA](../06_Signoff/01_STA.md) (applies the aging derate of §10.4), [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md) (delivers the > 99.9% coverage, the field-reusable BIST of §6.10, and the DPPM of §11.1), [Formal_Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) (proves the safe-fault set of §9.4), [Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) (hosts the fault-injection campaigns of §9.3), [Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (the instrumentation and isolation techniques the field-return loop of §11.4 reuses).
-- **Section index:** [00_Index](00_Index.md). **Glossary:** [Glossary](../Glossary.md).
+- **Down the stack (what this consumes):** [Memory Circuits and Technologies](../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) (the SRAM cell, $Q_{\text{crit}}$, ECC codes, interleaving, and BIST/repair machinery that §3 and §6.2 budget against), [Signal Integrity Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (the BTI/HCI/TDDB/EM physics that §10 converts into a mission-profile derate), [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (node capacitance and drive, behind $Q_{\text{crit}} \approx C V$), [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (defect density and yield, the origin of the infant-mortality region of the bathtub curve).
+- **Adjacent (cross-cutting siblings):** [Hardware Security Architecture](01_Hardware_Security_Architecture.md) (shares the debug-lockout, lifecycle-state, and isolation machinery of §8.3 for a different threat model — a fault the attacker *causes* rather than one nature causes), [Design Methodology and EDA Infrastructure](03_Design_Methodology_and_EDA_Infrastructure.md) (the configuration management, tool qualification, and regression capacity that §9.1 and §9.3 require), [IP Reuse Integration and Register Automation](04_IP_Reuse_Integration_and_Register_Automation.md) (packages the safety manual and assumptions of use of §9.5).
+- **Up the stack (what consumes this):** [Synthesis Flow and QoR Closure](../04_Synthesis/04_Synthesis_Flow_and_QoR_Closure.md) (must honor the `dont_touch` and no-sharing constraints of §9.2 and run the cone-intersection check), [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) (implements the physical separation, independent straps, and thermal placement of §8.3), [Clock Tree Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) (builds the independent clock trees the independence claim rests on), [STA](../06_Signoff/01_STA.md) (applies the aging derate of §10.4), [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) (delivers the > 99.9% coverage, the field-reusable BIST of §6.10, and the DPPM of §11.1), [Formal Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) (proves the safe-fault set of §9.4), [Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) (hosts the fault-injection campaigns of §9.3), [Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (the instrumentation and isolation techniques the field-return loop of §11.4 reuses).
+- **Section index:** [00 Index](00_Index.md). **Glossary:** [Glossary](../Glossary.md).
 
 ---
 

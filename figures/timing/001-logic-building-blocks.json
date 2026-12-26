@@ -1,0 +1,27 @@
+{
+  "signal": [
+    {
+      "name": "clock A",
+      "wave": "p........."
+    },
+    {
+      "name": "clock B",
+      "wave": "0..p......"
+    },
+    {
+      "name": "select B",
+      "wave": "0...1....."
+    },
+    {
+      "name": "direct mux",
+      "wave": "p...10p..."
+    },
+    {
+      "name": "safe switched",
+      "wave": "p....0.p.."
+    }
+  ],
+  "head": {
+    "text": "Qualitative clock switch: direct selection can create a runt edge; break-before-make inserts dead time"
+  }
+}

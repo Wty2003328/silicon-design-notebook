@@ -1,5 +1,9 @@
 # GPU Serving-Engine, Scheduler, and KV-State Implementation Blueprint
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**Two requests share a prompt cache block and one appends a token. When is a private copy necessary?**
+
 A serving engine turns arriving requests into streamed tokens by repeating one scheduler iteration at a time; the loop below is that single iteration end to end, and Section 4 expands each stage.
 
 ```mermaid
@@ -14,9 +18,7 @@ flowchart TD
     COMMIT -. "next iteration" .-> ARR
 ```
 
-> **Abbreviation key:** graphics processing unit (GPU); artificial intelligence (AI); key-value (KV) cache; service-level objective (SLO); time to first token (TTFT); time per output token (TPOT); high-bandwidth memory (HBM); remote direct memory access (RDMA); mixture of experts (MoE).
-
-## 0. Purpose and design ideology
+## 0. Design goals and constraints
 
 This chapter specifies a production GPU inference engine. Its design ideology is **schedule requests and memory state together**. A scheduler that optimizes tensor shape without reserving KV/workspace fails under capacity; an allocator that ignores deadlines causes avoidable tail latency; a distributed plan that ignores transfer ownership corrupts live state.
 
@@ -108,5 +110,23 @@ Build single-GPU static batches with contiguous KV; explicit request states/canc
 ← [GPU Framework/Compiler/Runtime](04_GPU_Framework_Compiler_Kernel_and_Runtime_Implementation_Blueprint.md) · next → [GPU AI Stack Verification, Operations, and Deployment](06_GPU_AI_Stack_Verification_Operations_and_Deployment_Blueprint.md)
 
 ---
+
+## Design check
+
+Shared committed data can stay read-only. Before modifying a shared partial block, allocate private storage or use copy-on-write and check both readers’ results.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| KV cache | key-value cache |
+| MoE | mixture of experts |
+| RDMA | remote direct memory access |
+| SLO | service-level objective |
+| TPOT | time per output token |
+| TTFT | time to first token |
 
 ⬅ prev [GPU Framework, Compiler, Kernel, and Runtime Implementation Blueprint](04_GPU_Framework_Compiler_Kernel_and_Runtime_Implementation_Blueprint.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md) · next ➡ [GPU AI-Stack Verification, Operations, and Deployment Blueprint](06_GPU_AI_Stack_Verification_Operations_and_Deployment_Blueprint.md)

@@ -1,0 +1,38 @@
+{
+  "signal": [
+    {
+      "name": "CLK edge",
+      "wave": "01........"
+    },
+    {
+      "name": "Q0",
+      "wave": "1.0......."
+    },
+    {
+      "name": "Q1",
+      "wave": "1..0......"
+    },
+    {
+      "name": "Q2",
+      "wave": "1...0....."
+    },
+    {
+      "name": "Q3",
+      "wave": "0....1...."
+    },
+    {
+      "name": "decoded bus",
+      "wave": "3..4567...",
+      "data": [
+        "0111",
+        "0110",
+        "0100",
+        "0000",
+        "1000"
+      ]
+    }
+  ],
+  "head": {
+    "text": "Qualitative ripple transition: propagation exposes intermediate codes before 1000 settles"
+  }
+}

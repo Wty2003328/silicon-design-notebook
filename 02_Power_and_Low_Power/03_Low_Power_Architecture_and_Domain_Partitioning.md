@@ -1,11 +1,11 @@
 # Low-Power Architecture — Partitioning Power, Voltage, and Clock Domains
 
-> **First-time-reader orientation:** a *domain* is a group of circuit elements controlled together along one physical axis. A power domain answers **what may turn off together**; a voltage domain answers **what must share a voltage operating point**; a clock domain answers **what is timed by the same clock relationship**. These partitions overlap, but they are not interchangeable.
->
-> **Abbreviation key — skim now and return as needed:** always-on (AON); automatic test equipment (ATE); automatic test-pattern generation (ATPG); clock-domain crossing (CDC); data-retention voltage (DRV); design for test (DFT); drain-induced barrier lowering (DIBL); dynamic voltage and frequency scaling (DVFS); electronic design automation (EDA); enable-plus-level-shift cell (ELS); equivalent series resistance (ESR); finite-state machine (FSM); intellectual property (IP); integrated voltage regulator (IVR); low-dropout regulator (LDO); operating performance point (OPP); power-delivery network (PDN); power-management integrated circuit (PMIC); power-management unit (PMU); power, performance, and area (PPA); power-supply rejection ratio (PSRR); pulse-frequency modulation (PFM); register-transfer level (RTL); reset-domain crossing (RDC); static noise margin (SNM); static timing analysis (STA); switched-capacitor converter (SC converter); Unified Power Format (UPF); Common Power Format (CPF).
->
-> **Prerequisites:** [Power Fundamentals](01_Power_Fundamentals.md) explains where power comes from and gives the alpha-power delay model this page uses to price a lost megahertz; [Block Activity and Power](02_Block_Activity_and_Power.md) explains how workload and switching activity turn into a per-mode budget — this page needs its per-mode residency weights as its only external input.
-> **Hands off to:** [Power Reduction Techniques](04_Power_Reduction_Techniques.md) implements the chosen mechanisms; [Power Gating, Retention, and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) builds the switch fabric, retention cells, and turn-on sequence for every boundary this page draws; [Runtime Power Management and AVFS](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) turns the resulting state graph into a controller; [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) makes the architecture machine-readable.
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Two blocks idle together half the time. Should they share a switch?**
+
+a *domain* is a group of circuit elements controlled together along one physical axis. A power domain answers **what may turn off together**; a voltage domain answers **what must share a voltage operating point**; a clock domain answers **what is timed by the same clock relationship**. These partitions overlap, but they are not interchangeable.
+> **Prerequisites** · [Power Fundamentals](01_Power_Fundamentals.md) explains where power comes from and gives the alpha-power delay model this page uses to price a lost megahertz; [Block Activity and Power](02_Block_Activity_and_Power.md) explains how workload and switching activity turn into a per-mode budget — this page needs its per-mode residency weights as its only external input.
 
 ---
 
@@ -1162,21 +1162,15 @@ Three readings, none of which is available from the block diagram alone:
 
 Assembling §3.6's stages and §3.7's load-ramp floor for the NPU gives the timeline the PMU must implement. `pg` is power-good; `iso_n` is the active-low isolation release; `ret_n` releases retention.
 
-```wavedrom
-{ "signal": [
-  { "name": "pmu_req",   "wave": "01........", "node": ".a........" },
-  { "name": "sw_chain",  "wave": "0.1.......", "node": "..b......." },
-  { "name": "pg",        "wave": "0...1.....", "node": "....c....." },
-  { "name": "clk_en",    "wave": "0....1....", "node": ".....d...." },
-  { "name": "ret_n",     "wave": "0....1...." },
-  { "name": "iso_n",     "wave": "0.....1...", "node": "......e..." },
-  { "name": "clk_div",   "wave": "x.....3.4.", "data": ["div4","div1"], "node": "......f.g." },
-  { "name": "load_A",    "wave": "x.....=.=.", "data": ["0.4 A","1.3 A"] }
- ],
- "edge": ["a~>b 0.10 us decide", "b~>c 0.90 us rail ramp", "c~>d 0.50 us power-good", "d~>e 0.08 us reset+restore", "f~>g 12 us load ramp"],
- "head": {"text": "NPU wake: 1.6 us to first instruction, 13.6 us to full throughput"}
-}
-```
+![NPU wake: 1.6 us to first instruction, 13.6 us to full throughput](../figures/timing/074-low-power-architecture-and-domain-p.svg)
+
+NPU wake: 1.6 us to first instruction, 13.6 us to full throughput
+
+- `a~>b` 0.10 us decide
+- `b~>c` 0.90 us rail ramp
+- `c~>d` 0.50 us power-good
+- `d~>e` 0.08 us reset+restore
+- `f~>g` 12 us load ramp
 
 The figure's contract is that no stage may start before its predecessor's completion is *observed*, not merely timed out — the power-good comparator, not a counter, gates the clock enable. Trace one wake: the PMU accepts a request at $t=0$, the switch chain ripples for 0.90 µs, power-good asserts at 1.50 µs, reset and retention restore complete at 1.58 µs, and the block executes its first instruction on a divide-by-four clock. It then spends 12 µs stepping up in three load increments of ~0.44 A each, because §3.7 showed the regulator accepts only 0.53 A per 4 µs window. The trade-off the figure illustrates is that **the last 12 µs are not hardware latency and cannot be removed by a faster switch** — they are the regulator's response time, and the only ways to shorten them are more output capacitance, on-die decap, or accepting a deeper droop.
 
@@ -1318,7 +1312,7 @@ The output is not yet a final UPF/CPF file. It is the **architecture contract fr
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1419,6 +1413,51 @@ Shutdown: $40\ \mathrm{s^{-1}}\times21\ \mu\mathrm{J} = \mathbf{840\ \mu W}$.
 
 ---
 
+## Design check
+
+Measure time when only one is active. Price lost independent sleep against extra switches, isolation, retention and wake coordination for a split domain.
+
+**Read next**
+
+- [Power Reduction Techniques](04_Power_Reduction_Techniques.md) implements the chosen mechanisms
+- [Power Gating, Retention, and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) builds the switch fabric, retention cells, and turn-on sequence for every boundary this page draws
+- [Runtime Power Management and AVFS](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) turns the resulting state graph into a controller
+- [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) makes the architecture machine-readable
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AON | always-on |
+| ATE | automatic test equipment |
+| ATPG | automatic test-pattern generation |
+| CDC | clock-domain crossing |
+| CPF | Common Power Format |
+| DFT | design for test |
+| DIBL | drain-induced barrier lowering |
+| DRV | data-retention voltage |
+| DVFS | dynamic voltage and frequency scaling |
+| EDA | electronic design automation |
+| ELS | enable-plus-level-shift cell |
+| ESR | equivalent series resistance |
+| FSM | finite-state machine |
+| IP | intellectual property |
+| IVR | integrated voltage regulator |
+| LDO | low-dropout regulator |
+| OPP | operating performance point |
+| PDN | power-delivery network |
+| PFM | pulse-frequency modulation |
+| PMIC | power-management integrated circuit |
+| PMU | power-management unit |
+| PPA | power, performance, and area |
+| PSRR | power-supply rejection ratio |
+| RDC | reset-domain crossing |
+| RTL | register-transfer level |
+| SC converter | switched-capacitor converter |
+| SNM | static noise margin |
+| STA | static timing analysis |
+| UPF | Unified Power Format |
+
 ## Cross-references
 
 - **Down the stack (what this page consumes):** [Power Fundamentals](01_Power_Fundamentals.md) for the master power equation, the alpha-power delay model used to price every lost megahertz in §8.3, and the 2×/10 °C leakage rule that drives every residency-weighted sum here; [Block Activity and Power](02_Block_Activity_and_Power.md) for the per-mode activity and residency weights that §2.4's mode table assumes as input.
@@ -1429,7 +1468,7 @@ Shutdown: $40\ \mathrm{s^{-1}}\times21\ \mu\mathrm{J} = \mathbf{840\ \mu W}$.
 - **Memory:** [Memory Circuits and Technologies](../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) for the bitcell and its noise margins behind §3.8's DRV statistics.
 - **Test:** [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) for scan insertion, compression, and coverage closure, of which §9 uses only the power-relevant subset.
 - **Physical feasibility and signoff:** [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) for voltage areas and grid construction, [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md), [Static Timing Analysis](../06_Signoff/01_STA.md) for the view multiplication of §4.5, and [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) for the PDN and decap analysis §3.7 depends on.
-- **Section index:** [00_Index](00_Index.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

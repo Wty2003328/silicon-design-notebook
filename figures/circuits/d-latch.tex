@@ -1,0 +1,16 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.9,transform shape]
+  \node[draw,minimum width=1.15cm,minimum height=0.75cm,align=center] (TGI) at (0,0) {TG\\$E$};
+  \node[not port] (I1) at (2.2,0) {};
+  \node[not port] (I2) at (4.4,0) {};
+  \node[draw,minimum width=1.15cm,minimum height=0.75cm,align=center] (TGF) at (2.2,-2.0) {TG\\$\overline E$};
+  \draw (TGI.west) -- ++(-1.0,0) node[left]{$D$};
+  \draw (TGI.east) -- (I1.in) node[midway,circ] (X) {} node[midway,above]{$X$};
+  \draw (I1.out) -- (I2.in) node[midway,above]{$Y$};
+  \draw (I2.out) -- ++(1.0,0) coordinate (Q) node[circ]{} node[right]{$Q$};
+  \draw (Q) |- (TGF.east);
+  \draw (TGF.west) -| (X);
+\end{circuitikz}
+\end{document}

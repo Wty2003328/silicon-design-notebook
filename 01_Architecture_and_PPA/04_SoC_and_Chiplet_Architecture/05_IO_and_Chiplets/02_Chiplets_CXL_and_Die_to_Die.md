@@ -1,19 +1,16 @@
 # Chiplets, Compute Express Link (CXL), and Die-to-Die Architecture
 
-> **First-time reader orientation:** A chiplet is one silicon die intended to compose with others inside a package. Compute Express Link provides cache-coherent and memory-semantic protocols beyond a single die; Universal Chiplet Interconnect Express (UCIe) defines die-to-die connectivity. Partitioning trades yield, reuse, and modularity against link latency, energy, bandwidth, packaging, test, security, and failure recovery.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); static random-access memory (SRAM); dynamic random-access memory (DRAM); high-bandwidth memory (HBM);
-> virtual channel (VC); quality of service (QoS); direct memory access (DMA); AXI Coherency Extensions (ACE); Coherent Hub Interface (CHI);
-> Universal Chiplet Interconnect Express (UCIe); Peripheral Component Interconnect Express (PCIe); die-to-die (D2D); reliability, availability, and serviceability (RAS); non-uniform memory access (NUMA);
-> physical-layer interface (PHY); input/output (I/O); gigabyte (GB); kibibyte (KiB);
-> transaction-layer packet (TLP); through-silicon via (TSV); embedded multi-die interconnect bridge (EMIB); redistribution layer (RDL); device-to-host (D2H); host-to-device (H2D).
+**A link advertises 64 GB/s. What can a stream of 64-byte payloads sustain with 16 bytes of overhead each?**
 
-> **Prerequisites:** [Full-Chip Modeling](../01_System_Modeling/01_Full_Chip_Modeling.md), [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md), [Network on Chip](../04_On_Chip_Networks/01_Network_on_Chip.md), and [IC Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md).
-> **Hands off to:** package implementation, signal/power integrity, thermal design, and system software. This page owns partitioning and link/protocol architecture.
+A chiplet is one silicon die intended to compose with others inside a package. Compute Express Link provides cache-coherent and memory-semantic protocols beyond a single die; Universal Chiplet Interconnect Express (UCIe) defines die-to-die connectivity. Partitioning trades yield, reuse, and modularity against link latency, energy, bandwidth, packaging, test, security, and failure recovery.
+
+> **Prerequisites** · [Full-Chip Modeling](../01_System_Modeling/01_Full_Chip_Modeling.md), [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md), [Network on Chip](../04_On_Chip_Networks/01_Network_on_Chip.md), and [IC Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A chiplet system moves boundaries that were once internal wires onto standardized or proprietary die-to-die links. The move can improve yield, reuse, reticle scaling, technology specialization, and product composition. It also adds serialization, PHY power, protocol conversion, package dependencies, and new reset/RAS/security domains.
 
@@ -542,7 +539,7 @@ Evaluate:
 
 Simulate protocol and traffic jointly. A link-level bandwidth test cannot reveal coherence serialization or home-node hot spots.
 
-## 13. Numbers to remember
+## 13. Estimates and design rules
 
 - Partition at boundaries with low latency-critical traffic and high reuse/technology value.
 - Chiplet economics combine die yield, package yield, adapter overhead, test, and reuse—not die yield alone.
@@ -579,6 +576,42 @@ Roughly 4 KiB of usable outstanding credit is required per fully utilized aggreg
 ### Problem 3 — hierarchical directory
 
 An eight-chiplet system with eight cores/chiplet could track 64 core sharers globally. A hierarchical upper directory uses eight chiplet bits; only the owning local directory tracks eight core bits. Storage falls at the global level, but a request may add a local-directory lookup/hop.
+
+## Design check
+
+Ignoring other stalls and encoding costs, payload efficiency is 64/80. The upper bound is 51.2 GB/s in that direction.
+
+**Read next** · package implementation, signal/power integrity, thermal design, and system software. This page owns partitioning and link/protocol architecture.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ACE | AXI Coherency Extensions |
+| CHI | Coherent Hub Interface |
+| CPU | central processing unit |
+| D2D | die-to-die |
+| D2H | device-to-host |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| EMIB | embedded multi-die interconnect bridge |
+| GB | gigabyte |
+| GPU | graphics processing unit |
+| H2D | host-to-device |
+| HBM | high-bandwidth memory |
+| I/O | input/output |
+| KiB | kibibyte |
+| NUMA | non-uniform memory access |
+| PCIe | Peripheral Component Interconnect Express |
+| PHY | physical-layer interface |
+| QoS | quality of service |
+| RAS | reliability, availability, and serviceability |
+| RDL | redistribution layer |
+| SRAM | static random-access memory |
+| TLP | transaction-layer packet |
+| TSV | through-silicon via |
+| UCIe | Universal Chiplet Interconnect Express |
+| VC | virtual channel |
 
 ## Cross-references
 

@@ -1,5 +1,9 @@
 # 04 — Synthesis: Interview Questions
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Which synthesis report would you inspect after an unexpected latch appears?**
+
 Consolidated interview Q&A and worked problems from every page in `04_Synthesis/`, moved here to keep topic pages focused on concepts. Each section links back to its source page for full context.
 
 ---
@@ -306,5 +310,9 @@ max_delay as a substitute for multicycle on synchronous paths -- it bypasses
 the clock-based timing framework and can lead to incorrect hold analysis.
 
 ---
+
+## Design check
+
+Start with inferred storage and elaboration diagnostics. Trace every assignment path, then decide whether the intended circuit needs a latch or a complete combinational assignment.
 
 ⬅ prev [03](03_Frontend_RTL_and_Verification_Questions.md) · [Section Index](00_Index.md) · [Root Index](../Index.md) · next ➡ [05](05_Backend_Physical_Design_Questions.md)

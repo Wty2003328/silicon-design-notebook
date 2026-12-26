@@ -1,0 +1,27 @@
+{
+  "signal": [
+    {
+      "name": "CLK / enable",
+      "wave": "0.1.....0."
+    },
+    {
+      "name": "J",
+      "wave": "1........."
+    },
+    {
+      "name": "K",
+      "wave": "1........."
+    },
+    {
+      "name": "level JK Q",
+      "wave": "0..1010..."
+    },
+    {
+      "name": "edge JK Q",
+      "wave": "0..1......"
+    }
+  ],
+  "head": {
+    "text": "JK=11: a transparent latch can race around; an edge-triggered cell toggles once"
+  }
+}

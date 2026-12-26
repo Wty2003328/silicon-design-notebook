@@ -1,0 +1,17 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[scale=0.9, american]
+  \draw (-3.5,-2.6) node[ground]{} to[battery1,invert, l=$0.900$ V] (-3.5,0);
+  \draw (-3.5,0) to[R=$R_p$] (0,0);
+  \draw (0,0) node[circ]{} node[above left]{$n_1$};
+  \draw (0,0) to[R=$R_{12}$] (3.5,0);
+  \draw (3.5,0) node[circ]{} node[above]{$n_2$};
+  \draw (3.5,0) to[R=$R_{23}$] (7,0);
+  \draw (7,0) node[circ]{} node[above right]{$n_3$};
+  \draw (0,0) -- (0,2) to[R=$R_{13}$] (7,2) -- (7,0);
+  \draw (0,0) to[I=$i_1$] (0,-2.6) node[ground]{};
+  \draw (3.5,0) to[I=$i_2$] (3.5,-2.6) node[ground]{};
+  \draw (7,0) to[I=$i_3$] (7,-2.6) node[ground]{};
+\end{circuitikz}
+\end{document}

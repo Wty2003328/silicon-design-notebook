@@ -1,5 +1,9 @@
 # 01 — Architecture and Power, Performance, and Area (PPA): Interview Questions
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A cache cuts miss rate in half. Does execution time halve?**
+
 Consolidated interview questions, answers, and worked problems from every page in `01_Architecture_and_PPA/`, moved here to keep topic pages focused on concepts. Each section links back to its source page for full context.
 
 ## How this bank maps to the architecture books
@@ -1766,7 +1770,7 @@ cycle, what is the lower bound on the walk after restoring the nearest snapshot?
 additional snapshot costs storage, write bandwidth, selection logic, and
 verification state. A large out-of-order core can have far more unresolved
 branches than it is practical to snapshot individually. Kunminghu therefore
-uses a small number of snapshots, created at selected branch and periodic
+uses a few snapshots, created at selected branch and periodic
 points, and combines them with the RAB history.
 
 Recovery works conceptually as follows:
@@ -2366,5 +2370,9 @@ But batching, verification shape efficiency, draft/target placement, extra KV st
 **Answer:** Treat model/compiler/executable/runtime/configuration/state format as immutable compatible generations. New workers validate, load, form groups, warm, and canary before routing. Existing requests stay pinned to their model/plan/KV layout and group. Drain stops new assignment, completes or explicitly migrates/cancels, commits outputs, quiesces device/collective/transfer users, releases state, and revokes epochs before unload. Rollback reuses live state only if model, tokenizer, precision, sharding, and state layout are compatible or a tested converter performs an ownership commit; otherwise keep old workers through drain or terminate explicitly. Reserve capacity for version overlap and failure.
 
 ---
+
+## Design check
+
+Separate the hit cost and exposed miss penalty. If misses account for 20% of execution time, halving only that contribution saves 10%.
 
 ⬅ prev [00](00_Fundamentals_Questions.md) · [Section Index](00_Index.md) · [Root Index](../Index.md) · next ➡ [02](02_Power_and_Low_Power_Questions.md)

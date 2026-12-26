@@ -1,71 +1,52 @@
-# Static Timing Analysis — Proving Timing Without Simulating Vectors
+# Static timing analysis — checking early and late arrivals
+
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A path has 40 ps setup margin and 10 ps hold margin. Can you delay capture by 20 ps?**
 
 ```mermaid
 flowchart TD
     START["launch clock + startpoint"] --> CQ["clock-to-Q / input delay"]
-    CQ --> DATA["cell + net delay through sensitizable path"]
+    CQ --> DATA["modeled cell and net arcs"]
     DATA --> END["endpoint setup or hold check"]
     CAP["capture clock + uncertainty + skew"] --> REQ["required arrival time"]
     END --> ARR["data arrival time"]
-    ARR --> SLACK["slack = required - arrival"]
+    ARR --> SLACK["setup = required − late<br/>hold = early − required"]
     REQ --> SLACK
     CONS["SDC modes / exceptions / corners"] --> START
     CONS --> REQ
 ```
 
-```wavedrom
-{ "signal": [
-  { "name": "launch_clk", "wave": "p......." },
-  { "name": "data",       "wave": "0..1...." },
-  { "name": "capture_clk", "wave": "0.p....." },
-  { "name": "captured_Q", "wave": "0....1.." }
-], "head": { "text": "Setup analysis: launched data must settle before the capture aperture" } }
-```
+![A launch at the first rising edge changes D after a delay. The next rising edge captures it. This sketch omits clock skew.](../figures/timing/097-sta.svg)
 
-> **Prerequisites:** [Constraints_SDC](../04_Synthesis/02_Constraints_SDC.md) (the clock, I/O, and exception constraints STA consumes), [PLL_DLL_and_Clock_Distribution](../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md) (where clocks, jitter, and insertion delay come from), CMOS fundamentals (the FO4 delay yardstick).
-> **Hands off to:** [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (IR-drop → cell-delay coupling), [Signal_Integrity_Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (crosstalk delta-delay), [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md) (clock-tree synthesis, timing ECO).
+A launch at the first rising edge changes D after a delay. The next rising edge captures it. This sketch omits clock skew.
+
+> **Prerequisites** · [Constraints SDC](../04_Synthesis/02_Constraints_SDC.md) (the clock, I/O, and exception constraints STA consumes), [PLL DLL and Clock Distribution](../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md) (where clocks, jitter, and insertion delay come from), CMOS fundamentals (the FO4 delay yardstick).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
-You cannot prove a chip meets timing by simulating it. A modern block has more timing paths than atoms you could ever apply vectors to, the *worst-case* path is data-dependent and you have no way to know which stimulus excites it, and the worst-case *silicon* is a process/voltage/temperature corner you cannot reproduce on your bench. Dynamic timing simulation answers "did these particular vectors, on this particular delay annotation, work?" — a measure-zero sample of the space that must be exhaustively safe.
+Launch one word on a clock edge. It must reach the next register before that register needs the new word. Yet it must arrive late enough for the same register to finish sampling the previous word. A faster path can therefore fix one check and break the other.
 
-Static timing analysis inverts the problem. Instead of exhausting **stimuli**, STA exhausts **paths**: for every register-to-register path it statically computes the *latest possible* signal arrival and the *required* time, and reports their difference — the **slack**. It never applies a vector, never toggles a net, and is completely **independent of stimulus**. One analysis certifies that no input pattern, on no path, can violate a flip-flop's timing at the modeled corner.
+## 1. Read the sign before fixing the path
 
-This page derives that machinery from its purpose. The organizing question for every section is *why must this exist* — why the analysis is graph-based rather than path-enumerated, why setup and hold are the two inequalities they are, why clock skew has a signed effect, why we add margins we know are pessimistic, and why one line of SDC (a multicycle exception) is both the most useful and the most error-prone thing you will write. The reference material — `.lib` table formats, SPEF syntax, PrimeTime report columns — is compressed to the essential; the reasoning is expanded. By the end you should be able to write the slack equation from memory, explain what STA is pessimistic about and what it will happily miss, and get a multicycle hold check right.
+| Check | Requirement | Slack | Example |
+|---|---|---|---|
+| Setup | Latest arrival at or before deadline | required − latest | 950 − 910 = **+40 ps** |
+| Hold | Earliest arrival at or after boundary | earliest − required | 90 − 80 = **+10 ps** |
 
----
+![Delaying capture by 20 ps moves the setup deadline later and the hold boundary later. Setup passes and hold fails.](../figures/timing/slack.svg)
 
-## 1. The exhaustiveness argument: why static beats simulated
+For an ordinary single-cycle path, delaying capture by 20 ps moves both requirements later. Setup improves to +60 ps and hold falls to −10 ps. Increasing the period can help setup, but leaves the same-edge hold failure in place. Compare the [report sign conventions](https://docs.amd.com/r/2024.2-English/ug906-vivado-design-analysis/Timing-Path-Summary-Header-Information).
 
-Two facts make simulation the wrong tool for a *timing proof*.
+## 2. How a timer evaluates a network
 
-**The path count is astronomical, and the worst path is invisible to you.** A cone of logic with reconvergence has a number of structural paths that grows *exponentially* in its depth (a chain of $k$ 2-input reconvergent stages exposes up to $2^k$ source-to-sink paths). Which one is critical depends on the exact cell sizes, wire loads, and even the switching direction — you cannot guess the vector that sensitizes it. Simulation samples a handful; STA must cover all of them.
-
-**The failure is a "too late" or "too early" *inequality*, not a functional bug.** A path violates timing when its delay is longer (setup) or shorter (hold) than the clock allows — a statement about *delay bounds*, not logic values. You can settle an inequality analytically with worst-case delays; you do not need to observe the transition happen.
-
-So STA reframes timing as a static, vectorless computation over three quantities defined at every point in the design:
-
-- **Arrival time** $a$ — the latest (for setup) or earliest (for hold) a signal can appear at a point, given the worst combination of upstream delays.
-- **Required time** $r$ — the latest (setup) or earliest (hold) it is *allowed* to appear so the capturing flop still samples correctly.
-- **Slack** $s$ — the margin between them:
-
-$$
-\boxed{\,s \;=\; r - a\,}\qquad s \ge 0 \text{ passes},\quad s < 0 \text{ violates.}
-$$
-
-The entire tool is a machine for computing $a$ and $r$ everywhere and reporting the minimum slack. Everything below is *how* it computes them (the timing graph, §2), *what relationship defines* $r$ (setup/hold, §3), and *what uncertainty inflates* the worst case (clocking §4, variation §5). Dynamic **gate-level simulation with SDF back-annotation** still has a role — verifying asynchronous logic, reset sequencing, and X-propagation that STA's linear model cannot express — but it certifies *function under one stimulus*, never *timing over all of them*. STA owns the timing proof precisely because it is exhaustive over paths.
-
----
-
-## 2. The timing graph: exhaustive over paths without enumerating them
-
-If the path count is exponential, how can STA possibly be exhaustive in practice? Because it never enumerates paths. It builds a **timing graph** — a directed acyclic graph whose *nodes* are pins/ports and whose *edges* are **timing arcs** (cell arcs from input to output pin, and net arcs from a driver to each receiver) — and propagates arrival times through the graph, not through paths.
+The timer builds a graph of pins, cell arcs and nets. Launch clocks and input delays seed arrival times. Capture relationships and output constraints seed required times. Graph propagation shares work across paths. Coverage depends on clocks, modes, timing exceptions, library arcs and parasitics. Audit unconstrained endpoints and disabled arcs before trusting the worst slack.
 
 ### 2.1 Block-based propagation is dynamic programming over the DAG
 
-Give each arc $u\!\to\!v$ a delay $d(u,v)$. **Actual arrival time** propagates *forward*, taking the worst incoming edge at each node; **required arrival time** propagates *backward*, taking the tightest outgoing constraint:
+Give each arc $u\!\to\!v$ a delay $d(u,v)$. For setup, **actual arrival time** propagates *forward*, taking the worst incoming edge at each node; **required arrival time** propagates *backward*, taking the tightest outgoing constraint:
 
 $$
 \text{AAT}(v) \;=\; \max_{u \,\to\, v}\big(\text{AAT}(u) + d(u,v)\big),
@@ -73,22 +54,17 @@ $$
 \text{RAT}(v) \;=\; \min_{v \,\to\, w}\big(\text{RAT}(w) - d(v,w)\big),
 $$
 
-with slack $s(v) = \text{RAT}(v) - \text{AAT}(v)$ at *every* node. Launch flops seed AAT with (clock arrival + clock-to-Q); capture flops seed RAT with (capture-edge − setup). The hold analysis is the mirror image — propagate the *earliest* arrival (min in the forward pass) against the earliest required time.
+For setup, subtract the forward arrival from the backward requirement. For hold, use minimum arrivals and maximum lower bounds, then reverse the subtraction.
 
-The decisive property: the $\max$ over fan-in at each node **implicitly selects the worst path reaching that node**, so one sweep over the graph's $O(E)$ edges computes the worst arrival at all $O(V)$ nodes. An exponential set of paths collapses into a linear traversal — this is just dynamic programming on a DAG, and it is the entire reason STA scales to $10^8$-gate designs while remaining exhaustive over paths. You get the worst path *for free* by back-tracing the max-choices from the worst-slack endpoint.
+**Try one merge.** At a two-input gate the incoming arrivals are 30 and 60 ps, with respective arc delays of 50 and 10 ps. The latest output is max(80, 70) = 80 ps. The earlier input dominates because its arc is slower. If the output is required at 95 ps, the input requirements are 45 and 85 ps. Input slacks are 15 and 25 ps, matching the output’s worst margin of 15 ps.
 
-Two smaller facts complete the graph model:
+For one set of fixed delays on an acyclic graph, each pass visits each arc once. Real tools distinguish rise and fall, clocks, exceptions and analysis scenarios. A cell’s delay also depends on input slew and output load. A negative-unate arc, such as an inverter, pairs an input rise with an output fall. A non-unate arc, such as XOR, may require both polarities. See [library characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md).
 
-- **Arc delay is not a constant** — it depends on the driver's input **slew** (transition time) and the output **load** (fanout pin caps + wire cap from parasitic extraction). The delay model is the oracle that returns $d$: **NLDM** stores delay and output slew as 2-D lookup tables indexed by (input slew, output cap) and threads each stage's output slew into the next arc, so slew and delay co-propagate along the graph. Below ~16 nm the lumped-capacitance assumption breaks (resistive interconnect shielding, waveform distortion from Miller and multi-stage turn-on), so **CCS/ECSM** model the driver as a time-varying current source into the extracted RC network — 2–4× slower and 4–10× larger libraries, but ±2–3 % delay accuracy versus NLDM's ±10–15 %. Parasitics arrive as SPEF from extraction; the RC-to-delay reduction (Elmore as a first-order upper bound, AWE/PRIMA for signoff) lives in [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md).
-- **Unateness** decides which polarities an arc pairs. A *positive-unate* arc (buffer, AND) sends rise→rise; a *negative-unate* arc (inverter, NAND) sends rise→fall; a *non-unate* arc (XOR, a clocked latch) depends on side inputs, so the tool must try **both** rise and fall and keep the worse — doubling the arc's analysis. This is bookkeeping, not concept, but it is why a design full of XOR trees analyzes more slowly.
+### 2.2 Graph-based and path-based analysis
 
-### 2.2 Graph-based vs path-based: the accuracy/runtime trade-off
+At a merge, the latest arrival and worst slew can come from different predecessors. Propagating both together may create pessimism. Path-based analysis can recompute the actual sequence of slews and delays on a chosen path. It costs more work per path and cannot by itself prove functional sensitization.
 
-Block-based (graph-based, GBA) propagation is fast but **pessimistic**, for a structural reason. At a reconvergent node it must keep a *single* worst arrival time and a *single* worst slew — but these can come from **different** fan-in edges. Carrying the worst slew (from one path) onto the worst-time path (from another) over-estimates downstream delay, because no single real path had both. GBA also applies worst-case derating (§5) to every arc without regard to whether one physical path can simultaneously realize all of them.
-
-**Path-based analysis (PBA)** removes exactly this pessimism by re-timing one specific path end-to-end: it recomputes each arc with the *actual* slew that path delivers, applies path-correct derating and common-path credit (§4.3), and so reports a tighter — and physically achievable — slack. The cost is that PBA is $O(\text{path length})$ *per path*, so it cannot be run on the whole design.
-
-The trade-off is therefore a **filter**: run GBA over the entire graph (linear, exhaustive, pessimistic), then run PBA only on the top-$K$ GBA-failing endpoints to recover the paths that were false-failed by slew merging and derate stacking. Real closure flows lean on this hard — a design "failing" by tens of ps in GBA frequently passes in PBA, and choosing to fix it in silicon versus recover it in PBA is a routine signoff decision.
+Compare the same endpoint, polarity, corner, exception and clock treatment in both reports. If a violation disappears, identify which assumption changed before deciding to waive a repair. [OpenSTA](https://github.com/The-OpenROAD-Project/OpenSTA) provides an implementation to inspect.
 
 ---
 
@@ -96,7 +72,7 @@ The trade-off is therefore a **filter**: run GBA over the entire graph (linear, 
 
 Everything so far computes arrival times. The *required* time — the constraint arrivals are checked against — comes from the two inequalities a flip-flop imposes. Derive them from what the flop physically needs.
 
-An edge-triggered flop samples D into a feedback latch at the active clock edge. For the latch to resolve to the correct value, D must be **stable for an aperture around the edge**: it must settle a **setup time** $t_{su}$ *before* the edge (so the sampling node reaches a valid level) and stay put a **hold time** $t_h$ *after* it (so the closing switch fully disconnects the input before D moves). Violate the aperture and the internal node is caught mid-transition; the regenerative pair then resolves only after an unbounded, exponentially-distributed settling time — **metastability**. $t_{su}$ and $t_h$ are just the aperture edges, characterized by the library as the point where clock-to-Q has degraded by a set fraction (typically 10 %). Two failures follow: data arriving *too late* (setup) and data arriving *too early* (hold).
+Setup and hold specify when the data must remain stable relative to the active clock edge, under stated library conditions. A violation can cause a wrong capture, extra clock-to-Q delay or metastability. Real characterized constraints can be negative. Use the signed library entries in the equations below.
 
 ### 3.1 The setup inequality (max-delay)
 
@@ -122,7 +98,7 @@ $$
 \boxed{\,s_{setup} = T + t_{skew} - t_{cq}^{\max} - t_{comb}^{\max} - t_{su} - t_{unc}\,}
 $$
 
-Setting $s_{setup}=0$ gives the frequency limit — the *one* number the whole timing sign-off ultimately defends:
+Setting setup slack to zero gives this path’s period bound in the simplified single-cycle model.
 
 $$
 T_{\min} = t_{cq}^{\max} + t_{comb}^{\max} + t_{su} + t_{unc} - t_{skew},
@@ -176,7 +152,7 @@ Skew $t_{skew}=t_{ci,C}-t_{ci,L}$ entered setup with a $+$ and hold with a $-$. 
 
 ### 4.2 Jitter, uncertainty, and the ideal→propagated transition
 
-**Jitter** is cycle-to-cycle movement of the clock edge (PLL phase noise, supply-droop-induced delay modulation from [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md)). STA cannot know the instantaneous edge, so it folds jitter — plus design margin — into **clock uncertainty** $t_{unc}$, subtracted from both setup and hold budgets (that is the $t_{unc}$ term in §3). Before the clock tree exists (**pre-CTS**), the clock is *ideal*: its latency is a single `set_clock_latency` number and uncertainty also absorbs an *estimate* of the not-yet-built skew. After CTS (**post-CTS**), `set_propagated_clock` switches to the real per-flop arrival times, skew becomes explicit per path, and uncertainty shrinks to jitter + a thin margin. **Insertion delay** — the source-to-flop clock latency itself — matters less for its magnitude than for how much of it is *shared*, which is the next point.
+**Jitter** is cycle-to-cycle movement of the clock edge (PLL phase noise, supply-droop-induced delay modulation from [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md)). STA cannot know the instantaneous edge, so it folds jitter — plus design margin — into **clock uncertainty** $t_{unc}$, subtracted from both setup and hold budgets (that is the $t_{unc}$ term in §3). Before the clock tree exists (**pre-CTS**), the clock is *ideal*: its latency is a single `set_clock_latency` number and uncertainty also absorbs an *estimate* of the not-yet-built skew. After CTS (**post-CTS**), `set_propagated_clock` switches to the real per-flop arrival times, skew becomes explicit per path, and uncertainty shrinks to jitter + a thin margin. **Insertion delay** — the source-to-flop clock latency itself — matters less for its magnitude than for how much of it is *shared*, which is the next point.
 
 ### 4.3 CPPR: don't derate the shared clock against itself
 
@@ -233,7 +209,7 @@ This is the corners-vs-runtime trade-off in the raw: scenarios multiply into the
 
 ## 6. Timing exceptions: false paths and multicycle paths
 
-STA is exhaustive by default: it checks *every* structural path against the single-cycle setup/hold relationship of §3. But not every structural path is a real single-cycle path, and forcing one to meet a one-cycle constraint either wastes area (over-fixing) or reports a phantom violation. **Timing exceptions** are the SDC statements that tell STA the true intent (see [Constraints_SDC](../04_Synthesis/02_Constraints_SDC.md)). They are *consumed, not derived* — STA trusts them completely, so a wrong exception silently hides a real violation. Two matter most.
+The clocks establish default timing relationships. Exceptions change which paths or edges are checked. Trace each exception to a functional requirement, verify its scope and inspect excluded endpoints. A wrong exception can hide a failure. See [constraints](../04_Synthesis/02_Constraints_SDC.md).
 
 ### 6.1 False paths — "never check this"
 
@@ -312,15 +288,15 @@ with $M_{setup}=1,\,M_{hold}=0$ reproducing the single-cycle pair $E_1/E_0$.
 
 Signoff is the discipline of running the analysis above across the full scenario set and driving every slack non-negative. The load-bearing ideas:
 
-- **What STA inherits from the clock tree.** STA does not build the tree; it consumes it. Post-CTS it expects skew < 50–100 ps, insertion delay of **200–500 ps for a block** (800–1500 ps across a full reticle-size die), clock-net slew < 150–250 ps, and low insertion-delay variation — quantities that feed the OCV margins of §5 and the CPPR credit of §4.3. Tree topology, buffering, and shielding live in [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md); clock *generation* and jitter in [PLL_DLL_and_Clock_Distribution](../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md).
+- **What STA inherits from the clock tree.** STA does not build the tree; it consumes it. Post-CTS it expects skew < 50–100 ps, insertion delay of **200–500 ps for a block** (800–1500 ps across a full reticle-size die), clock-net slew < 150–250 ps, and low insertion-delay variation — quantities that feed the OCV margins of §5 and the CPPR credit of §4.3. Tree topology, buffering, and shielding live in [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md); clock *generation* and jitter in [PLL DLL and Clock Distribution](../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md).
 - **The setup↔hold fixing tension.** Setup is fixed by making the *max* path faster (upsize cells, swap to lower-$V_t$, restructure logic) or by borrowing skew; hold by making the *min* path slower (insert delay buffers). Because they pull oppositely on both delay and skew, an over-aggressive setup fix (e.g. useful skew, clock buffering) can *create* hold violations elsewhere — every ECO must be re-checked for both, at all corners. Timing ECOs are the targeted post-signoff form of these fixes.
-- **Crosstalk delta-delay.** A switching aggressor couples charge onto a victim net, adding or subtracting delay depending on relative switching direction; SI-aware STA computes a per-net delta-delay using aggressor *timing windows* to avoid assuming every aggressor aligns. This can be tens of ps on tightly-pitched advanced-node nets and is part of signoff — the mechanism and fixes are in [Signal_Integrity_Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md).
+- **Crosstalk delta-delay.** A switching aggressor couples charge onto a victim net, adding or subtracting delay depending on relative switching direction; SI-aware STA computes a per-net delta-delay using aggressor *timing windows* to avoid assuming every aggressor aligns. This can be tens of ps on tightly-pitched advanced-node nets and is part of signoff — the mechanism and fixes are in [Signal Integrity Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md).
 - **Clock-gating checks.** An integrated clock-gating cell's enable must be stable around the clock's *inactive* edge (falling edge for an AND-based gate) or a runt pulse reaches the gated domain. STA models this as an ordinary setup/hold-style check on the enable pin; hold is the dangerous side because the enable path is often short.
-- **The signoff bar.** At *every* scenario: setup, hold, recovery, removal slacks ≥ 0; max-transition, max-capacitance, and min-pulse-width clean; clock-gating checks clean; no SI/noise failures. A single negative slack at a single corner blocks tape-out.
+- **The signoff bar.** At *every* scenario: setup, hold, recovery, removal slacks ≥ 0; max-transition, max-capacitance, and min-pulse-width clean; clock-gating checks clean; no SI/noise failures. Investigate every negative slack in a required scenario and document the fix or a technically justified exception.
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -342,10 +318,20 @@ Signoff is the discipline of running the analysis above across the full scenario
 
 ---
 
+## Design check
+
+With all other terms fixed, setup becomes 60 ps and hold becomes −10 ps. Recheck both corners and adjacent paths before changing the clock tree.
+
+**Read next**
+
+- [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (IR-drop → cell-delay coupling)
+- [Signal Integrity Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (crosstalk delta-delay)
+- [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) (clock-tree synthesis, timing ECO)
+
 ## Cross-references
 
-- **Down the stack (what STA is built from):** [Constraints_SDC](../04_Synthesis/02_Constraints_SDC.md) (clocks, I/O delays, and the false-path/multicycle exceptions STA consumes in §6), [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md) (clock-tree synthesis STA inherits in §4/§7, parasitic RC extraction behind the §2 delay model, timing ECOs), [PLL_DLL_and_Clock_Distribution](../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md) (clock generation, jitter, and insertion delay feeding §4).
-- **Up the stack (what STA feeds and depends on):** [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (IR-drop → cell-delay coupling that widens the §5 margins), [Signal_Integrity_Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (crosstalk delta-delay folded into §7 signoff).
+- **Down the stack (what STA is built from):** [Constraints SDC](../04_Synthesis/02_Constraints_SDC.md) (clocks, I/O delays, and the false-path/multicycle exceptions STA consumes in §6), [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) (clock-tree synthesis STA inherits in §4/§7, parasitic RC extraction behind the §2 delay model, timing ECOs), [PLL DLL and Clock Distribution](../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md) (clock generation, jitter, and insertion delay feeding §4).
+- **Up the stack (what STA feeds and depends on):** [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (IR-drop → cell-delay coupling that widens the §5 margins), [Signal Integrity Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (crosstalk delta-delay folded into §7 signoff).
 - **Adjacent:** DFT/scan mode is one of the MCMM *modes* of §5.2; the ROB/pipeline that these flops implement is upstream in the architecture stack.
 
 ---

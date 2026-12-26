@@ -1,6 +1,6 @@
 # Neural Processing Unit (NPU) Architecture
 
-> **Abbreviation key — skim now and return as needed:** graphics processing unit (GPU); system on chip (SoC); input-output memory management unit (IOMMU); direct memory access (DMA); key–value (KV) cache; time to first token (TTFT); time per output token (TPOT).
+[Architecture](../00_Index.md) · [First chapter](00_Design_Methodology/01_NPU_Workloads_Performance_and_DSE.md) · [How the tools work](../../Tool_Theory.md)
 
 An NPU accelerates neural-network tensor operations by placing many arithmetic units beside explicitly managed local memory. Its useful performance depends as much on mapping and data movement as on the number of multiply-accumulate units.
 
@@ -42,3 +42,15 @@ flowchart LR
 ---
 
 ← [GPU Architecture](../02_GPU_Architecture/00_Index.md) · [Architecture book](../00_Index.md) · [SoC and Chiplet Architecture](../04_SoC_and_Chiplet_Architecture/00_Index.md) →
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| DMA | direct memory access |
+| GPU | graphics processing unit |
+| IOMMU | input-output memory management unit |
+| KV cache | key–value cache |
+| SoC | system on chip |
+| TPOT | time per output token |
+| TTFT | time to first token |

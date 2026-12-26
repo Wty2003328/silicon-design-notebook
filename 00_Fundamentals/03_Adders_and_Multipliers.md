@@ -1,5 +1,9 @@
 # Datapath Arithmetic — The Carry Chain and How to Beat It
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**What input exposes the full carry path of a four-bit ripple adder?**
+
 ```mermaid
 flowchart LR
   ADD["N-bit addition"] --> RIP["ripple carry<br/>O(N) latency"]
@@ -9,15 +13,13 @@ flowchart LR
   CPA --> OUT["sum / product"]
 ```
 
-> **Prerequisites:** [CMOS_Fundamentals](01_CMOS_Fundamentals.md) (the FO4 delay unit, series-stack fan-in limits, wire RC), [Logic_Building_Blocks](02_Logic_Building_Blocks.md) (MUX, XOR, comparator).
-> **Hands off to:** [Floating_Point](04_Floating_Point.md) (the final CPA + rounding this feeds; SRT/Goldschmidt division), [OoO_Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (§7's ALU/MUL/DIV latency menu — these circuits *are* that menu), [NPU_Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) (MAC arrays, approximate arithmetic).
-> **Abbreviation key — return as needed:** arithmetic logic unit (ALU); carry-lookahead adder (CLA); carry-propagate adder (CPA); carry-save adder (CSA); ripple-carry adder (RCA); first-in, first-out (FIFO); fan-out-of-four (FO4); multiply-accumulate (MAC); most/least-significant bit (MSB/LSB); sum of products (SOP); square-root recurrence division (SRT); power, performance, and area (PPA).
+> **Prerequisites** · [CMOS Fundamentals](01_CMOS_Fundamentals.md) (the FO4 delay unit, series-stack fan-in limits, wire RC), [Logic Building Blocks](02_Logic_Building_Blocks.md) (MUX, XOR, comparator).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
-Addition looks trivial and is not. Adding two $n$-bit numbers is inherently **serial**, because bit $i$'s carry-out depends on bit $i-1$'s carry-out, which depends on bit $i-2$'s, all the way down: the carry ripples through a chain whose length is the word width. That chain is almost always the **longest combinational path in the datapath** — it is what sets the ALU's cycle time, and by extension a large part of the core's clock ([CPU_Architecture](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) §1, the EX-stage $t_{\text{logic}}$).
+Addition looks trivial and is not. Adding two $n$-bit numbers is inherently **serial**, because bit $i$'s carry-out depends on bit $i-1$'s carry-out, which depends on bit $i-2$'s, all the way down: the carry ripples through a chain whose length is the word width. That chain is almost always the **longest combinational path in the datapath** — it is what sets the ALU's cycle time, and by extension a large part of the core's clock ([CPU Architecture](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) §1, the EX-stage $t_{\text{logic}}$).
 
 So every adder architecture in this page is one answer to a single question:
 
@@ -64,30 +66,7 @@ where $g_i$ = "this bit makes a carry no matter what" (both inputs 1), $p_i$ = "
 
 The one-bit implementation exposes which logic is parallel and which path is recursive. The first XOR and first AND compute $p_i$ and $g_i$ without waiting for $c_i$; only the second XOR and the $p_i c_i$ path wait for the incoming carry:
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.9,transform shape]
-  \node[xor port] (X1) at (0,1.3) {};
-  \node[xor port] (X2) at (2.5,1.3) {};
-  \node[and port] (G) at (0,-0.7) {};
-  \node[and port] (PC) at (2.5,-0.7) {};
-  \node[or port] (CO) at (5.0,-0.2) {};
-  \draw (X1.in 1) -- ++(-1.0,0) node[left]{$a_i$};
-  \draw (X1.in 2) -- ++(-1.0,0) node[left]{$b_i$};
-  \draw (X1.out) -- (X2.in 1) node[midway,above]{$p_i$};
-  \draw (X2.in 2) -- ++(-0.7,0) node[left]{$c_i$};
-  \draw (X2.out) -- ++(0.8,0) node[right]{$s_i$};
-  \draw (G.in 1) -- ++(-1.0,0) node[left]{$a_i$};
-  \draw (G.in 2) -- ++(-1.0,0) node[left]{$b_i$};
-  \draw (X1.out) |- (PC.in 1);
-  \draw (X2.in 2) |- (PC.in 2);
-  \draw (G.out) -| (CO.in 1) node[pos=0.25,below]{$g_i$};
-  \draw (PC.out) -- (CO.in 2);
-  \draw (CO.out) -- ++(0.8,0) node[right]{$c_{i+1}$};
-\end{circuitikz}
-\end{document}
-```
+![Full adder with propagate and generate paths](../figures/circuits/full-adder.png)
 
 A **half adder** is the smaller contract with no $c_i$: $s=a\oplus b$ and $c=ab$. Adding the second XOR, second AND, and OR promotes it to a **full adder**. This evolution matters because array multipliers still use half adders at sparse column edges, while every interior 3:2 compressor is a full adder viewed as a column reducer.
 
@@ -113,7 +92,7 @@ Every adder therefore lives inside the box $[\,\Theta(\log n)\text{ delay},\,\Th
 | Parallel-prefix (§5) | prefix-sum over the $(g,p)$ monoid | $O(\log n)$ | $O(n\log n)$ | high-performance 32/64-bit ALUs |
 | Carry-save (§6) | don't propagate — stay redundant | $O(1)$/level | $O(n)$/level | multipliers, MAC accumulators |
 
-**Delay model used below.** Costs are in *gate delays* $\approx$ one FO4 inverter delay, which is only meaningful with a node attached: $\approx 18\text{–}22$ ps at 28 nm, $\approx 11\text{–}14$ ps at 7 nm, $\approx 9\text{–}12$ ps at N5 ([CMOS_Fundamentals](01_CMOS_Fundamentals.md) §4.1). The load-bearing per-gate numbers: XOR $\approx 2$, a compound AOI/OAI carry gate $\approx 1.5$, MUX $\approx 1$. A full-adder contributes $\approx 1.5$ to the carry path and $\approx 2$ to the sum.
+**Delay model used below.** Costs are in *gate delays* $\approx$ one FO4 inverter delay, which is only meaningful with a node attached: $\approx 18\text{–}22$ ps at 28 nm, $\approx 11\text{–}14$ ps at 7 nm, $\approx 9\text{–}12$ ps at N5 ([CMOS Fundamentals](01_CMOS_Fundamentals.md) §4.1). The load-bearing per-gate numbers: XOR $\approx 2$, a compound AOI/OAI carry gate $\approx 1.5$, MUX $\approx 1$. A full-adder contributes $\approx 1.5$ to the carry path and $\approx 2$ to the sum.
 
 ---
 
@@ -163,15 +142,9 @@ Use bits from least to most significant and $c_0=0$:
 
 Every $g_i,p_i$ exists after one local gate stage, yet $s_3$ cannot settle until $c_3$ has crossed bits 0→1→2. The qualitative timing is:
 
-```wavedrom
-{ "signal": [
-  { "name": "a,b stable", "wave": "3.........", "data": ["0111 + 0001"] },
-  { "name": "c1",         "wave": "0.1......." },
-  { "name": "c2",         "wave": "0...1....." },
-  { "name": "c3",         "wave": "0.....1..." },
-  { "name": "sum valid",  "wave": "x.......3.", "data": ["1000"] }
-], "head": { "text": "Ripple carry: each dependent carry waits for the preceding full-adder path" } }
-```
+![Ripple carry: each dependent carry waits for the preceding full-adder path](../figures/timing/017-adders-and-multipliers.svg)
+
+Ripple carry: each dependent carry waits for the preceding full-adder path
 
 This vector is also a useful directed verification test: changing any middle propagate bit to a kill must stop the later carries, while changing bit 0 from generate to kill must prevent the entire wave. Random arithmetic alone can miss a broken long propagate chain because the probability of a particular long pattern falls exponentially.
 
@@ -216,7 +189,7 @@ Evaluate all four carries for the running vector `0111 + 0001` ($g=\{1,0,0,0\}$,
 
 Same $\{c_1,c_2,c_3,c_4\}=\{1,1,1,0\}$ the ripple produced serially in §2.1 — but here every carry falls out in one gate burst instead of a four-deep chain. That is the whole appeal, and the next paragraph is why you cannot cash it in for free.
 
-In principle this is $O(1)$ *logic depth* — a two-level AND-OR — so every carry is available at once. The catch is **fan-in**: $c_{i+1}$ needs a gate with $i{+}2$ inputs, and a flat 16-bit CLA would demand a 17-input AND. In CMOS, series transistor stacks past $\sim4$ tall have ruinous resistance and delay ([CMOS_Fundamentals](01_CMOS_Fundamentals.md)), so a wide flat CLA must be decomposed into a gate *tree* anyway — defeating the "$O(1)$" promise.
+In principle this is $O(1)$ *logic depth* — a two-level AND-OR — so every carry is available at once. The catch is **fan-in**: $c_{i+1}$ needs a gate with $i{+}2$ inputs, and a flat 16-bit CLA would demand a 17-input AND. In CMOS, series transistor stacks past $\sim4$ tall have ruinous resistance and delay ([CMOS Fundamentals](01_CMOS_Fundamentals.md)), so a wide flat CLA must be decomposed into a gate *tree* anyway — defeating the "$O(1)$" promise.
 
 The fix is **hierarchy**, and it is the conceptual bridge to everything after. Compute each 4-bit block's *group* generate/propagate —
 
@@ -242,24 +215,7 @@ $$
 
 One **black prefix cell** implements exactly that operator. Both ANDs begin together; the OR produces the combined generate, while the lower AND produces combined propagate:
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.9,transform shape]
-  \node[and port] (AG) at (1.5,1.1) {};
-  \node[or port]  (OG) at (4.0,1.6) {};
-  \node[and port] (AP) at (2.7,-0.7) {};
-  \draw (AG.in 1) -- ++(-0.9,0) node[left]{$p_L$};
-  \draw (AG.in 2) -- ++(-0.9,0) node[left]{$g_R$};
-  \draw (OG.in 1) -- ++(-3.6,0) node[left]{$g_L$};
-  \draw (AG.out) -| (OG.in 2);
-  \draw (OG.out) -- ++(0.9,0) node[right]{$G$};
-  \draw (AP.in 1) -- ++(-2.1,0) node[left]{$p_L$};
-  \draw (AP.in 2) -- ++(-2.1,0) node[left]{$p_R$};
-  \draw (AP.out) -- ++(0.9,0) node[right]{$P$};
-\end{circuitikz}
-\end{document}
-```
+![Generate and propagate outputs of a prefix cell](../figures/circuits/prefix.png)
 
 A **gray cell** omits the lower AND when only $G$ is needed. The tree is therefore not mysterious arithmetic hardware: it is repeated placement of this two-output combine cell over spans of 1, 2, 4, 8, … bits. For `0111+0001`, a four-bit tree combines `(g_1,p_1)∘(g_0,p_0)` and `(g_3,p_3)∘(g_2,p_2)` in parallel, then combines spans at the next level. The same carry that crossed three serial full adders now crosses two prefix levels. The repair costs more cells and lateral wires; §5.1 explains which tree shape pays which cost.
 
@@ -361,7 +317,7 @@ The $O(\log n)$-delay / $O(n\log n)$-area / wiring-congestion knee bites hardest
 - **Sparse prefix + conditional-sum.** Build the prefix tree only to every 2nd or 4th bit (a "sparse" or "radix-higher" tree), cutting the long wires and cell count by that factor, then fill in the intermediate bits with tiny carry-selects (§3). This trades one logic level for a large wiring/area win — the standard high-performance 64-bit ALU adder.
 - **Ling recoding.** Reformulate the recurrence around a *pseudo-carry* $H_i = c_i + c_{i+1}$ that removes one AND from the critical first level, shaving a full gate level off any prefix tree at essentially no cost. Used in IBM POWER, Itanium, and many x86 ALUs.
 
-**Concretely:** ALU adders are latency-critical (one cycle, feeding the §4.3 wakeup-select loop in [OoO_Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md)) → sparse Han-Carlson/Kogge-Stone, often Ling-recoded. Address adders (AGU) similarly. Wide but timing-relaxed adders (a divider's residual, an FP mantissa path) → Brent-Kung or even carry-select, to save area and power.
+**Concretely:** ALU adders are latency-critical (one cycle, feeding the §4.3 wakeup-select loop in [OoO Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md)) → sparse Han-Carlson/Kogge-Stone, often Ling-recoded. Address adders (AGU) similarly. Wide but timing-relaxed adders (a divider's residual, an FP mantissa path) → Brent-Kung or even carry-select, to save area and power.
 
 ---
 
@@ -375,19 +331,7 @@ $$
 
 Because no carry travels along the word, a CSA has **$O(1)$ delay independent of width**. It converts three operands into two (a redundant sum/carry pair) every level. So to crush $n$ operands down to two:
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.9,transform shape]
-  \node[draw,minimum width=2.2cm,minimum height=1.5cm,align=center] (FA) at (0,0) {full\\adder\\3:2\\compressor};
-  \draw (-2.0,0.5) -- (-1.1,0.5) node[left]{$x_i$};
-  \draw (-2.0,0.0) -- (-1.1,0.0) node[left]{$y_i$};
-  \draw (-2.0,-0.5) -- (-1.1,-0.5) node[left]{$z_i$};
-  \draw (1.1,0.4) -- (2.1,0.4) node[right]{$s_i$};
-  \draw (1.1,-0.4) -- (2.1,-0.4) node[right]{$c_{i+1}$};
-\end{circuitikz}
-\end{document}
-```
+![Three inputs reduce to a sum bit and a higher-weight carry](../figures/circuits/compressor.png)
 
 The carry wire moves **diagonally to the next column at the next reduction level**, not horizontally into the neighboring cell in the same level. That single wiring difference is why all columns compress concurrently. A correctness invariant for every column is integer-value conservation: the weighted sum of all input bits to a reduction level must equal the weighted sum of all output sum/carry bits; no timing assumption is needed to prove it.
 
@@ -420,7 +364,7 @@ $$
 
 That $\log_{1.5}$ is the multiplier's whole speed story (§7.2). The practical building block is the **4:2 compressor** (two full adders arranged so its carry-out feeds the *same* column's next level, not the next column — critical path $\approx3$ XOR delays, and it lays out regularly). You pay **once** at the end: a single carry-propagate adder (§5) resolves the final redundant pair into a normal number.
 
-**Carry-save's role in accumulation.** The same trick spans *time*, not just space. A multiply-accumulate (MAC) unit keeps its running sum in **redundant carry-save form across cycles**, feeding each new product into a CSA against the stored (sum, carry) pair — an $O(1)$ update every cycle — and resolves to a real number with one CPA only when the final result is read out. This is why dot-product engines, FIR filters, and NPU accumulators ([NPU_Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md)) can accumulate at full clock: they never pay the carry chain until the very end. The cost is that the intermediate value is redundant — unusable anywhere that needs a comparable, non-redundant number mid-stream.
+**Carry-save's role in accumulation.** The same trick spans *time*, not just space. A multiply-accumulate (MAC) unit keeps its running sum in **redundant carry-save form across cycles**, feeding each new product into a CSA against the stored (sum, carry) pair — an $O(1)$ update every cycle — and resolves to a real number with one CPA only when the final result is read out. This is why dot-product engines, FIR filters, and NPU accumulators ([NPU Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md)) can accumulate at full clock: they never pay the carry chain until the very end. The cost is that the intermediate value is redundant — unusable anywhere that needs a comparable, non-redundant number mid-stream.
 
 ---
 
@@ -523,7 +467,7 @@ The decision is purely **required multiply throughput**:
 | Radix-4 Booth sequential | 1 CPA + encoder | 1 per $\sim n/2$ clk | $\sim n/2$ cyc | moderate rate |
 | Pipelined Booth+tree | $O(n^2)$ FAs | 1 per clk | $\log$-depth, $P$ stages | every-cycle products (datapath, MAC array) |
 
-Occasional multiply → spend nothing, take the cycles. Sustained one-per-cycle → pay for the pipelined tree. This is the same latency/throughput/area reasoning the scheduler sees as a unit's "latency + initiation interval" ([OoO_Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) §7).
+Occasional multiply → spend nothing, take the cycles. Sustained one-per-cycle → pay for the pipelined tree. This is the same latency/throughput/area reasoning the scheduler sees as a unit's "latency + initiation interval" ([OoO Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) §7).
 
 For a 4-bit unsigned example, $M=0011_2=3$ and multiplier $Q=0101_2=5$. A shift-add controller examines one multiplier bit per cycle: add shifted $M$ for $Q_0=1$, skip for $Q_1=0$, add $M\ll2=12$ for $Q_2=1$, skip for $Q_3=0$. The accumulator evolves $0\rightarrow3\rightarrow3\rightarrow15\rightarrow15$. The implementation therefore needs explicit state `{accumulator, multiplicand/shift count, remaining multiplier bits, busy, done}` and an invariant after iteration $k$: the accumulator equals the contribution of the $k$ consumed multiplier bits. The pipelined tree removes those temporal states by spatially instantiating the partial products and compressors; it does not remove the arithmetic work.
 
@@ -554,7 +498,7 @@ If the carry chain is the cost and the application tolerates error, **cut the ch
 | **Error-tolerant (ETA)** | low half drops carries, high half exact + estimated carry-in | error $\sim$ few % of magnitude, bounded by $2^{n/2}$ |
 | **Speculative carry** | predict each block's carry-in from a short window | $1\text{–}5\%$ mispredict, optionally MUX-corrected |
 
-The universal design rules follow from the error model: **keep the MSBs (magnitude and sign) exact**, approximate only the low bits; make the error **zero-mean** so it does not bias accumulation; and keep the **first and last network layers** accurate where errors matter most. In practice this shows up in NPU MAC accumulators (approximate the low $8\text{–}12$ bits of a $24\text{–}32$-bit accumulator) and in attention/softmax score paths, cutting the arithmetic critical path 30–50% ([NPU_Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md)). Outside error-tolerant domains, approximation is off the table — general-purpose ALUs are always exact.
+The universal design rules follow from the error model: **keep the MSBs (magnitude and sign) exact**, approximate only the low bits; make the error **zero-mean** so it does not bias accumulation; and keep the **first and last network layers** accurate where errors matter most. In practice this shows up in NPU MAC accumulators (approximate the low $8\text{–}12$ bits of a $24\text{–}32$-bit accumulator) and in attention/softmax score paths, cutting the arithmetic critical path 30–50% ([NPU Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md)). Outside error-tolerant domains, approximation is off the table — general-purpose ALUs are always exact.
 
 ---
 
@@ -582,7 +526,13 @@ Note the knee: Kogge-Stone buys the last $\sim30$ ps over Han-Carlson for $\sim4
 
 ---
 
-## 12. Numbers to memorize
+## Why a synthesizer compresses partial products
+
+Represent each partial product as a dot in a column of equal binary weight. A full adder replaces three dots in column k with a sum there and a carry in column k+1. A tree builder schedules independent reductions in parallel, then hands two rows to a carry-propagating adder.
+
+**Try it.** Three ones at weight 8 equal 24. The replacement contributes 8 + 16. Count the tallest column after each layer, including carries from its neighbor. Inspect the inferred multiplier before assuming the tool chose this tree. A hard multiplier macro changes the choices.
+
+## 12. Estimates and design rules
 
 | Quantity | Value | Why (section) |
 |---|---|---|
@@ -603,11 +553,38 @@ Note the knee: Kogge-Stone buys the last $\sim30$ ps over Han-Carlson for $\sim4
 
 ---
 
+## Design check
+
+Try 1111 + 0001 with carry-in zero. Bit 0 generates a carry and the next three propagate it. The low result is 0000 and carry-out is 1.
+
+**Read next**
+
+- [Floating Point](04_Floating_Point.md) (the final CPA + rounding this feeds; SRT/Goldschmidt division)
+- [OoO Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (§7's ALU/MUL/DIV latency menu — these circuits *are* that menu)
+- [NPU Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) (MAC arrays, approximate arithmetic)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ALU | arithmetic logic unit |
+| CLA | carry-lookahead adder |
+| CPA | carry-propagate adder |
+| CSA | carry-save adder |
+| FIFO | first-in, first-out |
+| FO4 | fan-out-of-four |
+| MAC | multiply-accumulate |
+| MSB/LSB | most/least-significant bit |
+| PPA | power, performance, and area |
+| RCA | ripple-carry adder |
+| SOP | sum of products |
+| SRT | square-root recurrence division |
+
 ## Cross-references
 
-- **Down the stack (what these circuits are built from):** [CMOS_Fundamentals](01_CMOS_Fundamentals.md) (the FO4 delay unit, the series-stack fan-in limit that forces hierarchical CLA in §4, and the wire RC that makes Kogge-Stone lose at 64b in §5), [Logic_Building_Blocks](02_Logic_Building_Blocks.md) (the MUX behind carry-select/skip, the XOR behind sum and Booth, the comparator of §9).
-- **Up the stack (what builds on this):** [OoO_Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (§7's ALU/MUL/DIV latency menu — the 1-cycle prefix-adder ALU, the log-depth Booth+tree multiplier, and why divide is a serial digit recurrence that will *not* flatten into a tree), [CPU_Architecture](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) (the EX-stage ALU whose adder sets $t_{\text{logic}}$ and the pipeline clock), [Floating_Point](04_Floating_Point.md) (the mantissa CPA and rounding this feeds; SRT and Goldschmidt division/reciprocal reuse the CSA and CPA here), [NPU_Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) (the MAC leaf of §6's carry-save accumulation and §10's approximate arithmetic), [GPU_Architecture](../01_Architecture_and_PPA/02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) (the same Booth+tree multipliers replicated across many lanes).
-- **Adjacent / prerequisite:** [Logic_Building_Blocks](02_Logic_Building_Blocks.md) and [Floating_Point](04_Floating_Point.md) share the comparator, priority-encoder, and leading-zero circuits that pair with these adders.
+- **Down the stack (what these circuits are built from):** [CMOS Fundamentals](01_CMOS_Fundamentals.md) (the FO4 delay unit, the series-stack fan-in limit that forces hierarchical CLA in §4, and the wire RC that makes Kogge-Stone lose at 64b in §5), [Logic Building Blocks](02_Logic_Building_Blocks.md) (the MUX behind carry-select/skip, the XOR behind sum and Booth, the comparator of §9).
+- **Up the stack (what builds on this):** [OoO Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (§7's ALU/MUL/DIV latency menu — the 1-cycle prefix-adder ALU, the log-depth Booth+tree multiplier, and why divide is a serial digit recurrence that will *not* flatten into a tree), [CPU Architecture](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) (the EX-stage ALU whose adder sets $t_{\text{logic}}$ and the pipeline clock), [Floating Point](04_Floating_Point.md) (the mantissa CPA and rounding this feeds; SRT and Goldschmidt division/reciprocal reuse the CSA and CPA here), [NPU Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) (the MAC leaf of §6's carry-save accumulation and §10's approximate arithmetic), [GPU Architecture](../01_Architecture_and_PPA/02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) (the same Booth+tree multipliers replicated across many lanes).
+- **Adjacent / prerequisite:** [Logic Building Blocks](02_Logic_Building_Blocks.md) and [Floating Point](04_Floating_Point.md) share the comparator, priority-encoder, and leading-zero circuits that pair with these adders.
 
 ---
 

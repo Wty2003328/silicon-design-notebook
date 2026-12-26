@@ -1,5 +1,9 @@
 # NPU Workloads, Performance Modeling, and Design-Space Exploration
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**A model needs 20 billion operations per inference at 100 inferences per second. What sustained capacity is required?**
+
 ```mermaid
 flowchart TD
     MODEL["models + shape/precision/sparsity distributions"] --> OPS["operator and tensor-traffic census"]
@@ -11,9 +15,7 @@ flowchart TD
     PARETO -. "mapping sensitivity" .-> OPS
 ```
 
-> **First-time reader orientation:** A neural processing unit (NPU) accelerates tensor operators by mapping loop nests onto repeated compute and a hierarchy of local/on-chip/off-chip memories. Peak operations per second says how many arithmetic units exist; realized performance depends on shapes, edge utilization, tiling, reuse, vector/normalization work, sparsity, communication, and graph dependencies.
-
-> **Abbreviation key — skim now and return as needed:** neural processing unit (NPU); processing element (PE); multiply-accumulate (MAC); general matrix multiplication (GEMM); operations per second (OPS); tera operations per second (TOPS); high-bandwidth memory (HBM); static random-access memory (SRAM); direct memory access (DMA); network on chip (NoC); key-value (KV) cache; mixture of experts (MoE); design-space exploration (DSE); power, performance, and area (PPA); quality of service (QoS); service-level objective (SLO).
+A neural processing unit (NPU) accelerates tensor operators by mapping loop nests onto repeated compute and a hierarchy of local/on-chip/off-chip memories. Peak operations per second says how many arithmetic units exist; realized performance depends on shapes, edge utilization, tiling, reuse, vector/normalization work, sparsity, communication, and graph dependencies.
 
 ---
 
@@ -281,6 +283,31 @@ For $M=128$, the larger array uses one wave while the smaller needs two, so it c
 - Are sparsity/MoE results driven by representative values/distributions?
 - Is graph time a valid critical path with shared-resource contention?
 - Are mapping/compiler and architecture explored together?
+
+## Design check
+
+The target is 2 trillion operations per second. Fix the multiply–accumulate counting convention and include the cost of unsupported operators.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| DMA | direct memory access |
+| DSE | design-space exploration |
+| GEMM | general matrix multiplication |
+| HBM | high-bandwidth memory |
+| KV cache | key-value cache |
+| MAC | multiply-accumulate |
+| MoE | mixture of experts |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| OPS | operations per second |
+| PE | processing element |
+| PPA | power, performance, and area |
+| QoS | quality of service |
+| SLO | service-level objective |
+| SRAM | static random-access memory |
+| TOPS | tera operations per second |
 
 ## Cross-references
 

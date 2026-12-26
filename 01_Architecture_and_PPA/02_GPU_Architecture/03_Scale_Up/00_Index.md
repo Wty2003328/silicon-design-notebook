@@ -1,5 +1,7 @@
 # Graphics Processing Unit (GPU) Architecture › Scale-Up
 
+[Architecture](../../00_Index.md) · [First chapter](01_Multi_GPU_Interconnect_and_Execution.md) · [How the tools work](../../../Tool_Theory.md)
+
 **Plain-language purpose:** Explain when several GPUs behave like one communication-limited system.
 
 ## Terms introduced here

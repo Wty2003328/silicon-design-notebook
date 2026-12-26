@@ -1,21 +1,16 @@
 # Address Translation and Cache Indexing — VIVT, VIPT, PIPT, and the Constraint That Shapes Every L1
 
-> **First-time reader orientation:** A program issues *virtual* addresses; memory is organized by *physical* addresses; a translation lookaside buffer converts one into the other. A cache must pick a set (the *index*) and then confirm identity (the *tag*). Each of those two jobs can use the virtual address or the physical one, and that single choice decides how fast the cache can be, whether two names for one memory location can silently disagree, and — through a small inequality — how large a first-level cache is allowed to be.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** virtual address (VA); physical address (PA); virtual page number (VPN); physical page number (PPN); page frame number (PFN);
-> translation lookaside buffer (TLB); virtually indexed, virtually tagged (VIVT); virtually indexed, physically tagged (VIPT); physically indexed, virtually tagged (PIVT); physically indexed, physically tagged (PIPT);
-> address-space identifier (ASID); process-context identifier (PCID); virtual-machine identifier (VMID); address generation unit (AGU); load-store unit (LSU); reorder buffer (ROB); miss status holding register (MSHR);
-> static random-access memory (SRAM); content-addressable memory (CAM); direct memory access (DMA); input-output memory management unit (IOMMU); last-level cache (LLC); level-one data cache (L1D); level-one instruction cache (L1I);
-> operating system (OS); instruction set architecture (ISA); copy-on-write (CoW); transparent huge pages (THP); non-uniform memory access (NUMA); simultaneous multithreading (SMT); instructions per cycle (IPC);
-> fan-out-of-four (FO4); point of unification (PoU); point of coherency (PoC); cache-block operation (CBO); naturally aligned power-of-two (NAPOT); shared-memory low-boundary address multiple (SHMLBA);
-> address-space-layout randomization (ASLR); kilobyte or kibibyte (KB / KiB); megabyte (MB); gigabyte (GB); picosecond (ps); gigahertz (GHz).
+**Can a 64 KiB four-way cache index entirely within a 4 KiB page offset using ordinary contiguous index bits?**
 
-> **Prerequisites:** [Cache Microarchitecture](01_Cache_Microarchitecture.md) (the index/tag/offset split of its §1.4 and, critically, the associativity cost model of its §2 — this page's central constraint is paid for in ways), [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (what a translation *is*: VPN → PPN, the TLB that caches it, ASIDs, and shootdown — all of which this page consumes and none of which it repeats), [Load-Store Unit and Memory Ordering](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md) (where the virtual address comes from and what the load-to-use budget is spent on).
-> **Hands off to:** [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) (the snoop path that only works because the tag is physical), [Page Walkers, IOMMUs, and Virtualization](../05_Virtual_Memory/02_Page_Walkers_IOMMUs_and_Virtualization.md) (two-stage translation, and devices that carry physical addresses into a coherent fabric), [Prefetching, Replacement, and QoS](02_Prefetching_Replacement_and_QoS.md) (prefetchers generate addresses in one space and must be told which).
+A program issues *virtual* addresses; memory is organized by *physical* addresses; a translation lookaside buffer converts one into the other. A cache must pick a set (the *index*) and then confirm identity (the *tag*). Each of those two jobs can use the virtual address or the physical one, and that single choice decides how fast the cache can be, whether two names for one memory location can silently disagree, and — through a small inequality — how large a first-level cache is allowed to be.
+
+> **Prerequisites** · [Cache Microarchitecture](01_Cache_Microarchitecture.md) (the index/tag/offset split of its §1.4 and, critically, the associativity cost model of its §2 — this page's central constraint is paid for in ways), [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (what a translation *is*: VPN → PPN, the TLB that caches it, ASIDs, and shootdown — all of which this page consumes and none of which it repeats), [Load-Store Unit and Memory Ordering](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md) (where the virtual address comes from and what the load-to-use budget is spent on).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Ask an engineer why a first-level data cache is 32 KB and 8-way and you will usually get an answer about miss rates. That answer is wrong, or at least it is answering a different question. Miss-rate curves would happily justify 64 KB, or 4-way, or 128 B lines. The reason so many *unrelated* products — an x86 server core, an Arm phone core, an open-source RISC-V core designed by a university — converge on the same small set of geometries is not a shared opinion about locality. It is a single inequality that falls out of the interaction between address translation and cache indexing, and it is the tightest architectural constraint in the whole memory hierarchy: it is imposed by the page size, it cannot be negotiated, and it is enforced not by a specification but by silent data corruption.
 
@@ -143,30 +138,12 @@ Neither is acceptable in a high-frequency core, and there is no third option, be
 
 ### 2.3 The cycle-accurate picture
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",                        "wave": "p......." },
-  { "name": "AGU: virtual address ready", "wave": "10......", "node": "a......." },
-  {},
-  ["PIPT: translation in series",
-    { "name": "L1 TLB lookup",            "wave": "010.....", "node": ".b......" },
-    { "name": "set decode + array read",  "wave": "0.10....", "node": "..c....." },
-    { "name": "tag compare + way mux",    "wave": "0..10...", "node": "...d...." },
-    { "name": "data on bypass network",   "wave": "0...10..", "node": "....e..." }
-  ],
-  {},
-  ["VIPT: translation overlapped",
-    { "name": "L1 TLB lookup",            "wave": "010.....", "node": ".f......" },
-    { "name": "set decode + array read",  "wave": "010.....", "node": ".g......" },
-    { "name": "tag compare + way mux",    "wave": "0.10....", "node": "..h....." },
-    { "name": "data on bypass network",   "wave": "0..10...", "node": "...i...." }
-  ]
- ],
- "edge": ["b|->c PPN needed before the index exists", "i-e one cycle of load-to-use saved"],
- "head": {"text": "L1 hit path at 4 GHz, 250 ps per cycle: cycle 1 is address generation, cycle 2 begins the cache access", "tick": 1},
- "foot": {"text": "PIPT delivers in cycle 5, VIPT in cycle 4 — the difference is the serial dependence marked by the arrow"}
-}
-```
+![L1 hit path at 4 GHz, 250 ps per cycle: cycle 1 is address generation, cycle 2 begins the cache access](../../../figures/timing/026-address-translation-and-cache-index.svg)
+
+L1 hit path at 4 GHz, 250 ps per cycle: cycle 1 is address generation, cycle 2 begins the cache access PIPT delivers in cycle 5, VIPT in cycle 4 — the difference is the serial dependence marked by the arrow
+
+- `b|->c` PPN needed before the index exists
+- `i-e` one cycle of load-to-use saved
 
 **Contract of the figure.** Cycle 1 is the AGU producing the virtual address; every later signal is asserted for the single cycle in which that operation occupies its pipeline stage; "data on bypass network" is the cycle in which a dependent instruction can consume the loaded value. The PIPT group has a serial edge from the TLB to the index; the VIPT group does not, because its index bits were never translated.
 
@@ -340,7 +317,9 @@ The same argument applies to every structure downstream of the L1 miss: the LLC,
 
 **The latency is long enough.** An L2 hit is 12–20 cycles. Adding a serial TLB lookup — which the L2 does not need anyway — would be a 5–10 % latency increase on a structure that is off the critical dependence path by design. Compare that with the L1, where the same addition is a 25–33 % latency increase on the most critical path in the machine. The ratio is the whole story: **serialization costs in proportion to how short the access already is.**
 
-That ratio also produces the boundary that is easy to miss. Take a 1 GHz in-order embedded core: a cycle is 1000 ps, and $180 + 200 + 40 = 420$ ps of serial TLB-plus-array fits in *less than half* a cycle. Such a core can index its L1 physically, in the same cycle, with room to spare. It gets PIPT's unconditional correctness, needs no page coloring, has no geometry constraint, and can build a 64 KB direct-mapped L1 if it wants to. **The VIPT constraint is a high-frequency phenomenon.** It binds when the cycle is short enough that two dependent array accesses do not fit — roughly above 1.5–2 GHz with contemporary SRAM — and every microcontroller-class and many application-class embedded designs live below that line and never encounter this page's problem at all. Stating that boundary is not a footnote; it prevents a designer from importing a constraint that does not apply and paying for associativity they do not need.
+**When is serial access fast enough?** The example needs $180 + 200 + 40 = 420$ ps for translation, array access and the final selection. At 1 GHz the period is 1,000 ps. That leaves 580 ps for the other work in the cycle. At 2 GHz only 80 ps remains. If clock uncertainty, register overhead and address generation together need 100 ps, the second design misses by 20 ps.
+
+A physically indexed, physically tagged (PIPT) cache can use index bits above the page offset once it has the physical address. A virtually indexed design that starts the lookup during translation must address aliases. Frequency affects the incentive to overlap these operations. The page size and cache geometry determine the alias risk. Compare the actual paths before paying for more ways or an extra stage.
 
 The remaining case — a high-frequency core's L1 — is where translation and indexing genuinely collide, and it gets the rest of the page.
 
@@ -545,22 +524,13 @@ If the geometry spills and neither associativity nor page size can be moved, the
 
 *Cost, computed.* At $a = 2$ and $W = 4$: $(2^2 - 1) \times 4 = 12$ extra tag reads and comparisons per miss. With one tag port, serialized, that is 3 extra cycles of tag-array occupancy per miss.
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",                          "wave": "p......." },
-  { "name": "L1 access, index set 193",     "wave": "10......" },
-  { "name": "miss declared",                "wave": "010.....", "node": ".a......" },
-  { "name": "probe congruent set 1: set 1", "wave": "0.10....", "node": "..b....." },
-  { "name": "probe congruent set 2: set 65","wave": "0..10...", "node": "...c...." },
-  { "name": "probe congruent set 3: set 129","wave": "0...10..", "node": "....d..." },
-  { "name": "alias hit: migrate, no fill",  "wave": "0....10.", "node": ".....e.." },
-  { "name": "no alias: fill request to L2", "wave": "0....10.", "node": ".....f.." }
- ],
- "edge": ["a~>b probe begins", "d~>e alias hit on the third probe", "b-f three probe cycles added"],
- "head": {"text": "Serial alias probe with a equals 2 and a single tag port: three extra sets, one per cycle", "tick": 1},
- "foot": {"text": "The two outcomes in cycle 6 are exclusive: an alias hit migrates the line and issues no fill, otherwise the fill leaves three cycles later than it would without the probe"}
-}
-```
+![Serial alias probe with a equals 2 and a single tag port: three extra sets, one per cycle](../../../figures/timing/027-address-translation-and-cache-index.svg)
+
+Serial alias probe with a equals 2 and a single tag port: three extra sets, one per cycle The two outcomes in cycle 6 are exclusive: an alias hit migrates the line and issues no fill, otherwise the fill leaves three cycles later than it would without the probe
+
+- `a~>b` probe begins
+- `d~>e` alias hit on the third probe
+- `b-f` three probe cycles added
 
 **Contract of the figure.** Every signal is asserted for the single cycle its operation occupies the shared tag port; the two cycle-6 signals are the two mutually exclusive outcomes of the probe; and the fill request cannot leave until the probe completes, because issuing it early would risk a second copy. *Concrete trace:* a load to `VA2 = 0x2000_3040` misses in set 193; the controller probes sets 1, 65, and 129 (the four congruent sets are those agreeing in `A[11:6]` and differing in `A[13:12]`); set 129 hits with the same physical tag; the line is migrated from set 129 to set 193 with its dirty bit, and no fill is issued at all. *The trade-off it shows:* the probe is unconditional — it costs the same on the 99 % of misses that find nothing — and it delays the fill by $2^a - 1$ cycles, adding directly to the miss penalty. In AMAT terms with a 3 % miss rate and 3 added cycles, the average cost is $0.03 \times 3 = 0.09$ cycles per access, which is small; the tag-port contention with concurrent demand hits is the larger practical effect, and the state-machine complexity is larger still.
 
@@ -826,7 +796,7 @@ Two tests, and the second is the expert one.
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -897,11 +867,69 @@ Two tests, and the second is the expert one.
 
 ---
 
+## Design check
+
+Capacity per way is 16 KiB. Two index bits extend beyond the page offset. Explain the synonym policy or change the organization before overlapping lookup and translation.
+
+**Read next**
+
+- [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) (the snoop path that only works because the tag is physical)
+- [Page Walkers, IOMMUs, and Virtualization](../05_Virtual_Memory/02_Page_Walkers_IOMMUs_and_Virtualization.md) (two-stage translation, and devices that carry physical addresses into a coherent fabric)
+- [Prefetching, Replacement, and QoS](02_Prefetching_Replacement_and_QoS.md) (prefetchers generate addresses in one space and must be told which)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AGU | address generation unit |
+| ASID | address-space identifier |
+| ASLR | address-space-layout randomization |
+| CAM | content-addressable memory |
+| CBO | cache-block operation |
+| CoW | copy-on-write |
+| DMA | direct memory access |
+| FO4 | fan-out-of-four |
+| GB | gigabyte |
+| GHz | gigahertz |
+| IOMMU | input-output memory management unit |
+| IPC | instructions per cycle |
+| ISA | instruction set architecture |
+| KB / KiB | kilobyte or kibibyte |
+| L1D | level-one data cache |
+| L1I | level-one instruction cache |
+| LLC | last-level cache |
+| LSU | load-store unit |
+| MB | megabyte |
+| MSHR | miss status holding register |
+| NAPOT | naturally aligned power-of-two |
+| NUMA | non-uniform memory access |
+| OS | operating system |
+| PA | physical address |
+| PCID | process-context identifier |
+| PFN | page frame number |
+| PIPT | physically indexed, physically tagged |
+| PIVT | physically indexed, virtually tagged |
+| PoC | point of coherency |
+| PoU | point of unification |
+| PPN | physical page number |
+| ps | picosecond |
+| ROB | reorder buffer |
+| SHMLBA | shared-memory low-boundary address multiple |
+| SMT | simultaneous multithreading |
+| SRAM | static random-access memory |
+| THP | transparent huge pages |
+| TLB | translation lookaside buffer |
+| VA | virtual address |
+| VIPT | virtually indexed, physically tagged |
+| VIVT | virtually indexed, virtually tagged |
+| VMID | virtual-machine identifier |
+| VPN | virtual page number |
+
 ## Cross-references
 
 - **Down the stack (what this consumes):** [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (translation itself — VPN/PPN, the TLB, ASIDs, shootdown, TLB reach and superpages; this page consumes all of it and restates none of it), [Cache Microarchitecture](01_Cache_Microarchitecture.md) (the index/tag/offset split of §1.4, the associativity cost model of §2 that prices this page's constraint, and the hit-energy techniques of §9), [Load-Store Unit and Memory Ordering](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md) (the AGU that produces the virtual address and the load-to-use budget the overlap defends), [RISC-V ISA](../01_Core_Foundations/02_RISC_V_ISA.md) and [Privileged Architecture, CSRs, and Traps](../01_Core_Foundations/04_Privileged_Architecture_CSRs_and_Traps.md) (Sv39/Sv48/Sv57, `FENCE.I`, and the environment-configuration CSRs that gate the `Zicbo*` operations).
 - **Up the stack (what consumes this):** [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) (a snoop path that works only because the tag is physical, and the duplicate-tag directory that doubles as this page's alias detector), [ACE and CHI](../06_Coherence_and_Consistency/03_ACE_and_CHI.md) (physical-address coherence messaging at cluster scale), [Page Walkers, IOMMUs, and Virtualization](../05_Virtual_Memory/02_Page_Walkers_IOMMUs_and_Virtualization.md) (two-stage translation, and devices that emit physical addresses into the same fabric), [Prefetching, Replacement, and QoS](02_Prefetching_Replacement_and_QoS.md) (prefetchers that generate addresses in one namespace and must be told which, and that must not cross a page boundary without translation), [Memory, Translation, and Coherence Implementation Blueprint](../10_Implementation_Blueprints/02_Memory_Translation_and_Coherence_Implementation_Blueprint.md) (the RTL-level obligations), [Hardware Security Architecture](../../../08_Cross_Cutting_Engineering/01_Hardware_Security_Architecture.md) (virtually indexed predictors as side channels).
-- **Section index:** [00_Index](00_Index.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

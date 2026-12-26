@@ -1,17 +1,16 @@
 # Prefetching, Replacement, and Quality of Service (QoS) — Managing Cache Capacity
 
-> **First-time reader orientation:** A cache must predict both what to fetch early and what to evict when space is needed. A prefetcher guesses future demand; a replacement policy chooses a victim; quality of service protects progress when several requesters share capacity or bandwidth. Local hit-rate improvement is not enough if the policy pollutes another core or saturates memory.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** average memory access time (AMAT); miss status holding register (MSHR); dynamic random-access memory (DRAM); high-bandwidth memory (HBM); double data rate (DDR);
-> level-one cache (L1); level-two cache (L2); last-level cache (LLC); network on chip (NoC); direct memory access (DMA);
-> least recently used (LRU); program counter (PC); service-level objective (SLO); kibibyte (KiB).
+**A prefetcher halves demand misses but slows the program. Which counter would you inspect first?**
 
-> **Prerequisites:** [Cache Microarchitecture](01_Cache_Microarchitecture.md) (AMAT, MSHRs, hierarchy, replacement overview), [Workload Characterization](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md), and [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md).
-> **Hands off to:** [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) for distributed ownership, [DDR Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) for last-level misses, and [QoS, Ordering, and I/O Coherence](../../04_SoC_and_Chiplet_Architecture/05_IO_and_Chiplets/01_QoS_Ordering_and_IO_Coherence.md) for end-to-end enforcement.
+A cache must predict both what to fetch early and what to evict when space is needed. A prefetcher guesses future demand; a replacement policy chooses a victim; quality of service protects progress when several requesters share capacity or bandwidth. Local hit-rate improvement is not enough if the policy pollutes another core or saturates memory.
+
+> **Prerequisites** · [Cache Microarchitecture](01_Cache_Microarchitecture.md) (AMAT, MSHRs, hierarchy, replacement overview), [Workload Characterization](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md), and [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A shared cache makes three predictions continuously:
 
@@ -309,7 +308,7 @@ Invariants:
 - replacement never selects invalid-ineligible/transient/locked lines;
 - counters attribute merged demand/prefetch events consistently.
 
-## 11. Numbers to remember
+## 11. Estimates and design rules
 
 - Accuracy = useful/issued; coverage = baseline misses removed/baseline misses.
 - Timeliness, pollution, bandwidth, and MSHR pressure determine whether accurate prefetches help.
@@ -337,6 +336,34 @@ That is 2.5 KiB at 64 B/line, large enough that page boundaries, phase changes, 
 ### Problem 3 — marginal utility
 
 At four ways, core A loses 30 misses by receiving a fifth way; B loses 8. A utility-maximizing allocator gives the way to A. If B has a latency SLO or currently only one way, policy may override aggregate utility with a guarantee.
+
+## Design check
+
+Compare memory traffic and demand queueing delay with the prefetcher off and on. A timely prefetch can help while unused lines consume bandwidth and evict useful data.
+
+**Read next**
+
+- [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) for distributed ownership
+- [DDR Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) for last-level misses, and [QoS, Ordering, and I/O Coherence](../../04_SoC_and_Chiplet_Architecture/05_IO_and_Chiplets/01_QoS_Ordering_and_IO_Coherence.md) for end-to-end enforcement
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AMAT | average memory access time |
+| DDR | double data rate |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| HBM | high-bandwidth memory |
+| KiB | kibibyte |
+| L1 | level-one cache |
+| L2 | level-two cache |
+| LLC | last-level cache |
+| LRU | least recently used |
+| MSHR | miss status holding register |
+| NoC | network on chip |
+| PC | program counter |
+| SLO | service-level objective |
 
 ## Cross-references
 

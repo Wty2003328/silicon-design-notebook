@@ -1,0 +1,54 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p......."
+    },
+    {
+      "name": "L1 access, index set 193",
+      "wave": "10......"
+    },
+    {
+      "name": "miss declared",
+      "wave": "010.....",
+      "node": ".a......"
+    },
+    {
+      "name": "probe congruent set 1: set 1",
+      "wave": "0.10....",
+      "node": "..b....."
+    },
+    {
+      "name": "probe congruent set 2: set 65",
+      "wave": "0..10...",
+      "node": "...c...."
+    },
+    {
+      "name": "probe congruent set 3: set 129",
+      "wave": "0...10..",
+      "node": "....d..."
+    },
+    {
+      "name": "alias hit: migrate, no fill",
+      "wave": "0....10.",
+      "node": ".....e.."
+    },
+    {
+      "name": "no alias: fill request to L2",
+      "wave": "0....10.",
+      "node": ".....f.."
+    }
+  ],
+  "edge": [
+    "a~>b probe begins",
+    "d~>e alias hit on the third probe",
+    "b-f three probe cycles added"
+  ],
+  "head": {
+    "text": "Serial alias probe with a equals 2 and a single tag port: three extra sets, one per cycle",
+    "tick": 1
+  },
+  "foot": {
+    "text": "The two outcomes in cycle 6 are exclusive: an alias hit migrates the line and issues no fill, otherwise the fill leaves three cycles later than it would without the probe"
+  }
+}

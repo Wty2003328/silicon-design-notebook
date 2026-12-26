@@ -1,0 +1,55 @@
+{
+  "signal": [
+    {
+      "name": "aclk",
+      "wave": "p........."
+    },
+    {
+      "name": "arvalid",
+      "wave": "01.0.1.0.."
+    },
+    {
+      "name": "araddr",
+      "wave": "x3.x.3.x..",
+      "data": [
+        "enclave base",
+        "enclave base"
+      ]
+    },
+    {
+      "name": "arprot[1]",
+      "wave": "x4.x.5.x..",
+      "data": [
+        "1 = non-secure",
+        "0 = secure"
+      ]
+    },
+    {
+      "name": "region_sec",
+      "wave": "01.......0"
+    },
+    {
+      "name": "rvalid",
+      "wave": "0..1.0..1."
+    },
+    {
+      "name": "rresp",
+      "wave": "x..6.x..7.",
+      "data": [
+        "DECERR",
+        "OKAY"
+      ]
+    },
+    {
+      "name": "rdata",
+      "wave": "x..8.x..9.",
+      "data": [
+        "0x00000000",
+        "enclave data"
+      ]
+    }
+  ],
+  "head": {
+    "text": "identical address, two AxPROT values: the filter is the entire difference"
+  }
+}

@@ -1,20 +1,16 @@
 # Simultaneous Multithreading (SMT), Single Instruction Multiple Data (SIMD), Vector, and Matrix Execution
 
-> **First-time reader orientation:** These mechanisms use different sources of parallel work. Simultaneous multithreading mixes instructions from several software threads; single instruction, multiple data applies one operation to several lanes; vector execution makes vector length part of an architectural contract; matrix extensions keep two-dimensional operand and accumulator tiles near a matrix-multiply engine. The chapter first separates those meanings before comparing hardware costs.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); instruction set architecture (ISA); reduced instruction set computer (RISC);
-> instruction-level parallelism (ILP); data-level parallelism (DLP); thread-level parallelism (TLP); out-of-order (OoO); translation lookaside buffer (TLB); instruction TLB (ITLB); reorder buffer (ROB);
-> miss status holding register (MSHR); load-store queue (LSQ); issue queue (IQ); physical register file (PRF); register file (RF);
-> single instruction, multiple threads (SIMT); vector register length (VLEN); selected element width (SEW); vector register grouping multiplier (LMUL); error-correcting code (ECC);
-> quality of service (QoS); branch target buffer (BTB); program counter (PC); fused multiply-add (FMA); terabyte (TB);
-> gigahertz (GHz); Advanced Vector Extensions (AVX); Advanced Matrix Extensions (AMX); tile matrix multiply unit (TMUL); bfloat16 (BF16); integer 8-bit (INT8); Scalable Vector Extension (SVE); Scalable Matrix Extension (SME); operating system (OS).
+**Eight vector lanes execute with only three mask bits set. How much useful lane work occurs?**
 
-> **Prerequisites:** [CPU Architecture](01_CPU_Architecture.md) (pipeline and superscalar concepts), [RISC-V ISA](02_RISC_V_ISA.md) §6 (vector ISA contract), and [Out-of-Order Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) (window structures).
-> **Hands off to:** [GPU Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) for SIMT, [NPU Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) for spatial tensor execution, and the backend chapters for scalar scheduling and recovery.
+These mechanisms use different sources of parallel work. Simultaneous multithreading mixes instructions from several software threads; single instruction, multiple data applies one operation to several lanes; vector execution makes vector length part of an architectural contract; matrix extensions keep two-dimensional operand and accumulator tiles near a matrix-multiply engine. The chapter first separates those meanings before comparing hardware costs.
+
+> **Prerequisites** · [CPU Architecture](01_CPU_Architecture.md) (pipeline and superscalar concepts), [RISC-V ISA](02_RISC_V_ISA.md) §6 (vector ISA contract), and [Out-of-Order Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) (window structures).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Wide machines go idle for different reasons. Scalar superscalar issue runs out of independent instructions; vector lanes run out of active elements; simultaneous multithreading (SMT) runs out of shared queues or fetch fairness. “More parallelism” is therefore not one technique but several contracts with distinct state, control, and utilization costs.
 
@@ -293,7 +289,7 @@ At retirement, each thread must preserve in-order architectural state, but aggre
 
 The mechanisms are complementary. A server may use SMT to fill scalar bubbles and vectors to accelerate dense loops. The physical budget must cover their interaction: two SMT threads issuing wide vectors can saturate register-file and memory bandwidth abruptly.
 
-## 9. Numbers to remember
+## 9. Estimates and design rules
 
 - $VLMAX=LMUL\times VLEN/SEW$ elements for the basic RISC-V vector relationship.
 - Tail and mask **undisturbed** policies may require preserving old destination elements.
@@ -342,6 +338,56 @@ S=\frac{1}{(1-p)+p/s}=\frac{1}{0.10+0.90/8}=\frac{1}{0.2125}\approx4.71\times,
 $$
 
 not $8\times$. Doubling to $16$ wide gives $1/(0.10+0.90/16)=1/0.15625=6.4\times$: twice the lanes buys only $1.36\times$ more, and no width beats the scalar-bound ceiling $1/0.10=10\times$. This is why the intro's "eight lanes" checkpoint never means "eight times faster" — the physical width caps the vectorized part, and the scalar remainder sets the roof.
+
+## Design check
+
+Three of eight lanes contribute, or 37.5% for that operation. Measure issue cycles separately. A sparse mask alone gives no cycle count.
+
+**Read next**
+
+- [GPU Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) for SIMT
+- [NPU Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) for spatial tensor execution, and the backend chapters for scalar scheduling and recovery
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AMX | Advanced Matrix Extensions |
+| AVX | Advanced Vector Extensions |
+| BF16 | bfloat16 |
+| BTB | branch target buffer |
+| CPU | central processing unit |
+| DLP | data-level parallelism |
+| ECC | error-correcting code |
+| FMA | fused multiply-add |
+| GHz | gigahertz |
+| GPU | graphics processing unit |
+| ILP | instruction-level parallelism |
+| INT8 | integer 8-bit |
+| IQ | issue queue |
+| ISA | instruction set architecture |
+| ITLB | instruction TLB |
+| LMUL | vector register grouping multiplier |
+| LSQ | load-store queue |
+| MSHR | miss status holding register |
+| NPU | neural processing unit |
+| OoO | out-of-order |
+| OS | operating system |
+| PC | program counter |
+| PRF | physical register file |
+| QoS | quality of service |
+| RF | register file |
+| RISC | reduced instruction set computer |
+| ROB | reorder buffer |
+| SEW | selected element width |
+| SIMT | single instruction, multiple threads |
+| SME | Scalable Matrix Extension |
+| SVE | Scalable Vector Extension |
+| TB | terabyte |
+| TLB | translation lookaside buffer |
+| TLP | thread-level parallelism |
+| TMUL | tile matrix multiply unit |
+| VLEN | vector register length |
 
 ## Cross-references
 

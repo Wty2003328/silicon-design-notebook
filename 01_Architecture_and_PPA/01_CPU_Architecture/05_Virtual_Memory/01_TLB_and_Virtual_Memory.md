@@ -1,22 +1,16 @@
 # Translation Lookaside Buffer (TLB) and Virtual Memory — Address Translation on the Critical Path
 
-> **First-time reader orientation:** Software produces virtual addresses; caches and memory ultimately use physical addresses. Page tables store the mapping and protection rules, while a translation lookaside buffer caches recent mappings so every access does not reread those tables. The chapter first explains pages and address fields before introducing multi-level walkers and shootdowns.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); instruction set architecture (ISA); reduced instruction set computer (RISC); average memory access time (AMAT); out-of-order (OoO);
-> page-table entry (PTE); page-walk cache (PWC); virtual page number (VPN); address-space identifier (ASID); load-store queue (LSQ);
-> address-generation unit (AGU); static random-access memory (SRAM); dynamic random-access memory (DRAM); double data rate (DDR); content-addressable memory (CAM);
-> level-one cache (L1); level-two cache (L2); level-three cache (L3); Advanced eXtensible Interface (AXI); Advanced High-performance Bus (AHB);
-> Advanced Peripheral Bus (APB); least recently used (LRU); Compute Express Link (CXL); virtual address (VA); physical address (PA);
-> operating system (OS); complementary metal-oxide-semiconductor (CMOS); finite-state machine (FSM); Microprocessor without Interlocked Pipeline Stages (MIPS) architecture; control and status register (CSR);
-> interprocessor interrupt (IPI); non-uniform memory access (NUMA); physically indexed, physically tagged (PIPT); virtually indexed, physically tagged (VIPT); initiation interval (II); kilobyte (KB);
-> megabyte (MB); gigabyte (GB); terabyte (TB).
+**How much memory can 64 translation entries cover with 4 KiB pages?**
 
-> **Prerequisites:** [CPU_Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (pipeline, memory hierarchy), [Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (set-associative indexing, tag compare), [RISC_V_ISA](../01_Core_Foundations/02_RISC_V_ISA.md) (Sv39, `satp`, `SFENCE.VMA`).
-> **Hands off to:** [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (the DRAM the walk reads), [AHB_AXI_APB](../../04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) (buses carrying physical addresses), [Xiangshan_CPU_Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a complete MMU in an open core).
+Software produces virtual addresses; caches and memory ultimately use physical addresses. Page tables store the mapping and protection rules, while a translation lookaside buffer caches recent mappings so every access does not reread those tables. The chapter first explains pages and address fields before introducing multi-level walkers and shootdowns.
+
+> **Prerequisites** · [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (pipeline, memory hierarchy), [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (set-associative indexing, tag compare), [RISC-V ISA](../01_Core_Foundations/02_RISC_V_ISA.md) (Sv39, `satp`, `SFENCE.VMA`).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Virtual memory rests on one uncomfortable fact: **every address a program computes must be translated before the hardware can touch memory — and the dictionary for that translation is itself in memory.** A load does not reference a DRAM location; it references a *virtual* location that the operating system has mapped, through a tree of page tables living in DRAM, onto some physical frame. So "translate this address" expands to "walk a data structure in memory," and that walk must happen *before every single memory reference the program makes*. Address translation is therefore recursive — a memory access interposed ahead of every memory access — and if paid in full it would multiply the machine's memory traffic several-fold and drop a chain of dependent DRAM reads onto the critical path of every load.
 
@@ -109,7 +103,7 @@ So a TLB entry is best read not as "nine fields" but as **the minimum state that
 
 ## 3. Sizing and organization — the hot structure on the critical path
 
-The TLB faces the same tension as the OoO scheduler ([OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md), §4): the structure that must be *fast* wants to be *small*, but the structure that must *hit often* wants to be *large*. Virtual memory resolves it the way caches do — with a hierarchy — but the split is driven by the critical path, so it is worth deriving rather than asserting.
+The TLB faces the same tension as the OoO scheduler ([OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md), §4): the structure that must be *fast* wants to be *small*, but the structure that must *hit often* wants to be *large*. Virtual memory resolves it the way caches do — with a hierarchy — but the split is driven by the critical path, so it is worth deriving rather than asserting.
 
 ### 3.1 Why the L1 TLB is small, fully-associative, and fast
 
@@ -450,7 +444,7 @@ The second failure is **physical, not logical**: the fetch unit and the load-sto
 **The two arrays are also asked for different behavior**, which is the third, independent reason to separate them:
 
 - **The ITLB sees an extremely narrow, sequential working set.** A 4 KB page holds 1024 32-bit instructions; a tight loop lives in one or two pages. Sixteen to sixty-four entries hit essentially always. But an **ITLB miss is uniquely expensive relative to its size**, because the front end has no other work to overlap it with: a data TLB miss on an out-of-order machine is absorbed by the other 300 instructions in flight, whereas an ITLB miss starves the machine of instructions and drains the entire window behind it. Front-end misses cannot be hidden by memory-level parallelism because there is no parallelism in a single fetch stream ([Fetch, Decode, and Uop Delivery](../02_Frontend_and_Prediction/02_Fetch_Decode_and_Uop_Delivery.md)).
-- **The DTLB sees several concurrent streams** — stack, heap, one or more arrays, a constant pool — so it needs both more entries and more ports, and its misses *are* overlappable ([OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md), [Load-Store Unit](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md)).
+- **The DTLB sees several concurrent streams** — stack, heap, one or more arrays, a constant pool — so it needs both more entries and more ports, and its misses *are* overlappable ([OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md), [Load-Store Unit](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md)).
 - **They sit in different timing loops.** The ITLB is inside the fetch loop — next-address predictor to instruction-cache index to ITLB to tag compare — which must close in one cycle or the front end loses a fetch slot per iteration. The DTLB is inside the *load-use* loop, whose length the scheduler must know in advance to speculatively wake dependents ([Advanced Scheduling, Wakeup, and Replay](../03_Out_of_Order_Backend/04_Advanced_Scheduling_Wakeup_and_Replay.md)). Two loops, two budgets, two arrays.
 
 **Selection boundary.** A single-issue in-order core presents one fetch address and one data address per cycle. The port argument collapses ($P=1$ either way), the floorplan is a fraction of a millimeter, and a unified 16-entry array is the right answer. Small cores still often split anyway — but for the *replacement* reason, not the port reason: a unified array lets a streaming data scan evict the instruction translations the machine cannot run without.
@@ -475,7 +469,7 @@ and the saving per memory reference is $m_{L1}\big[(1-m_{L2})t_{walk} - t_{L2}\b
 The latency saving is not even the main prize. Walks per memory reference fall from $m_{L1}=3\%$ to $m_{L1}m_{L2}=0.45\%$ — an **85% reduction in walker work**. Three second-order consequences follow, and they are why the STLB is universal:
 
 1. **The walker can be small.** Sizing by Little's law (§11.3), the number of concurrent walk slots scales with the walk arrival rate; cutting that rate by $6.7\times$ cuts the slot count the design must build and verify.
-2. **Page-table lines stop polluting the data cache.** Each walk pulls up to $K$ 64 B lines of page-table data into the L2/L3, competing with the program's own data ([Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md)). An 85% traffic cut removes most of that interference.
+2. **Page-table lines stop polluting the data cache.** Each walk pulls up to $K$ 64 B lines of page-table data into the L2/L3, competing with the program's own data ([Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md)). An 85% traffic cut removes most of that interference.
 3. **The tail shortens.** The distribution of translation latency loses its long right tail, which matters more than the mean for latency-sensitive services.
 
 **Unified, not split.** The STLB holds both instruction and data translations, for the same reason the L2 cache is unified: it is off the critical path, so the port and placement arguments of §9.1 do not apply, and a shared array lets an instruction-footprint-heavy phase borrow capacity from the data side. It also functions as a **victim structure** — an entry evicted from the L1 DTLB is still resident one level down, so a working set that oscillates just above L1 capacity is caught for 7 cycles instead of 25.
@@ -743,20 +737,9 @@ But uniformity is exactly the assumption that fails. **A unit-stride stream puts
 
 **Same-page combining is the fix for both.** Two addresses generated in the same cycle that share a VPN need only one translation. A comparator network across the AGU outputs — $P(P-1)/2$ comparators of 27 bits each, about 250 gates for $P=3$ — detects this before the array is accessed and merges the requests. Its coverage is exactly complementary to banking's weakness: three loads of 8 B each from a unit-stride stream span 24 bytes, so they share a 4 KB page with probability $1-24/4096=99.4\%$. The streaming case that guarantees a bank conflict is the case that combining resolves for free; the scattered case that combining cannot help is the case banking already handles well. Products build both.
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",         "wave": "p....." },
-  { "name": "p0_vpn",      "wave": "x==x..", "data": ["a", "c"] },
-  { "name": "p1_vpn",      "wave": "x===x.", "data": ["b", "d", "d"] },
-  { "name": "p0_bank",     "wave": "x==x..", "data": ["B0", "B1"] },
-  { "name": "p1_bank",     "wave": "x===x.", "data": ["B1", "B1", "B1"] },
-  { "name": "bank_conflict","wave": "0.10.." },
-  { "name": "p1_replay",   "wave": "0..10." },
-  { "name": "xlate_done",  "wave": "0.===0", "data": ["a,b", "c", "d"] }
- ],
- "head": {"text": "two-port banked STLB: a same-bank collision costs exactly one replay cycle"}
-}
-```
+![two-port banked STLB: a same-bank collision costs exactly one replay cycle](../../../figures/timing/028-tlb-and-virtual-memory.svg)
+
+two-port banked STLB: a same-bank collision costs exactly one replay cycle
 
 **Contract of the waveform.** Two lookup ports present one VPN each per cycle; a bank is selected from index bits; one bank serves one request per cycle; a loser replays in the next cycle rather than stalling the port. **Trace:** in cycle 1, `a` selects bank 0 and `b` selects bank 1, so both complete. In cycle 2, `c` and `d` both select bank 1; `bank_conflict` rises, `c` proceeds, and `d` is replayed in cycle 3, completing one cycle late. **The trade-off it illustrates** is that banking converts an area cost into a *variable-latency* cost — which is affordable in the STLB, whose consumer is a miss handler that already tolerates 7 cycles, and unaffordable in the L1 DTLB, whose consumer is a scheduler that has already speculatively woken the dependents of the load. **The failure it illustrates** is what happens when `p0_vpn` and `p1_vpn` come from a unit-stride stream: they are on the same page every cycle, so `bank_conflict` never falls and throughput halves permanently. That is the case same-page combining removes before it reaches the banks.
 
@@ -993,21 +976,12 @@ The accessed bit records that a page has been referenced since software last cle
 
 The unmap has been undone by a bit that exists purely as an optimization. The operating system, believing the mapping gone, frees frame $P$ and hands it to another process — which now shares memory with the first. The fix is that the update must be an **atomic read-modify-write** performed through the coherent cache hierarchy — a compare-and-swap, or the architecture's equivalent — that **fails and restarts the walk** if the entry changed underneath it. This is the reason the walker must be a coherence participant rather than a private reader of memory ([Memory Consistency and Atomics](../06_Coherence_and_Consistency/02_Memory_Consistency_and_Atomics.md), and [Page Walkers, IOMMUs, and Virtualization §2](02_Page_Walkers_IOMMUs_and_Virtualization.md) for the general form).
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",          "wave": "p........" },
-  { "name": "leaf_pte_rd",  "wave": "01.0.....", "node": ".a......." },
-  { "name": "os_unmap_wr",  "wave": "0..10....", "node": "...b....." },
-  { "name": "ad_cas_req",   "wave": "0....10..", "node": ".....c..." },
-  { "name": "ad_cas_fail",  "wave": "0.....10.", "node": "......d.." },
-  { "name": "walk_restart", "wave": "0......10" },
-  { "name": "tlb_fill",     "wave": "0........" }
- ],
- "edge": ["a~>b the unmap lands between read and update",
-          "c~>d compare-and-swap observes the changed PTE"],
- "head": {"text": "hardware accessed/dirty update as an atomic read-modify-write: a concurrent unmap makes it fail, and no stale entry is filled"}
-}
-```
+![hardware accessed/dirty update as an atomic read-modify-write: a concurrent unmap makes it fail, and no stale entry is filled](../../../figures/timing/029-tlb-and-virtual-memory.svg)
+
+hardware accessed/dirty update as an atomic read-modify-write: a concurrent unmap makes it fail, and no stale entry is filled
+
+- `a~>b` the unmap lands between read and update
+- `c~>d` compare-and-swap observes the changed PTE
 
 **Contract of the waveform.** The walker may modify a page-table entry only through an operation that observes any intervening write and refuses to complete over it. **Trace:** the leaf read at cycle 1 returns valid = 1 with the accessed bit clear. At cycle 3 a remote core's unmap writes the same line. At cycle 5 the walker issues its compare-and-swap with the *original* value as the comparand; at cycle 6 it fails, at cycle 7 the walk restarts, and `tlb_fill` never asserts. **The failure it illustrates** is the non-atomic version: replace the compare-and-swap with a plain store and `tlb_fill` would assert with a mapping the operating system had already revoked, resurrecting a freed frame. **The trade-off it illustrates** is that atomicity costs a coherent read-for-ownership on every first touch of a page and a restart path in the walker's state machine, in exchange for making the optimization safe.
 
@@ -1201,7 +1175,7 @@ Cross the obvious axes — 4 page sizes × 3 tag cases (matching ASID, non-match
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Parameter | Typical | Why this value (section) |
 |---|---|---|
@@ -1236,11 +1210,65 @@ Cross the obvious axes — 4 page sizes × 3 tag cases (matching ASID, non-match
 
 ---
 
+## Design check
+
+At most 256 KiB of distinct mapped pages at once. A sparse access pattern can exhaust those entries while touching very little data.
+
+**Read next**
+
+- [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (the DRAM the walk reads)
+- [AHB AXI APB](../../04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) (buses carrying physical addresses)
+- [Xiangshan CPU Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a complete MMU in an open core)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AGU | address-generation unit |
+| AHB | Advanced High-performance Bus |
+| AMAT | average memory access time |
+| APB | Advanced Peripheral Bus |
+| ASID | address-space identifier |
+| AXI | Advanced eXtensible Interface |
+| CAM | content-addressable memory |
+| CMOS | complementary metal-oxide-semiconductor |
+| CPU | central processing unit |
+| CSR | control and status register |
+| CXL | Compute Express Link |
+| DDR | double data rate |
+| DRAM | dynamic random-access memory |
+| FSM | finite-state machine |
+| GB | gigabyte |
+| II | initiation interval |
+| IPI | interprocessor interrupt |
+| ISA | instruction set architecture |
+| KB | kilobyte |
+| L1 | level-one cache |
+| L2 | level-two cache |
+| L3 | level-three cache |
+| LRU | least recently used |
+| LSQ | load-store queue |
+| MB | megabyte |
+| MIPS architecture | Microprocessor without Interlocked Pipeline Stages architecture |
+| NUMA | non-uniform memory access |
+| OoO | out-of-order |
+| OS | operating system |
+| PA | physical address |
+| PIPT | physically indexed, physically tagged |
+| PTE | page-table entry |
+| PWC | page-walk cache |
+| RISC | reduced instruction set computer |
+| SRAM | static random-access memory |
+| TB | terabyte |
+| VA | virtual address |
+| VIPT | virtually indexed, physically tagged |
+| VPN | virtual page number |
+
 ## Cross-references
 
-- **Down the stack (what this is built from):** [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (the SRAM/CAM cells behind the TLB and the DRAM the walk reads), [Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (set-associative indexing and the physical tag compare VIPT overlaps; its §1.5 owns the *geometric* derivation of the VIPT ceiling $C\le W\times P$, while §6 here owns the overlap-and-aliasing *mechanism* — synonyms and homonyms — that ceiling exists to police), [CMOS_Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the associative match delay of §3.1).
-- **Up the stack (what builds on it):** [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) (the AGU/LSQ that issue the virtual addresses translated here, and the load-use path VIPT protects), [DDR_Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) & [AHB_AXI_APB](../../04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) (carry the physical addresses translation produces), [Xiangshan_CPU_Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a complete MMU + page-walk cache in an open OoO core).
-- **Adjacent / prerequisite:** [CPU_Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (the pipeline and memory hierarchy this sits in), [RISC_V_ISA](../01_Core_Foundations/02_RISC_V_ISA.md) (Sv39/48/57, `satp`, `SFENCE.VMA`, and the page-fault trap of §8), [Privileged Architecture, CSRs, and Traps](../01_Core_Foundations/04_Privileged_Architecture_CSRs_and_Traps.md) (the `satp`/`hgatp` write-any-read-legal identifier fields of §10.1 and the fence semantics the shootdown of §8 relies on).
+- **Down the stack (what this is built from):** [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (the SRAM/CAM cells behind the TLB and the DRAM the walk reads), [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (set-associative indexing and the physical tag compare VIPT overlaps; its §1.5 owns the *geometric* derivation of the VIPT ceiling $C\le W\times P$, while §6 here owns the overlap-and-aliasing *mechanism* — synonyms and homonyms — that ceiling exists to police), [CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the associative match delay of §3.1).
+- **Up the stack (what builds on it):** [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) (the AGU/LSQ that issue the virtual addresses translated here, and the load-use path VIPT protects), [DDR Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) & [AHB AXI APB](../../04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) (carry the physical addresses translation produces), [Xiangshan CPU Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a complete MMU + page-walk cache in an open OoO core).
+- **Adjacent / prerequisite:** [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (the pipeline and memory hierarchy this sits in), [RISC-V ISA](../01_Core_Foundations/02_RISC_V_ISA.md) (Sv39/48/57, `satp`, `SFENCE.VMA`, and the page-fault trap of §8), [Privileged Architecture, CSRs, and Traps](../01_Core_Foundations/04_Privileged_Architecture_CSRs_and_Traps.md) (the `satp`/`hgatp` write-any-read-legal identifier fields of §10.1 and the fence semantics the shootdown of §8 relies on).
 - **Timing, area, and power of the translation path (§11.1):** [CPU PPA and Physical Implementation](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (where the 1.5–4% core-area budget is negotiated), [Memory Circuits and Technologies](../../../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) (the CAM and SRAM cells the arrays are built from), [Power Fundamentals](../../../02_Power_and_Low_Power/01_Power_Fundamentals.md) & [Power Reduction Techniques](../../../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (the per-access energy the ITLB same-page filter attacks), [STA](../../../06_Signoff/01_STA.md) (how the ~13 FO4 array budget is actually closed).
 - **Speculation and security of translation (§10.3):** [Speculative Execution](../02_Frontend_and_Prediction/03_Speculative_Execution.md) (§6 TLB speculation, §9 transient-execution attacks — a speculative translation is one of the mechanisms), [Hardware Security Architecture](../../../08_Cross_Cutting_Engineering/01_Hardware_Security_Architecture.md) (§6 microarchitectural timing channels, including the TLB-only channel that survives a cache flush), [Retirement, Recovery, and Precise State](../03_Out_of_Order_Backend/03_Retirement_Recovery_and_Precise_State.md) (why a speculative fault is recorded and not raised), [Prefetching, Replacement, and QoS](../04_Cache_Hierarchy/02_Prefetching_Replacement_and_QoS.md) (the data-prefetch baseline TLB prefetching is harder than).
 - **Verification of translation (§11.2):** [Assertions and Coverage](../../../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md) (the SVA idioms used there), [Formal Verification](../../../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) (the natural target for the invalidation-scoping properties), [Verification Planning and Coverage Closure](../../../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md) (closing a 480-bin cross-product), [Memory, Translation, and Coherence Implementation Blueprint](../10_Implementation_Blueprints/02_Memory_Translation_and_Coherence_Implementation_Blueprint.md) (the RTL realization of the whole subsystem), [Memory Consistency and Atomics](../06_Coherence_and_Consistency/02_Memory_Consistency_and_Atomics.md) (the atomic read-modify-write the accessed/dirty update of §10.4 requires).

@@ -1,11 +1,12 @@
 # Advanced GPU Execution — Independent Threads, Warp Specialization, and Asynchronous Pipelines
 
-> **First-time reader orientation:** Traditional GPU explanations say that all threads in a warp share one program counter and execute in lockstep. That is a useful starting model, but modern GPUs keep finer-grained thread state and add autonomous copy and matrix engines. Performance increasingly comes from coordinating specialized producer and consumer warps rather than making every thread perform every step.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** graphics processing unit (GPU); single instruction, multiple threads (SIMT); streaming multiprocessor (SM); program counter (PC); cooperative thread array (CTA); GPU processing cluster (GPC); distributed shared memory (DSM); Tensor Memory Accelerator (TMA); matrix multiply-accumulate (MMA); warp-group matrix multiply-accumulate (WGMMA); global memory (GMEM); shared memory (SMEM); level-one cache (L1); level-two cache (L2); first in, first out (FIFO).
+**One thread issues an asynchronous copy. When can its neighbors safely consume the destination?**
 
-> **Prerequisites:** [SIMT Scheduling and Occupancy](02_SIMT_Scheduling_and_Occupancy.md) for the classical warp model and [GPU Operand Delivery](03_Operand_Collectors_Register_Files_and_Scoreboards.md) for scoreboards and register delivery.
-> **Hands off to:** [Coalescing, Caches, and Shared Memory](../02_Memory_System/01_Coalescing_Caches_and_Shared_Memory.md) for memory behavior and [Multi-GPU Execution](../03_Scale_Up/01_Multi_GPU_Interconnect_and_Execution.md) for cooperation beyond one GPU.
+Traditional GPU explanations say that all threads in a warp share one program counter and execute in lockstep. That is a useful starting model, but modern GPUs keep finer-grained thread state and add autonomous copy and matrix engines. Performance increasingly comes from coordinating specialized producer and consumer warps rather than making every thread perform every step.
+
+> **Prerequisites** · [SIMT Scheduling and Occupancy](02_SIMT_Scheduling_and_Occupancy.md) for the classical warp model and [GPU Operand Delivery](03_Operand_Collectors_Register_Files_and_Scoreboards.md) for scoreboards and register delivery.
 
 ---
 
@@ -453,7 +454,7 @@ Splitting the algorithm at each global sync point into separate launches gives a
 
 The simpler multiple-launch structure wins when sync points are few and each phase does enough work to amortize relaunch, when the grid must oversubscribe for load balance, or when portability without cooperative-launch guarantees matters. The grid barrier wins when iterations are numerous and cheap and keeping state resident across the barrier — the same residency argument as the persistent kernels of §9 — dominates the relaunch overhead it removes.
 
-## Numbers to remember
+## Estimates and design rules
 
 | Quantity | Typical scale | Why it matters |
 |---|---:|---|
@@ -464,6 +465,35 @@ The simpler multiple-launch structure wins when sync points are few and each pha
 | warp group | multiple cooperating warps | launch unit for advanced matrix operations |
 | asynchronous identity | slot plus phase/generation | prevents stale completion from releasing reused state |
 | grid-sync ceiling | $R=M\omega$ co-resident blocks | cooperative-launch cap; an over-subscribed grid deadlocks |
+
+## Design check
+
+Identify the operation that establishes completion and the synchronization that makes data visible to every consumer. Delay the copy in a test to expose missing waits.
+
+**Read next**
+
+- [Coalescing, Caches, and Shared Memory](../02_Memory_System/01_Coalescing_Caches_and_Shared_Memory.md) for memory behavior
+- [Multi-GPU Execution](../03_Scale_Up/01_Multi_GPU_Interconnect_and_Execution.md) for cooperation beyond one GPU
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CTA | cooperative thread array |
+| DSM | distributed shared memory |
+| FIFO | first in, first out |
+| GMEM | global memory |
+| GPC | GPU processing cluster |
+| GPU | graphics processing unit |
+| L1 | level-one cache |
+| L2 | level-two cache |
+| MMA | matrix multiply-accumulate |
+| PC | program counter |
+| SIMT | single instruction, multiple threads |
+| SM | streaming multiprocessor |
+| SMEM | shared memory |
+| TMA | Tensor Memory Accelerator |
+| WGMMA | warp-group matrix multiply-accumulate |
 
 ## Cross-references
 

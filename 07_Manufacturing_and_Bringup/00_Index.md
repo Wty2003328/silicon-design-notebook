@@ -1,6 +1,8 @@
 # 07 · Manufacturing and Bring-up — Folder Index
 
-*Fab, package, tape-out, first silicon.*
+[Course](../Start_Here_Learning_Path.md) · [How the tools work](../Tool_Theory.md) · [Lab](../lab/README.md)
+
+Follow a layout feature through manufacture and packaging. Then design an observation that can separate a processing defect from an electrical or firmware issue.
 
 | # | Page | Coverage |
 |---|------|----------|

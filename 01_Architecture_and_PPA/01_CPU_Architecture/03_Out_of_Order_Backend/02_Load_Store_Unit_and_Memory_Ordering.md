@@ -1,18 +1,16 @@
 # Load-Store Unit and Memory Ordering — Speculating Without Breaking the Instruction Set Architecture (ISA)
 
-> **First-time reader orientation:** A load reads memory and a store writes it, but their addresses may be unknown when the CPU wants to schedule them. The load-store unit (LSU) predicts which operations are independent, forwards bytes from older stores, detects mistakes, and replays affected work. A load-store queue (LSQ) is the tracking structure—not the complete policy.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); reduced instruction set computer (RISC); instructions per cycle (IPC); memory-level parallelism (MLP); translation lookaside buffer (TLB);
-> reorder buffer (ROB); miss status holding register (MSHR); load-store queue (LSQ); load queue (LQ); store queue (SQ);
-> address-generation unit (AGU); arithmetic logic unit (ALU); load-store unit (LSU); dynamic random-access memory (DRAM); level-one cache (L1);
-> program counter (PC); kibibyte (KiB).
+**A younger load reads before an older store resolves its address. What if the addresses match?**
 
-> **Prerequisites:** [Out-of-Order Execution](01_OoO_Execution.md) (renaming, ROB, issue, LSQ overview), [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md), and [Memory Consistency and Atomics](../06_Coherence_and_Consistency/02_Memory_Consistency_and_Atomics.md).
-> **Hands off to:** [Retirement, Recovery, and Precise State](03_Retirement_Recovery_and_Precise_State.md) for replay/flush completion and [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) after a physical request enters the hierarchy.
+A load reads memory and a store writes it, but their addresses may be unknown when the CPU wants to schedule them. The load-store unit (LSU) predicts which operations are independent, forwards bytes from older stores, detects mistakes, and replays affected work. A load-store queue (LSQ) is the tracking structure—not the complete policy.
+
+> **Prerequisites** · [Out-of-Order Execution](01_OoO_Execution.md) (renaming, ROB, issue, LSQ overview), [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md), and [Memory Consistency and Atomics](../06_Coherence_and_Consistency/02_Memory_Consistency_and_Atomics.md).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Registers bind early: rename assigns a physical name before execution. Memory addresses bind late: a load may execute while older stores still lack addresses or data. The load-store unit (LSU) must speculate to expose memory-level parallelism, then prove that the observed value is consistent with older instructions and the architectural memory model.
 
@@ -358,7 +356,6 @@ The load-store unit therefore contributes three things to an atomic: the queue e
 
 > **→ [Atomic Operations](../06_Coherence_and_Consistency/04_Atomic_Operations.md)**, especially §6 (inside the reservation monitor), §9 (the atomic in an out-of-order core), and §10 (precise faults and cancellation).
 
-
 ## 9. Replays: classify causes or optimization becomes guesswork
 
 Useful replay categories:
@@ -412,7 +409,7 @@ Then force the boundary conditions that change the selected source:
 
 Counters form the performance proof: address-pipe utilization, LQ/SQ/store-buffer occupancy histograms, full-stall cycles, DTLB and bank conflicts, forwarding source/merge classes, dependence-predictor waits and violations, MSHR stalls, replay amplification, store execute-to-retire latency, retire-to-visible latency, and fence wait cause. A wider LSU is successful only if useful load completions rise without a disproportionate rise in replay amplification, associative-search energy, or store-buffer backpressure.
 
-## 11. Numbers to remember
+## 11. Estimates and design rules
 
 - LQ/SQ sizing is arrival rate × residence time; committed stores extend SQ/buffer residency.
 - Store-to-load forwarding is byte-granular and selects the youngest older source per byte.
@@ -452,6 +449,37 @@ C_{spec}=0.97(1)+0.03(35)=2.02\ \text{cycles}.
 $$
 
 Speculation wins on expectation, but a tail-latency product may still cap repeated violations and train a store-set dependency.
+
+## Design check
+
+Check byte overlap and which value the load consumed. Forward if still possible or replay the stale load and affected consumers before retirement.
+
+**Read next**
+
+- [Retirement, Recovery, and Precise State](03_Retirement_Recovery_and_Precise_State.md) for replay/flush completion
+- [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) after a physical request enters the hierarchy
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AGU | address-generation unit |
+| ALU | arithmetic logic unit |
+| CPU | central processing unit |
+| DRAM | dynamic random-access memory |
+| IPC | instructions per cycle |
+| KiB | kibibyte |
+| L1 | level-one cache |
+| LQ | load queue |
+| LSQ | load-store queue |
+| LSU | load-store unit |
+| MLP | memory-level parallelism |
+| MSHR | miss status holding register |
+| PC | program counter |
+| RISC | reduced instruction set computer |
+| ROB | reorder buffer |
+| SQ | store queue |
+| TLB | translation lookaside buffer |
 
 ## Cross-references
 

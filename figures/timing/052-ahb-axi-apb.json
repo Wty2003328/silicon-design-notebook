@@ -1,0 +1,54 @@
+{
+  "signal": [
+    {
+      "name": "ACLK",
+      "wave": "p........."
+    },
+    {
+      "name": "ARVALID",
+      "wave": "01.0......"
+    },
+    {
+      "name": "ARREADY",
+      "wave": "01.0......"
+    },
+    {
+      "name": "ARID",
+      "wave": "x34x......",
+      "data": [
+        "A · ID0",
+        "B · ID1"
+      ]
+    },
+    {
+      "name": "RVALID",
+      "wave": "0....10.10"
+    },
+    {
+      "name": "RREADY",
+      "wave": "1........."
+    },
+    {
+      "name": "RID/RDATA",
+      "wave": "x....5x.6x",
+      "data": [
+        "ID1 · B",
+        "ID0 · A"
+      ]
+    },
+    {
+      "name": "entry[ID1]",
+      "wave": "0.1..0...."
+    },
+    {
+      "name": "entry[ID0]",
+      "wave": "01......0."
+    }
+  ],
+  "head": {
+    "text": "Two elastic address handshakes; completion is matched by ID, not by wall-clock order"
+  },
+  "config": {
+    "hscale": 2
+  }
+}

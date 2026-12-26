@@ -1,6 +1,6 @@
 # System-on-Chip and Chiplet Architecture › Artificial Intelligence Workloads and Serving
 
-> **Abbreviation key:** artificial intelligence (AI); central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); high-bandwidth memory (HBM); key-value (KV) cache; direct memory access (DMA); remote direct memory access (RDMA); network interface controller (NIC); service-level objective (SLO); time to first token (TTFT); time per output token (TPOT); network on chip (NoC).
+[Architecture](../../00_Index.md) · [First chapter](01_End_to_End_AI_Serving_on_SoCs_and_Chiplets.md) · [How the tools work](../../../Tool_Theory.md)
 
 This section owns the system behavior that appears only after CPU orchestration, accelerator execution, memory, storage, and communication are composed. The device books explain how an operator executes *inside* a CPU, GPU, or NPU; these chapters explain how a complete AI request moves *between* them and how to attribute end-to-end performance.
 
@@ -25,3 +25,21 @@ The section follows the notebook-wide [Research-Depth and Evidence Standard](../
 ---
 
 ← [SoC and Chiplet Architecture](../00_Index.md) · [Simulation](../06_Simulation/00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| CPU | central processing unit |
+| DMA | direct memory access |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| KV cache | key-value cache |
+| NIC | network interface controller |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| RDMA | remote direct memory access |
+| SLO | service-level objective |
+| TPOT | time per output token |
+| TTFT | time to first token |

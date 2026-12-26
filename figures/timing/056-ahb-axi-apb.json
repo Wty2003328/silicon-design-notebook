@@ -1,0 +1,45 @@
+{
+  "signal": [
+    {
+      "name": "HCLK",
+      "wave": "p........"
+    },
+    {
+      "name": "HADDR",
+      "wave": "x34...5x.",
+      "data": [
+        "A0",
+        "A1 held",
+        "A2"
+      ]
+    },
+    {
+      "name": "HTRANS",
+      "wave": "x34...5x.",
+      "data": [
+        "NONSEQ",
+        "SEQ held",
+        "SEQ"
+      ]
+    },
+    {
+      "name": "HRDATA",
+      "wave": "x.6...7x.",
+      "data": [
+        "D0 waits",
+        "D1"
+      ]
+    },
+    {
+      "name": "HREADY",
+      "wave": "1.0..1..."
+    },
+    {
+      "name": "done",
+      "wave": "0....1..."
+    }
+  ],
+  "head": {
+    "text": "A wait state stretches the data phase and freezes the following address phase"
+  }
+}

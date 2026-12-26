@@ -1,0 +1,40 @@
+{
+  "signal": [
+    {
+      "name": "ref_clk",
+      "wave": "p........."
+    },
+    {
+      "name": "por_n",
+      "wave": "01........"
+    },
+    {
+      "name": "pll_lock",
+      "wave": "0..1......"
+    },
+    {
+      "name": "blk_clk",
+      "wave": "0...p....."
+    },
+    {
+      "name": "rst_n_sync",
+      "wave": "0.....1...",
+      "node": ".....a...."
+    },
+    {
+      "name": "cfg_write",
+      "wave": "0......10.",
+      "node": ".......b.."
+    },
+    {
+      "name": "first_bus_req",
+      "wave": "0........1"
+    }
+  ],
+  "edge": [
+    "a~>b registers writable only after synchronous reset release"
+  ],
+  "head": {
+    "text": "Reset release ordering: power-on reset, then PLL lock, then clock, then sync deassert, then first access"
+  }
+}

@@ -1,5 +1,9 @@
 # RTL Low-Power Design and Coding — Spending the Levers One Keystroke at a Time
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A disabled register holds its value while its multiplier inputs toggle. Which power remains?**
+
 ```mermaid
 %%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
 flowchart LR
@@ -22,12 +26,11 @@ flowchart LR
     classDef flow fill:#e5e7eb,stroke:#4b5563,color:#000
 ```
 
-> **Prerequisites:** [Power Reduction Techniques](04_Power_Reduction_Techniques.md) §2 (the ICG cell derived from the glitch requirement, the $CGE$ saving formula, granularity, and the operand-isolation break-even — this page *uses* that mechanism and re-derives none of it), [Power Fundamentals](01_Power_Fundamentals.md) §2 (the $\alpha C V_{DD}^2 f$ split and the clock-tree share), [Block Activity and Power](02_Block_Activity_and_Power.md) §§5, 8–9 (glitch power, occupancy-to-$\alpha$, and SAIF/FSDB annotation — the measurement half of §8 below), [RTL Design Methodology](../03_Frontend_RTL_and_Verification/01_RTL_Design_Methodology.md) (the coding-style baseline this page adds a power axis to), [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (the domain boundaries you are handed, and may not redraw).
-> **Hands off to:** [Power-Aware Verification and UPF Checking](10_Power_Aware_Verification_and_UPF_Checking.md) (how everything written here is *proved*, including the gating equivalence and the X-free boundary this page only promises), [Low Power in CPU, GPU, and NPU](11_Low_Power_in_CPU_GPU_and_NPU.md) (which of these patterns actually pays in each architecture, with the per-engine numbers), [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) (the intent file that declares the domains your RTL must not fight), [Synthesis and Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) and [Synthesis Flow and QoR Closure](../04_Synthesis/04_Synthesis_Flow_and_QoR_Closure.md) (the tool that turns `if (en)` into a cell), [STA](../06_Signoff/01_STA.md) (the clock-gating check the enable path must pass), [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) (why every ICG has a test port).
+> **Prerequisites** · [Power Reduction Techniques](04_Power_Reduction_Techniques.md) §2 (the ICG cell derived from the glitch requirement, the $CGE$ saving formula, granularity, and the operand-isolation break-even — this page *uses* that mechanism and re-derives none of it), [Power Fundamentals](01_Power_Fundamentals.md) §2 (the $\alpha C V_{DD}^2 f$ split and the clock-tree share), [Block Activity and Power](02_Block_Activity_and_Power.md) §§5, 8–9 (glitch power, occupancy-to-$\alpha$, and SAIF/FSDB annotation — the measurement half of §8 below), [RTL Design Methodology](../03_Frontend_RTL_and_Verification/01_RTL_Design_Methodology.md) (the coding-style baseline this page adds a power axis to), [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (the domain boundaries you are handed, and may not redraw).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 [Power Reduction Techniques](04_Power_Reduction_Techniques.md) is the map of levers: which term each lever attacks, what it saves, what it costs, and when it is worth deploying. It is deliberately written one level above the keyboard — it will tell you that clock gating removes $CGE \cdot N \cdot C_{clk/FF} V_{DD}^2 f$ and that the enable must be latched, and then it stops, because the *understanding* is separable from the typing.
 
@@ -382,21 +385,9 @@ assign blk_en = work_seen | (idle_cnt_q != IDLE_HOLD);
 
 The three enable shapes, on one timeline. `work` is bursty; the naive enable follows it exactly and chatters, the hysteretic enable holds through the short gaps, and the staggered version splits one large group into sub-groups released on successive edges so the wake is not a single $di/dt$ event (§10, entry 14):
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",              "wave": "p................." },
-  { "name": "work_seen",        "wave": "0.1.0.1.0........." },
-  { "name": "en (naive)",       "wave": "0.1.0.1.0........." },
-  { "name": "en (hysteretic)",  "wave": "0.1.....0........." },
-  {},
-  { "name": "en_grp0 (staged)", "wave": "0.1.....0........." },
-  { "name": "en_grp1 (staged)", "wave": "0..1.....0........" },
-  { "name": "en_grp2 (staged)", "wave": "0...1.....0......." },
-  { "name": "en_grp3 (staged)", "wave": "0....1.....0......" }
- ],
- "head": {"text": "hysteresis removes the chatter; staggering spreads the wake current"}
-}
-```
+![hysteresis removes the chatter; staggering spreads the wake current](../figures/timing/084-rtl-low-power-design-and-coding.svg)
+
+hysteresis removes the chatter; staggering spreads the wake current
 
 Read the naive row against the hysteretic one: two short idle gaps produce two full close/open cycles on a net that reaches thousands of flops, and each of those transitions costs more than the handful of gated cycles saved. Then read the four staged rows: the same total enable, released one cycle apart per sub-group, turns one large simultaneous current step into four smaller ones — the RTL-level twin of the daisy-chained switch turn-on in [07 §6](07_Power_Gating_Retention_and_Wake_Sequencing.md).
 
@@ -820,7 +811,7 @@ Use this as a self-review before a module handoff, and as the structure of an an
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1170,6 +1161,19 @@ A 32-bit operand bus feeds a unit idle 70 % of the time, in bursts averaging 3 i
 *Solution.* Masking: during idle the operands are forced to 0, so there are 0 toggles *within* an idle burst, but each idle entry and exit costs up to 32 bit-transitions (entering: whatever was there → 0; exiting: 0 → new data, which would have been a ~16-bit change anyway, so the *extra* is ~16). With bursts of 3 cycles there are $0.7/3 \approx 0.23$ burst entries per cycle, costing $\approx 0.23 \times (32 + 16) \approx 11$ bit-transitions per cycle of overhead — against a saving of $0.7 \times 16 \approx 11$ bit-transitions per cycle of natural toggling avoided. **A wash.** Latch hold has no boundary cost and saves the full 11. Conclusion: with short idle bursts, **hold beats mask**, and this is exactly the §5.1 rule made numeric. Redo it with 30-cycle bursts and masking wins comfortably.
 
 ---
+
+## Design check
+
+The multiplier can still switch internally. Compare operand isolation against the added gating cost and verify that every consumed result is unchanged.
+
+**Read next**
+
+- [Power-Aware Verification and UPF Checking](10_Power_Aware_Verification_and_UPF_Checking.md) (how everything written here is *proved*, including the gating equivalence and the X-free boundary this page only promises)
+- [Low Power in CPU, GPU, and NPU](11_Low_Power_in_CPU_GPU_and_NPU.md) (which of these patterns actually pays in each architecture, with the per-engine numbers)
+- [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) (the intent file that declares the domains your RTL must not fight)
+- [Synthesis and Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) and [Synthesis Flow and QoR Closure](../04_Synthesis/04_Synthesis_Flow_and_QoR_Closure.md) (the tool that turns `if (en)` into a cell)
+- [STA](../06_Signoff/01_STA.md) (the clock-gating check the enable path must pass)
+- [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) (why every ICG has a test port)
 
 ## Cross-references
 

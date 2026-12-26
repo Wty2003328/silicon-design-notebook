@@ -1,12 +1,15 @@
 # RTL Design Patterns — Structuring Synthesizable, Timing-Closing RTL
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A priority arbiter works in every directed test. Can it starve a requester?**
+
 > **Stage:** 03 · Frontend RTL (register-transfer level). The recurring *structural* idioms — pipelining, FSMD, parameterization, case coding, interfaces, and a cookbook of primitives — that turn correct-but-slow RTL into RTL that both synthesizes cleanly and *closes timing*. This is the design-side page you copy from.
-> **Prerequisites:** [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the flop, mux, adder, and encoder these patterns wire together), [RTL_Design_Methodology](01_RTL_Design_Methodology.md) (the inference model and latch-free discipline every module here obeys), and [Data_Types_and_Basics](02_Data_Types_and_Basics.md) (`logic`, packed/unpacked, `enum`, width/sign rules).
-> **Hands off to:** [STA](../06_Signoff/01_STA.md) (the timing analysis that *scores* whether a pipeline cut was deep enough), [Flow_Control_and_FIFOs](15_Flow_Control_and_FIFOs.md) (valid/ready backpressure and the queues that decouple the stages this page builds).
+> **Prerequisites** · [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the flop, mux, adder, and encoder these patterns wire together), [RTL Design Methodology](01_RTL_Design_Methodology.md) (the inference model and latch-free discipline every module here obeys), and [Data Types and Basics](02_Data_Types_and_Basics.md) (`logic`, packed/unpacked, `enum`, width/sign rules).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Methodology tells you *which hardware each line infers*; this page tells you *how to arrange that hardware* so a design meets its clock. Almost every real RTL problem is one of a small set of shapes — a combinational path too long for the period (pipeline it), a computation that needs a controller and a datapath (FSMD), a block that must exist at many widths (parameterize it), a decode that must not build a latch (case coding), a bundle of signals crossing a module boundary (interface), or one of a dozen textbook primitives (counter, shift register, LFSR, encoder, arbiter). Learn the shapes and their timing/area consequences and most RTL becomes assembly of known-good parts. Every module below is complete and was compiled with `iverilog -g2012`; the tricky ones were also simulated for functional correctness.
 
@@ -391,7 +394,7 @@ module iface_top (
 endmodule
 ```
 
-For the testbench, the same interface is reached through a **virtual interface** (`virtual simple_bus`) — a class handle to a real interface instance — which is how a UVM driver, living in the class world, pokes DUT pins ([UVM_Methodology](10_UVM_Methodology.md)). The synthesis consequence: an interface is pure structural sugar — it elaborates to exactly the same flattened nets and modport directions become ordinary port directions, so there is *no* hardware cost, only a wiring-error and readability win. (Tooling note: some open simulators, including Icarus Verilog 12, do not implement interface *ports* even though they accept the `interface`/`modport` declaration; the pattern above is standard IEEE 1800 and compiles on Verilator and the commercial simulators.)
+For the testbench, the same interface is reached through a **virtual interface** (`virtual simple_bus`) — a class handle to a real interface instance — which is how a UVM driver, living in the class world, pokes DUT pins ([UVM Methodology](10_UVM_Methodology.md)). The synthesis consequence: an interface is pure structural sugar — it elaborates to exactly the same flattened nets and modport directions become ordinary port directions, so there is *no* hardware cost, only a wiring-error and readability win. (Tooling note: some open simulators, including Icarus Verilog 12, do not implement interface *ports* even though they accept the `interface`/`modport` declaration; the pattern above is standard IEEE 1800 and compiles on Verilator and the commercial simulators.)
 
 ---
 
@@ -570,7 +573,7 @@ The synthesis consequence across the cookbook: each is intentionally *shallow* l
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Fact | Value | Why (section) |
 |---|---|---|
@@ -588,11 +591,20 @@ The synthesis consequence across the cookbook: each is intentionally *shallow* l
 
 ---
 
+## Design check
+
+Hold a higher-priority request active indefinitely. If service must be bounded, specify downstream readiness and use a policy with an enforceable service bound.
+
+**Read next**
+
+- [STA](../06_Signoff/01_STA.md) (the timing analysis that *scores* whether a pipeline cut was deep enough)
+- [Flow Control and FIFOs](15_Flow_Control_and_FIFOs.md) (valid/ready backpressure and the queues that decouple the stages this page builds)
+
 ## Cross-references
 
-- **Down the stack (what these patterns infer):** [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the flop, mux, adder, priority cell every module here wires up), [Data_Types_and_Basics](02_Data_Types_and_Basics.md) (packed/unpacked, `enum`, width/sign behind the code).
-- **The discipline these obey:** [RTL_Design_Methodology](01_RTL_Design_Methodology.md) (why `always_comb` defaults kill the §4 latch, why `<=` in clocked blocks), [Procedural_Processes_and_IPC](03_Procedural_Processes_and_IPC.md) (the scheduler semantics under `always_ff`/`always_comb`).
-- **Up / adjacent (what scores and consumes them):** [STA](../06_Signoff/01_STA.md) (the timing that judges a §1 pipeline cut; `set_multicycle_path`/`set_false_path`), [Flow_Control_and_FIFOs](15_Flow_Control_and_FIFOs.md) (valid/ready backpressure and queues that decouple pipeline/FSMD stages), [Synthesis_and_Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) (retiming, resource sharing, the mux/adder mapping), [UVM_Methodology](10_UVM_Methodology.md) (virtual interfaces driving the §5 bundle).
+- **Down the stack (what these patterns infer):** [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the flop, mux, adder, priority cell every module here wires up), [Data Types and Basics](02_Data_Types_and_Basics.md) (packed/unpacked, `enum`, width/sign behind the code).
+- **The discipline these obey:** [RTL Design Methodology](01_RTL_Design_Methodology.md) (why `always_comb` defaults kill the §4 latch, why `<=` in clocked blocks), [Procedural Processes and IPC](03_Procedural_Processes_and_IPC.md) (the scheduler semantics under `always_ff`/`always_comb`).
+- **Up / adjacent (what scores and consumes them):** [STA](../06_Signoff/01_STA.md) (the timing that judges a §1 pipeline cut; `set_multicycle_path`/`set_false_path`), [Flow Control and FIFOs](15_Flow_Control_and_FIFOs.md) (valid/ready backpressure and queues that decouple pipeline/FSMD stages), [Synthesis and Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) (retiming, resource sharing, the mux/adder mapping), [UVM Methodology](10_UVM_Methodology.md) (virtual interfaces driving the §5 bundle).
 
 ---
 

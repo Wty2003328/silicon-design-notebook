@@ -1,0 +1,27 @@
+{
+  "signal": [
+    {
+      "name": "CLK",
+      "wave": "p..........."
+    },
+    {
+      "name": "raw reset_n",
+      "wave": "0..1......0."
+    },
+    {
+      "name": "stage 1",
+      "wave": "0...1.....0."
+    },
+    {
+      "name": "local reset_n",
+      "wave": "0....1....0."
+    },
+    {
+      "name": "state Q",
+      "wave": "0..........."
+    }
+  ],
+  "head": {
+    "text": "Reset synchronizer: assertion is immediate; release reaches the domain after two safe edges"
+  }
+}

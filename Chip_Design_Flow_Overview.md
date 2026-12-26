@@ -1,12 +1,10 @@
 # Chip Design Flow — The Full RTL-to-GDSII-to-Silicon Pipeline
 
-> **Read this first.** This page is the spine of this notebook. The folders are numbered in **flow order** (00 → 07); this page explains what each stage consumes, produces, and hands off, where the loops are, and which page covers each step.
-> **Prerequisites:** none — this is the map. **Hands off to:** every stage page linked below.
-> **If you are new:** read this page for orientation, then go to [Start Here — the Learning Path](Start_Here_Learning_Path.md) for the ordered curriculum, and keep [Glossary](Glossary.md) and [Concept Dependency Map](Concept_Dependency_Map.md) open beside it.
+[Course](Start_Here_Learning_Path.md) · [First lab](lab/README.md) · [Methods behind the reports](Tool_Theory.md)
 
----
+For each handoff, identify what the next engineer can assume and what still depends on measurement. Track the same change through the flow. For example, a second buffer slot adds storage, changes clock load and gives verification a new full state to exercise.
 
-## 0. Why this page exists
+## 0. From a requirement to evidence
 
 A chip is not built in one pass. It is built as a sequence of **abstraction lowerings** — spec → architecture → RTL → gates → transistors/polygons → mask → silicon — where each lowering is verified against the level above it, and almost every stage can throw the design back to an earlier one. An engineer who only knows their own stage ("I write RTL (register-transfer level)", "I do place-and-route") repeatedly ships problems downstream that cost weeks. The value of seeing the whole flow is knowing **what your stage owes the next one** and **what assumption you're allowed to make about the previous one**.
 
@@ -107,12 +105,14 @@ Loops get more expensive the further back they reach — the "cost of a late cha
 
 ---
 
-## 5. Numbers to memorize
+## 5. Planning estimates and their limits
+
+Use these illustrative ranges to discuss risk. Replace cost, schedule and process assumptions with quotes or measurements for the specific project.
 
 | Quantity | Value | Why |
 |---|---|---|
 | Cost curve of a late fix | 1× (RTL) → ~10× (post-route) → ~1000× (respin) | shift-left everything |
-| Mask-set cost (leading node) | ~$10–40M (3nm-class) | why first silicon must work |
+| Mask-set cost (leading node) | ~USD 10–40M (3nm-class) | why first silicon must work |
 | Tapeout-to-first-silicon | ~8–14 weeks | the fab turnaround |
 | Two ECO kinds | functional (spare cells) vs timing (resize/buffer) | what backend can fix without RTL |
 | Hand-off artifacts | RTL + SDC + UPF/CPF → netlist → GDSII | the three lowerings |

@@ -1,23 +1,18 @@
 # On-Chip Transaction Protocols — From Simple Peripherals to Outstanding Work
 
-> **First-time reader orientation:** Advanced Peripheral Bus (APB) serves simple low-bandwidth peripherals; Advanced High-performance Bus (AHB) pipelines a shared bus; Advanced eXtensible Interface (AXI) separates address, data, and response channels and supports multiple outstanding transactions. These protocols specify transfers and ordering at block boundaries, not the internal implementation of each block.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); system on chip (SoC); register-transfer level (RTL);
-> power, performance, and area (PPA); instructions per cycle (IPC); memory-level parallelism (MLP); design-space exploration (DSE); out-of-order (OoO);
-> translation lookaside buffer (TLB); reorder buffer (ROB); miss status holding register (MSHR); static random-access memory (SRAM); dynamic random-access memory (DRAM);
-> double data rate (DDR); first in, first out (FIFO); network on chip (NoC); quality of service (QoS); direct memory access (DMA);
-> Advanced eXtensible Interface (AXI); Advanced High-performance Bus (AHB); Advanced Peripheral Bus (APB); Advanced Microcontroller Bus Architecture (AMBA); AXI Coherency Extensions (ACE);
-> Coherent Hub Interface (CHI); complementary metal-oxide-semiconductor (CMOS); clock-domain crossing (CDC); read after write (RAW); kilobyte (KB);
-> megabyte (MB); gigabyte (GB); megahertz (MHz);
-> root of trust (RoT); one-time programmable (OTP); trusted execution environment (TEE); Advanced Encryption Standard (AES); message authentication code (MAC); Platform Configuration Register (PCR).
+**Can an AXI slave require the write address and write data to arrive together?**
 
-> **Prerequisites:** [CPU_Architecture](../../01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) (pipelining, stalls, the handshake discipline), [OoO_Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (outstanding transactions, MLP, latency hiding — the same idea applied to a wire).
-> **Hands off to:** [ACE_and_CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (coherence riding on AXI's channels), [Network_on_Chip](../04_On_Chip_Networks/01_Network_on_Chip.md) (the packet fabric that replaces the crossbar at scale), [DDR_Controller](../02_Shared_Memory/01_DDR_Controller.md) (the memory the widest AXI port feeds), [Async_Design_and_CDC](../../../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (the metastability/FIFO physics behind CDC bridges).
+Advanced Peripheral Bus (APB) serves simple low-bandwidth peripherals; Advanced High-performance Bus (AHB) pipelines a shared bus; Advanced eXtensible Interface (AXI) separates address, data, and response channels and supports multiple outstanding transactions. These protocols specify transfers and ordering at block boundaries, not the internal implementation of each block.
+
+> **Prerequisites** · [CPU Architecture](../../01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) (pipelining, stalls, the handshake discipline), [OoO Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (outstanding transactions, MLP, latency hiding — the same idea applied to a wire).
+
 > **Deep-dive coverage:** §§14–16 teach APB, AHB/AHB-Lite, and AXI in this chapter, including signal timing, endpoint microarchitecture, assertions, verification, and waveform-debug workflows.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A modern SoC (system-on-chip) is not one design — it is *dozens to hundreds of independently designed IP (intellectual-property block) blocks* (CPU clusters, GPU, NPU (neural processing unit), DMA (direct memory access) engines, DDR controller, display, USB, UART, GPIO…) that must exchange data without any two teams having read each other's RTL (register-transfer level). The single idea that makes this possible is a **standardized on-chip interconnect protocol**: a fixed contract at each block's boundary so that the block can be designed, verified, and reused **without knowing what is on the other side or what fabric sits between**. AMBA (Advanced Microcontroller Bus Architecture) (AXI (Advanced eXtensible Interface)/AHB (Advanced High-performance Bus)/APB (Advanced Peripheral Bus)) is that contract, and everything on this page is a consequence of it.
 
@@ -36,7 +31,7 @@ $$
 Nothing is reusable — a block wired to its neighbours' private conventions cannot be lifted into another SoC — and every new block re-opens the integration of every old one. A **standard interface** collapses this: each block speaks *one* protocol to a shared fabric, so integration cost is $O(N)$ and the fabric absorbs the cross-product. That is the whole value proposition, and it buys three separable things:
 
 - **Reuse / composition.** A block that presents a spec-compliant AXI port drops into any AXI system — across SoCs, across vendors, across process nodes — because its contract is the protocol, not a neighbour.
-- **Separation of concerns (independent verification).** Because the boundary is a published spec, a block is verified against *protocol Verification IP* (VIP), not against the rest of the chip. The same UVM environment and register model check it in isolation ([UVM_Methodology](../../../03_Frontend_RTL_and_Verification/10_UVM_Methodology.md)).
+- **Separation of concerns (independent verification).** Because the boundary is a published spec, a block is verified against *protocol Verification IP* (VIP), not against the rest of the chip. The same UVM environment and register model check it in isolation ([UVM Methodology](../../../03_Frontend_RTL_and_Verification/10_UVM_Methodology.md)).
 - **A swappable fabric.** The transport between blocks — shared bus, crossbar, or NoC (network-on-chip) — becomes a *separate design problem* (§7). You can replace a crossbar with a mesh without touching a single endpoint, because endpoints only ever saw the protocol.
 
 The abstraction that makes this work is **memory-mapped, master/slave transactions**: every block is reachable at an address, a *master* (initiator: CPU, DMA, GPU) issues read/write transactions, a *slave* (target: memory, register block) responds, and an *address* is the one universal namespace. AXI, AHB, and APB are three points on a trade surface (§6) that all share this abstraction — which is exactly why they bridge cleanly into one another (§8).
@@ -62,7 +57,7 @@ The picture already contains §6's answer: the CPU→DDR path wants maximum band
 
 ## 2. The valid/ready handshake: flow control as *whether*, not *when*
 
-Before any channel structure, one primitive underlies all of AMBA (and most on-chip streaming interfaces): the **VALID/READY handshake**. A transfer happens on a rising clock edge **iff both `VALID` (source has data) and `READY` (sink can accept) are high**. That is the entire mechanism. Its importance is easiest to see by asking what the naive alternative costs.
+AXI uses an independent **VALID/READY handshake** on each channel. A transfer occurs on a rising edge when both signals are high. AHB and APB have their own phase and completion rules, developed in §6.
 
 **Deriving the two wires from first principles.** Flow control must convey two *independent* facts, and each is privately owned: only the source knows whether it currently has data to give, and only the sink knows whether it currently has room to take. Two independent binary conditions cannot be carried on fewer than two bits of wire state — one driven by each party — because a single shared line could not distinguish "I have data" from "I have room," and the two conditions would alias. Name them `VALID` (source → sink, "data present") and `READY` (sink → source, "space available"). A transfer is legal exactly when *both* hold, so the transfer predicate is their **conjunction**, sampled synchronously:
 
@@ -70,15 +65,9 @@ $$
 \text{transfer at clock edge } k \iff \text{VALID}_k \wedge \text{READY}_k.
 $$
 
-```wavedrom
-{ "signal": [
-  { "name": "ACLK",     "wave": "p......." },
-  { "name": "VALID",    "wave": "0.1....0" },
-  { "name": "READY",    "wave": "0...1..0" },
-  { "name": "PAYLOAD",  "wave": "x.3....x", "data": ["beat A"] },
-  { "name": "TRANSFER", "wave": "0...1..0" }
-], "head": { "text": "VALID stays asserted and payload stays stable while READY applies backpressure" } }
-```
+![One transfer of A. The source holds its offer through two stalled edges and withdraws it after acceptance.](../../../figures/timing/051-ahb-axi-apb.svg)
+
+One transfer of A. The source holds its offer through two stalled edges and withdraws it after acceptance.
 
 The beat transfers only at the clock edge where both controls are high. Before that edge the sink is stalling, so the source must retain the same payload; after the edge the source may retire it or present the next beat.
 
@@ -95,7 +84,7 @@ VALID/READY replaces **when** with **whether**: the data moves on *any* cycle bo
 **The one asymmetry rule — a combinational-loop proof.** The handshake is symmetric except for a single constraint, and that constraint is *forced by correctness*, not a stylistic choice:
 
 - **`VALID` must not depend on `READY`.** The source commits — it raises `VALID` when it has data, regardless of the sink.
-- **`READY` *may* depend on `VALID`.** The sink is allowed to look before it leaps.
+- **`READY` *may* depend on `VALID`.** The sink may wait for a sampled VALID before asserting READY. Keep the interface free of combinational input-to-output paths.
 
 To see why one arc *must* be cut, suppose it were not — let both signals be combinational functions of the other, evaluated within the same cycle:
 
@@ -108,7 +97,7 @@ That is a combinational cycle with no register in it, and such a loop has no wel
 - **Deadlock (even number of inversions in the loop).** With the natural non-inverting policy — "I assert `VALID` once I see `READY`" and "I assert `READY` once I see `VALID`" — the state `VALID = READY = 0` is a fixed point: both-low is self-consistent, so the pair can sit idle *forever* even though the source has data and the sink has room. A spurious stable state that violates **liveness** (progress is possible but never forced).
 - **Oscillation (odd number of inversions).** If the loop contains an odd inversion — e.g. a source that *drops* `VALID` the instant it sees `READY` ($f=\neg$) — then $\text{VALID} = \neg\,\text{VALID}$ has *no* fixed point at all; in real gates the node rings at the loop delay, a glitch generator that violates **safety**.
 
-The minimal repair is to break exactly one arc — make one signal unconditional — which removes the cycle and leaves a well-posed synchronous update. The spec breaks the *source's* arc (`VALID` ⊥ `READY`) rather than the sink's for a definite reason: the source is the party that already *knows* whether it has data, so committing costs it nothing, whereas letting `READY` remain free to depend on `VALID` is what allows the sink to gate acceptance on real buffer space (the register slice, below). The companion **stability rule** — once `VALID` is asserted, the source holds it and the payload constant until the handshake completes — closes the last hole: it guarantees the offered beat cannot evaporate while the sink deliberates, so "the sink may take its time" never costs a lost transfer.
+AXI requires the sender to offer available data without waiting for READY. The receiver may wait until it has observed VALID. This ordering rule is separate from the interface timing rule that forbids combinational input-to-output paths. Once offered, VALID and its payload stay stable until the accepting edge.
 
 **Concretely, in RTL.** The whole primitive is a handful of lines. The transfer is one `AND`; the asymmetry and stability rules are just a statement about *which signals are registered*. Every AMBA channel — `AW`/`W`/`AR` driven by the master, `B`/`R` driven by the slave — is one instance of exactly this source side:
 
@@ -132,11 +121,11 @@ always_ff @(posedge ACLK)
 
 Trace the three cases and the two rules fall out: with `VALID` high and `READY` low, `accept` and `load` are both `0`, so the flop holds `VALID` and `PAYLOAD` unchanged (stability); with both high and more data waiting, `load` stays `1`, so a fresh beat streams every cycle (100% throughput, no bubble); and because `VALID` is a register, its value this cycle never depends on `READY` this cycle (no loop). This one pattern, replicated per channel and buffered by the skid slice below, is the *entire* structural vocabulary of the fabric.
 
-**Backpressure.** `READY` low is the sink saying *"not yet."* It propagates upstream: a stalled consumer deasserts `READY`, its producer's buffer fills and it deasserts *its* `READY`, and the stall ripples back to the origin with no data lost. This is the same producer/consumer discipline as a pipeline stall ([CPU_Architecture](../../01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md)) — a bus is just a very long, buffered pipeline.
+**Backpressure.** `READY` low is the sink saying *"not yet."* It propagates upstream: a stalled consumer deasserts `READY`, its producer's buffer fills and it deasserts *its* `READY`, and the stall ripples back to the origin with no data lost. This is the same producer/consumer discipline as a pipeline stall ([CPU Architecture](../../01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md)) — a bus is just a very long, buffered pipeline.
 
-**The elastic-buffer knee — why a register slice costs exactly one cycle and needs exactly two entries.** A `READY` that is combinational from `VALID` adds zero latency but threads a long timing path straight through the sink — often, once you chain fabric stages, the critical path of the whole interconnect. Registering `READY` breaks that path, but the flop makes the producer see the consumer's stall *one cycle late*, and that one cycle of blindness is the crux. In the cycle after the consumer deasserts, the producer — not yet informed — launches one more beat. To avoid dropping it the stage must be able to hold **two** beats: the one it is currently presenting, plus the one "skid" beat that arrives during the blind cycle. Hence the canonical **skid buffer / register slice** is a *2*-entry elastic buffer — the *minimum* structure that simultaneously registers both directions (one cycle of added latency, timing closed) **and** sustains 100% throughput (the second slot catches the in-flight beat, so no bubble is ever inserted by a transient stall).
+**Cutting the backward path.** When a stage advertises readiness from local state, it may accept one more beat on the edge its output stalls. If the output already holds A, a second slot stores the arriving B. After that edge it withdraws readiness. The [buffer lab](../../../lab/README.md) traces this case.
 
-Formally, let $r$ be the round-trip in cycles for backpressure to propagate from consumer to producer and take effect; a naive single register makes $r=1$, so up to $r=1$ beats can be in flight when `READY` drops, and the buffer depth must be $\ge r+1 = 2$ to lose none. One entry forces the naive fallback — deassert `READY` whenever the output is already `VALID` — which stalls every other cycle, a **50% duty** ceiling under any sustained backpressure. So the register slice is the atom of every AXI pipeline stage and every CDC bridge (§8): it converts "one more fabric hop" from a timing-closure crisis into a fixed *one-cycle* latency add at *zero* bandwidth cost — the exact property that lets the elasticity of this handshake scale to arbitrarily long, deeply pipelined fabrics.
+At one beat per cycle, a stage that permits $r$ additional acceptances after output service stops needs $r$ spare entries beyond the occupied output. For $r=1$ that means two entries. An empty-only one-slot stage is also safe but alternates accept and emit under continuous traffic. A clock-domain crossing additionally requires a crossing protocol.
 
 ---
 
@@ -220,19 +209,9 @@ flowchart TD
 
 The following trace shows why “independent” does not mean “unordered chaos.” Read A (`ID=0`) reaches a slow target; read B (`ID=1`) reaches a fast target one cycle later. Both addresses are accepted before either response exists. B may complete first because its ID names a different ordered stream; A still completes against its own entry.
 
-```wavedrom
-{ "signal": [
-  { "name": "ACLK",       "wave": "p........." },
-  { "name": "ARVALID",    "wave": "01.0......" },
-  { "name": "ARREADY",    "wave": "01.0......" },
-  { "name": "ARID",       "wave": "x34x......", "data": ["A: ID0 slow", "B: ID1 fast"] },
-  { "name": "RVALID",     "wave": "0....10.10" },
-  { "name": "RREADY",     "wave": "1........." },
-  { "name": "RID/RDATA",  "wave": "x....5x.6x", "data": ["ID1: data B", "ID0: data A"] },
-  { "name": "entry[ID1]", "wave": "0.1..0...." },
-  { "name": "entry[ID0]", "wave": "01......0." }
-], "head": { "text": "Two elastic address handshakes; completion is matched by ID, not by wall-clock order" } }
-```
+![Two elastic address handshakes; completion is matched by ID, not by wall-clock order](../../../figures/timing/052-ahb-axi-apb.svg)
+
+Two elastic address handshakes; completion is matched by ID, not by wall-clock order
 
 **When the richer machine loses.** AXI does not make one isolated register access faster: extra queue, arbitration, and pipeline stages often add latency. It wins only when overlap amortizes them. Too-shallow address/data FIFOs move the bottleneck rather than removing it; too many IDs expand every downstream table and response mux; registering every channel eases frequency but lengthens read latency; sharing buffers saves area but allows one channel/class to block another. Select the simplest tier whose concurrency covers the measured bandwidth–delay product.
 
@@ -248,7 +227,7 @@ The following trace shows why “independent” does not mean “unordered chaos
 
 ## 4. Outstanding, ID-tagged, out-of-order transactions: hiding latency
 
-This is the section that makes AXI *fast*, and it is the same idea as everything in [OoO_Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) — applied to a wire.
+This is the section that makes AXI *fast*, and it is the same idea as everything in [OoO Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) — applied to a wire.
 
 **Why outstanding transactions exist (Little's law).** A slave (DRAM especially) answers with latency $L$. If the master issues one transaction, waits for its data, then issues the next, the data channel sits idle for $L$ every time and throughput collapses. How many transactions must be *in flight at once* to hide $L$ is answered exactly by **Little's law** — in steady state the population in a system equals arrival rate times residence time:
 
@@ -316,7 +295,7 @@ $$
 
 — the universal fixed-cost-per-batch law (identical in shape to amortizing a function prologue over a loop body, or a DRAM row-open over a row of column reads). Its *curvature* is the whole story: the marginal value of one more beat is $\partial\eta/\partial B = o/(B+o)^2$, which falls as $1/B^2$, so the first few beats recover almost all the loss and beyond a point extra length is nearly-free bandwidth. With a minimal $o=1$: $B{=}1 \Rightarrow \tfrac12 = 50\%$, $B{=}4 \Rightarrow \tfrac45 = 80\%$, $B{=}16 \Rightarrow \tfrac{16}{17} = 94\%$, $B{=}64 \Rightarrow 98.5\%$, $B{=}256 \Rightarrow 99.6\%$ — a $16\times$ longer burst ($16\to256$) buys only the last $\sim\!6\%$.
 
-**On AXI the overhead is not stolen data cycles — a subtlety worth stating.** Because AR/AW are *separate channels* from R/W (§3), an address handshake does not literally consume a data-channel cycle as it does on a shared bus. On AXI the burst payoff instead appears as (i) *outstanding-depth relief* — a longer burst raises the issue interval $t$, so $N_{\text{out}}=\lceil L/t\rceil{+}1$ falls (§4), letting a modest tracking buffer saturate the pipe; (ii) *address/arbitration headroom* — one address feeding $B$ beats leaves the AR channel $1/B$ utilized, so arbitration jitter cannot starve the data stream; and (iii) *DRAM command amortization* — the row-open is spread over $B$ column reads ([DDR_Controller](../02_Shared_Memory/01_DDR_Controller.md)). The $B/(B+o)$ curve is the same; $o$ is merely relabeled from "address cycles" to "per-transaction overhead."
+**On AXI the overhead is not stolen data cycles — a subtlety worth stating.** Because AR/AW are *separate channels* from R/W (§3), an address handshake does not literally consume a data-channel cycle as it does on a shared bus. On AXI the burst payoff instead appears as (i) *outstanding-depth relief* — a longer burst raises the issue interval $t$, so $N_{\text{out}}=\lceil L/t\rceil{+}1$ falls (§4), letting a modest tracking buffer saturate the pipe; (ii) *address/arbitration headroom* — one address feeding $B$ beats leaves the AR channel $1/B$ utilized, so arbitration jitter cannot starve the data stream; and (iii) *DRAM command amortization* — the row-open is spread over $B$ column reads ([DDR Controller](../02_Shared_Memory/01_DDR_Controller.md)). The $B/(B+o)$ curve is the same; $o$ is merely relabeled from "address cycles" to "per-transaction overhead."
 
 **Why not always burst to the maximum — the latency/fairness cost.** A burst is *non-preemptible*: once a slave begins streaming $B$ beats it holds the data channel for $B$ cycles, so a competing master — however urgent — waits. Under round-robin arbitration across $M$ masters each running length-$B$ bursts, the worst-case wait a master suffers before its turn is
 
@@ -328,7 +307,7 @@ which grows *linearly in the very $B$ that improved bandwidth*. Concretely, $M{=
 
 Three burst *kinds* exist as points on a use-case space (the address arithmetic is not worth memorizing):
 - **INCR** — addresses increment; the workhorse for sequential block moves.
-- **WRAP** — addresses increment then wrap to an aligned boundary; this is **critical-word-first cache-line fill** — start at the word the CPU stalled on so it can resume immediately, then wrap to fill the rest of the line ([Cache_Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md)).
+- **WRAP** — addresses increment then wrap to an aligned boundary; this is **critical-word-first cache-line fill** — start at the word the CPU stalled on so it can resume immediately, then wrap to fill the rest of the line ([Cache Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md)).
 - **FIXED** — the same address every beat; for streaming a peripheral data port (e.g. a FIFO register) rather than a memory region.
 
 **Byte strobes as a concept.** Real writes are not always full-width or aligned: a 32-bit store on a 128-bit bus, or an unaligned copy, touches only some byte lanes. Rather than special-case each, AXI carries a **write strobe** (`WSTRB`) — one enable bit per byte lane — and the slave writes only the enabled bytes. Narrow and unaligned transfers then need no separate mechanism: they are just bursts with the appropriate lanes masked. Keep the *idea* (per-byte enables make width/alignment a data-plane detail); the lane-by-lane arithmetic is mechanical.
@@ -388,9 +367,9 @@ Because endpoints only see the protocol (§1), the *transport* is free to be wha
 |---|---|---|---|---|
 | Shared bus | 1 | $O(M{+}S)$ | a handful of masters | one transfer at a time; arbitration + wire capacitance bottleneck |
 | Crossbar | $\min(M,S)$ | $O(M\times S)$ | ~8–16 ports | area/wiring grow **quadratically** in port count |
-| NoC (mesh) | many | $O(N)$ | 100s of nodes | — (see [Network_on_Chip](../04_On_Chip_Networks/01_Network_on_Chip.md)) |
+| NoC (mesh) | many | $O(N)$ | 100s of nodes | — (see [Network on Chip](../04_On_Chip_Networks/01_Network_on_Chip.md)) |
 
-The crossbar's $O(M\times S)$ area is the knee: it gives full concurrency (any master to any free slave in parallel) but its cost explodes past ~8–16 ports, which is exactly where a packet-switched **NoC** — routers, links, $O(N)$ area, many concurrent flows — takes over (ARM CMN-600/700 meshes in Neoverse, [Network_on_Chip](../04_On_Chip_Networks/01_Network_on_Chip.md)). The fabric changed; not one endpoint did.
+The crossbar's $O(M\times S)$ area is the knee: it gives full concurrency (any master to any free slave in parallel) but its cost explodes past ~8–16 ports, which is exactly where a packet-switched **NoC** — routers, links, $O(N)$ area, many concurrent flows — takes over (ARM CMN-600/700 meshes in Neoverse, [Network on Chip](../04_On_Chip_Networks/01_Network_on_Chip.md)). The fabric changed; not one endpoint did.
 
 **Deriving the crossbar's $O(M\times S)$ area.** A crossbar must let *any* master reach *any* slave, and let disjoint master→slave pairs transfer *simultaneously*. Concurrency forbids sharing one datapath, so realize it as one $M$-to-1 multiplexer at each slave input (any of $M$ masters may drive it) plus one $S$-to-1 multiplexer on each master's return path — $S$ muxes of $M$ inputs plus $M$ muxes of $S$ inputs, i.e. $2MS$ selectors — and the data wires form an $M\times S$ grid of crosspoints, each carrying a $w$-bit bus. Both switch logic and wiring therefore scale as
 
@@ -436,7 +415,7 @@ $$
 \text{where } t_s=\text{settling time available},\ \tau,W=\text{technology metastability constants},\ f=\text{domain clocks.}
 $$
 
-The exponential in $t_s$ is why one extra flop (one more $t_s$ worth of settling) buys astronomical MTBF and two flops suffice for almost all SoC crossings. This page uses CDC bridges as a *concept*; the full metastability derivation, the MTBF numbers, and the production Gray-code FIFO live in [Async_Design_and_CDC](../../../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) §1, §5 and are signed off by the static checks in [Lint_CDC_RDC_Signoff](../../../03_Frontend_RTL_and_Verification/07_Lint_CDC_RDC_Signoff.md). The point here is architectural: because AXI is per-channel VALID/READY, a CDC bridge is *five independent async FIFOs* (one per channel, B and R running the reverse direction) — the protocol's uniformity makes crossing clocks mechanical.
+The exponential in $t_s$ is why one extra flop (one more $t_s$ worth of settling) buys astronomical MTBF and two flops suffice for almost all SoC crossings. This page uses CDC bridges as a *concept*; the full metastability derivation, the MTBF numbers, and the production Gray-code FIFO live in [Async Design and CDC](../../../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) §1, §5 and are signed off by the static checks in [Lint CDC RDC Signoff](../../../03_Frontend_RTL_and_Verification/07_Lint_CDC_RDC_Signoff.md). The point here is architectural: because AXI is per-channel VALID/READY, a CDC bridge is *five independent async FIFOs* (one per channel, B and R running the reverse direction) — the protocol's uniformity makes crossing clocks mechanical.
 
 ---
 
@@ -444,15 +423,15 @@ The exponential in $t_s$ is why one extra flop (one more $t_s$ worth of settling
 
 A shared fabric needs more than data movement — it needs *policy*. AXI carries a few orthogonal sideband fields alongside every transaction; they are hints/attributes, not part of the data plane, and they exist because the fabric is shared.
 
-**QoS — arbitration priority.** With many masters contending for one slave (the DDR controller especially), the fabric must choose an order, and pure fairness is wrong for real-time traffic. Each transaction carries a 4-bit **QoS** value (0–15); the arbiter favours higher QoS. The load-bearing example is a **display controller**: it must never underrun its line FIFO or the screen tears, so it raises QoS *dynamically* — low when its FIFO is full (yield bandwidth to others), maximum when the FIFO is nearly empty (an under-run is imminent and non-negotiable). This is how a throughput-optimal DRAM schedule ([DDR_Controller](../02_Shared_Memory/01_DDR_Controller.md) §5) is overridden by hard deadlines: the `AxQOS` tag carries the urgency into the memory scheduler.
+**QoS — arbitration priority.** With many masters contending for one slave (the DDR controller especially), the fabric must choose an order, and pure fairness is wrong for real-time traffic. Each transaction carries a 4-bit **QoS** value (0–15); the arbiter favours higher QoS. The load-bearing example is a **display controller**: it must never underrun its line FIFO or the screen tears, so it raises QoS *dynamically* — low when its FIFO is full (yield bandwidth to others), maximum when the FIFO is nearly empty (an under-run is imminent and non-negotiable). This is how a throughput-optimal DRAM schedule ([DDR Controller](../02_Shared_Memory/01_DDR_Controller.md) §5) is overridden by hard deadlines: the `AxQOS` tag carries the urgency into the memory scheduler.
 
 **Security — access control at the fabric.** ARM TrustZone partitions the system into Secure and Non-secure worlds, and the partition is enforced *on the bus*: every transaction carries an `AxPROT` bit declaring secure vs non-secure, and a filter (TrustZone Controller) at the fabric/memory boundary checks each access against a region table, returning an error and raising an interrupt on a violation. The concept is the important part — **the interconnect is the natural chokepoint for a hardware security boundary**, because every access to protected memory must pass through it — not the bit encodings.
 
-**Atomics — pushing read-modify-write to the slave.** A lock or counter update is a read-modify-write that must be indivisible. AXI4 does this with **exclusive access** (an exclusive read then a conditional exclusive write, retried on contention) — two round trips plus a retry loop. AXI5 adds **far-atomics (ATOP)**: the master sends the operation (add, swap, compare-and-swap…) in a *single* transaction and the *slave* performs the read-modify-write internally, collapsing two round trips (plus retries) to one. The mechanics and the operation tables are out of scope here; the concept is the same round-trip-reduction logic that motivates outstanding transactions and bursts — *do the work where the data is, and cross the fabric as few times as possible.* Full coherent/atomic protocols are the subject of [ACE_and_CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md).
+**Atomics — pushing read-modify-write to the slave.** A lock or counter update is a read-modify-write that must be indivisible. AXI4 does this with **exclusive access** (an exclusive read then a conditional exclusive write, retried on contention) — two round trips plus a retry loop. AXI5 adds **far-atomics (ATOP)**: the master sends the operation (add, swap, compare-and-swap…) in a *single* transaction and the *slave* performs the read-modify-write internally, collapsing two round trips (plus retries) to one. The mechanics and the operation tables are out of scope here; the concept is the same round-trip-reduction logic that motivates outstanding transactions and bursts — *do the work where the data is, and cross the fabric as few times as possible.* Full coherent/atomic protocols are the subject of [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md).
 
 ---
 
-## 10. Numbers to memorize
+## 10. Estimates and design rules
 
 | Quantity | Value | Why / section |
 |---|---|---|
@@ -485,7 +464,7 @@ A shared fabric needs more than data movement — it needs *policy*. AXI carries
 
 ## 11. Worked problems
 
-**1 — Size the outstanding depth for a DDR port (Little's law).** A 64-bit AXI port at 200 MHz (5 ns/cycle) feeds a DDR controller with ~40-cycle read latency; bursts are 16 beats (16 cycles of data, 128 bytes). One burst in flight yields $\eta = 16/(16+40) = 29\%$. Little's law sizes the depth: $N_{\text{out}} = \lceil L/t\rceil + 1 = \lceil 40/16\rceil + 1 = 4$ — three bursts to blanket the 40-cycle dead time, one more streaming — so the utilization ramp is 29% ($N{=}1$) → 57% (2) → 86% (3) → 100% (4). The depth tracks the BW-delay product, not the slave's raw speed — the same reason an OoO ROB is sized to $\sim\!\text{IPC}\times L_{\text{miss}}$ (§4, [OoO_Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md)).
+**1 — Size the outstanding depth for a DDR port (Little's law).** A 64-bit AXI port at 200 MHz (5 ns/cycle) feeds a DDR controller with ~40-cycle read latency; bursts are 16 beats (16 cycles of data, 128 bytes). One burst in flight yields $\eta = 16/(16+40) = 29\%$. Little's law sizes the depth: $N_{\text{out}} = \lceil L/t\rceil + 1 = \lceil 40/16\rceil + 1 = 4$ — three bursts to blanket the 40-cycle dead time, one more streaming — so the utilization ramp is 29% ($N{=}1$) → 57% (2) → 86% (3) → 100% (4). The depth tracks the BW-delay product, not the slave's raw speed — the same reason an OoO ROB is sized to $\sim\!\text{IPC}\times L_{\text{miss}}$ (§4, [OoO Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md)).
 
 **2 — Burst vs single-beat bandwidth.** On the same 1.6 GB/s port, a stream of *single*-beat transactions pays one address cycle per data cycle: $\eta = 1/(1+1) = 50\%$ → 800 MB/s. Switching to INCR16 amortizes that address over 16 beats: $\eta = 16/17 = 94\%$ → ~1.5 GB/s. **Long bursts, not a faster clock, recover the missing half** — which is why DMA and cache traffic burst and register accesses (which cannot) live at ~50%.
 
@@ -561,7 +540,7 @@ The through-line with §6's tiering: **spend wires and protocol complexity only 
 >
 > **Scope:** APB transfer semantics, signal ownership, slave and bridge microarchitecture, wait states, errors, low-power behavior, assertions, verification, and debug. This chapter teaches the stable design ideas shared by APB generations. Optional signals vary by APB edition; check the exact interface profile used by the project.
 
-> **Prerequisites:** [On-Chip Transaction Protocols](01_AHB_AXI_APB.md) §1–§2 for memory-mapped addressing and the general idea of flow control.
+> **Prerequisites** · [On-Chip Transaction Protocols](01_AHB_AXI_APB.md) §1–§2 for memory-mapped addressing and the general idea of flow control.
 >
 > **Official specification:** Arm, [AMBA APB Protocol Specification, IHI 0024, latest edition](https://developer.arm.com/documentation/ihi0024/latest).
 
@@ -651,35 +630,17 @@ stateDiagram-v2
 
 #### 14.2.1 Zero-wait read
 
-```wavedrom
-{ "signal": [
-  { "name": "PCLK",    "wave": "p....." },
-  { "name": "PSEL",    "wave": "01.0.." },
-  { "name": "PENABLE", "wave": "0.10.." },
-  { "name": "PADDR",   "wave": "x3.x..", "data": ["0x20"] },
-  { "name": "PWRITE",  "wave": "x0.x.." },
-  { "name": "PREADY",  "wave": "1....." },
-  { "name": "PRDATA",  "wave": "x.4x..", "data": ["status"] },
-  { "name": "complete","wave": "0.10.." }
-], "head": { "text": "SETUP is followed by one ACCESS cycle; completion is PSEL & PENABLE & PREADY" } }
-```
+![SETUP is followed by one ACCESS cycle; completion is PSEL & PENABLE & PREADY](../../../figures/timing/053-ahb-axi-apb.svg)
+
+SETUP is followed by one ACCESS cycle; completion is PSEL & PENABLE & PREADY
 
 Minimum transfer latency is therefore two APB cycles: one SETUP plus one ACCESS.
 
 #### 14.2.2 Wait-state read
 
-```wavedrom
-{ "signal": [
-  { "name": "PCLK",    "wave": "p......." },
-  { "name": "PSEL",    "wave": "01....0." },
-  { "name": "PENABLE", "wave": "0.1...0." },
-  { "name": "PADDR",   "wave": "x3....x.", "data": ["0x84 held"] },
-  { "name": "PWRITE",  "wave": "x0....x." },
-  { "name": "PREADY",  "wave": "1.0..1.." },
-  { "name": "PRDATA",  "wave": "x....4x.", "data": ["FIFO data"] },
-  { "name": "complete","wave": "0....10." }
-], "head": { "text": "During ACCESS wait states, address/control remain stable; read data is sampled only on completion" } }
-```
+![During ACCESS wait states, address/control remain stable; read data is sampled only on completion](../../../figures/timing/054-ahb-axi-apb.svg)
+
+During ACCESS wait states, address/control remain stable; read data is sampled only on completion
 
 The peripheral can use wait states to:
 
@@ -946,7 +907,7 @@ APB teaches phase-correct register access. §15 (AHB and AHB-Lite) adds an overl
 >
 > **Scope:** AHB-Lite endpoint design first, then the arbitration features of full AHB. Signal availability differs by AHB edition and profile; use the project interface specification as the final contract.
 
-> **Prerequisites:** §14 (APB) for synchronous register transactions.
+> **Prerequisites** · §14 (APB) for synchronous register transactions.
 >
 > **Official specification:** Arm, [AMBA AHB Protocol Specification, IHI 0033, latest edition](https://developer.arm.com/documentation/ihi0033/latest).
 
@@ -956,14 +917,9 @@ APB teaches phase-correct register access. §15 (AHB and AHB-Lite) adds an overl
 
 AHB overlaps the **address phase of transfer N+1** with the **data phase of transfer N**. Address/control and data use different bus resources, so after filling the pipeline a new transfer can complete every clock.
 
-```wavedrom
-{ "signal": [
-  { "name": "HCLK",          "wave": "p......" },
-  { "name": "address phase", "wave": "x345x..", "data": ["A0", "A1", "A2"] },
-  { "name": "data phase",    "wave": "x.678x.", "data": ["D0", "D1", "D2"] },
-  { "name": "HREADY",        "wave": "1......" }
-], "head": { "text": "AHB pipeline: address N+1 overlaps data N" } }
-```
+![AHB pipeline: address N+1 overlaps data N](../../../figures/timing/055-ahb-axi-apb.svg)
+
+AHB pipeline: address N+1 overlaps data N
 
 This overlap creates the central reasoning rule:
 
@@ -1024,16 +980,9 @@ The interconnect must pipeline the selected-slave identity from the address phas
 
 When `HREADY=0`, the current data phase is extended and the address/control phase cannot advance. The manager holds the address/control transfer stable until `HREADY` returns high.
 
-```wavedrom
-{ "signal": [
-  { "name": "HCLK",   "wave": "p........" },
-  { "name": "HADDR",  "wave": "x34...5x.", "data": ["A0", "A1 held", "A2"] },
-  { "name": "HTRANS", "wave": "x34...5x.", "data": ["NONSEQ", "SEQ held", "SEQ"] },
-  { "name": "HRDATA", "wave": "x.6...7x.", "data": ["D0 waits", "D1"] },
-  { "name": "HREADY", "wave": "1.0..1..." },
-  { "name": "done",   "wave": "0....1..." }
-], "head": { "text": "A wait state stretches the data phase and freezes the following address phase" } }
-```
+![A wait state stretches the data phase and freezes the following address phase](../../../figures/timing/056-ahb-axi-apb.svg)
+
+A wait state stretches the data phase and freezes the following address phase
 
 **Causal trace:**
 
@@ -1057,16 +1006,9 @@ During address phase N, the manager drives `HADDR`, `HTRANS`, `HWRITE=0`, `HSIZE
 
 The manager drives write address/control in address phase N, then drives the corresponding `HWDATA` in data phase N+1. `HWDATA` must remain stable while that data phase is extended.
 
-```wavedrom
-{ "signal": [
-  { "name": "HCLK",   "wave": "p......" },
-  { "name": "HADDR",  "wave": "x34x...", "data": ["WA", "RA"] },
-  { "name": "HWRITE", "wave": "x10x..." },
-  { "name": "HWDATA", "wave": "x.5x...", "data": ["WD"] },
-  { "name": "HRDATA", "wave": "x..6x..", "data": ["RD"] },
-  { "name": "HREADY", "wave": "1......" }
-], "head": { "text": "Write data follows its write address by one accepted pipeline phase" } }
-```
+![Write data follows its write address by one accepted pipeline phase](../../../figures/timing/057-ahb-axi-apb.svg)
+
+Write data follows its write address by one accepted pipeline phase
 
 **Implementation trap:** do not decode the current `HADDR` to qualify the current `HWDATA`. Pipeline the accepted write address/control (or at least decoded write enables and lane mask) into a data-phase register.
 
@@ -1326,7 +1268,7 @@ For a failed transfer, annotate two rows: **address phase owner** and **data pha
 >
 > **Scope:** the stable AXI memory-mapped model—channels, payload stability, bursts, byte lanes, IDs, ordering, outstanding work, endpoint/fabric microarchitecture, bridges, verification, and performance. Later AXI editions add optional features; never infer support from the bus name alone.
 
-> **Prerequisites:** [On-Chip Transaction Protocols](01_AHB_AXI_APB.md) §2–§5 and §15 (AHB and AHB-Lite).
+> **Prerequisites** · [On-Chip Transaction Protocols](01_AHB_AXI_APB.md) §2–§5 and §15 (AHB and AHB-Lite).
 >
 > **Official specifications:** Arm, [AMBA AXI and ACE Protocol Specification, IHI 0022, latest edition](https://developer.arm.com/documentation/ihi0022/latest); Arm, [AMBA AXI-Stream Protocol Specification, IHI 0051, latest edition](https://developer.arm.com/documentation/ihi0051/latest).
 
@@ -1443,15 +1385,9 @@ Every channel obeys the same four laws:
 3. after asserting `VALID`, the source holds `VALID` and payload stable until transfer;
 4. channel handshakes are independent unless an explicit protocol dependency says otherwise.
 
-```wavedrom
-{ "signal": [
-  { "name": "ACLK",    "wave": "p......." },
-  { "name": "xVALID",  "wave": "0.1....0" },
-  { "name": "xREADY",  "wave": "0...1..0" },
-  { "name": "payload", "wave": "x.3....x", "data": ["must remain stable"] },
-  { "name": "fire",    "wave": "0...1..0" }
-], "head": { "text": "The source owns VALID and payload; the sink owns READY" } }
-```
+![One transfer of A. The source holds its offer through two stalled edges and withdraws it after acceptance.](../../../figures/timing/058-ahb-axi-apb.svg)
+
+One transfer of A. The source holds its offer through two stalled edges and withdraws it after acceptance.
 
 Canonical assertion for each source channel:
 
@@ -1915,12 +1851,67 @@ AXI moves data correctly but does not by itself keep private caches coherent. [t
 
 ---
 
+## Design check
+
+The channels handshake independently. Account for each accepted item, test data-first and address-first cases, and generate one response only after the required transfers.
+
+**Read next**
+
+- [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (coherence riding on AXI's channels)
+- [Network on Chip](../04_On_Chip_Networks/01_Network_on_Chip.md) (the packet fabric that replaces the crossbar at scale)
+- [DDR Controller](../02_Shared_Memory/01_DDR_Controller.md) (the memory the widest AXI port feeds)
+- [Async Design and CDC](../../../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (the metastability/FIFO physics behind CDC bridges)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ACE | AXI Coherency Extensions |
+| AES | Advanced Encryption Standard |
+| AHB | Advanced High-performance Bus |
+| AMBA | Advanced Microcontroller Bus Architecture |
+| APB | Advanced Peripheral Bus |
+| AXI | Advanced eXtensible Interface |
+| CDC | clock-domain crossing |
+| CHI | Coherent Hub Interface |
+| CMOS | complementary metal-oxide-semiconductor |
+| CPU | central processing unit |
+| DDR | double data rate |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| DSE | design-space exploration |
+| FIFO | first in, first out |
+| GB | gigabyte |
+| GPU | graphics processing unit |
+| IPC | instructions per cycle |
+| KB | kilobyte |
+| MAC | message authentication code |
+| MB | megabyte |
+| MHz | megahertz |
+| MLP | memory-level parallelism |
+| MSHR | miss status holding register |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| OoO | out-of-order |
+| OTP | one-time programmable |
+| PCR | Platform Configuration Register |
+| PPA | power, performance, and area |
+| QoS | quality of service |
+| RAW | read after write |
+| ROB | reorder buffer |
+| RoT | root of trust |
+| RTL | register-transfer level |
+| SoC | system on chip |
+| SRAM | static random-access memory |
+| TEE | trusted execution environment |
+| TLB | translation lookaside buffer |
+
 ## Cross-references
 
-- **Down the stack (what this is built from):** [Async_Design_and_CDC](../../../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (metastability, MTBF, the Gray-code async FIFO behind §8's CDC bridges), [Lint_CDC_RDC_Signoff](../../../03_Frontend_RTL_and_Verification/07_Lint_CDC_RDC_Signoff.md) (the static sign-off those crossings must pass), [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) (the SRAM/FIFOs that implement buffers and outstanding-transaction tracking), [CMOS_Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the wire RC and metastability physics that bound shared-bus fanout and synchronizer settling).
-- **Up the stack (what builds on it):** [ACE_and_CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (coherence and far-atomics extending AXI's channels with snoop), [Network_on_Chip](../04_On_Chip_Networks/01_Network_on_Chip.md) (the packet fabric that replaces the §7 crossbar past its area knee), [DDR_Controller](../02_Shared_Memory/01_DDR_Controller.md) (where the `AxQOS`-tagged, outstanding read stream lands and is scheduled), [SoC/chiplet workload and performance methods](../00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md) (bus bandwidth/latency in the virtual platform), [Xiangshan_CPU_Design](../../01_CPU_Architecture/07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (an open core whose memory subsystem speaks TileLink/AXI).
-- **Adjacent / conceptual mirror:** [OoO_Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (outstanding transactions = MLP; the ID = the ROB/rename tag; the handshake = pipeline backpressure), [Cache_Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (the critical-word-first line fill that motivates WRAP bursts, §5), [TLB_and_Virtual_Memory](../../01_CPU_Architecture/05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (the physical addresses these buses carry, and the 4 KB page behind §4's burst boundary), [UVM_Methodology](../../../03_Frontend_RTL_and_Verification/10_UVM_Methodology.md) (the VIP/RAL that verify a block against this contract).
-- **Security/trust (§12, extending §9):** [QoS, Ordering, and I/O Coherence](../05_IO_and_Chiplets/01_QoS_Ordering_and_IO_Coherence.md) (IOMMU device isolation, §7), [Chiplets, CXL, and Die-to-Die](../05_IO_and_Chiplets/02_Chiplets_CXL_and_Die_to_Die.md) (§10 multi-die trust and link encryption), [DDR_Controller](../02_Shared_Memory/01_DDR_Controller.md) (where the inline encrypt/MAC engine sits) — `AxPROT` (§9) is the sideband §12 generalizes.
+- **Down the stack (what this is built from):** [Async Design and CDC](../../../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (metastability, MTBF, the Gray-code async FIFO behind §8's CDC bridges), [Lint CDC RDC Signoff](../../../03_Frontend_RTL_and_Verification/07_Lint_CDC_RDC_Signoff.md) (the static sign-off those crossings must pass), [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) (the SRAM/FIFOs that implement buffers and outstanding-transaction tracking), [CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the wire RC and metastability physics that bound shared-bus fanout and synchronizer settling).
+- **Up the stack (what builds on it):** [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (coherence and far-atomics extending AXI's channels with snoop), [Network on Chip](../04_On_Chip_Networks/01_Network_on_Chip.md) (the packet fabric that replaces the §7 crossbar past its area knee), [DDR Controller](../02_Shared_Memory/01_DDR_Controller.md) (where the `AxQOS`-tagged, outstanding read stream lands and is scheduled), [SoC/chiplet workload and performance methods](../00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md) (bus bandwidth/latency in the virtual platform), [Xiangshan CPU Design](../../01_CPU_Architecture/07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (an open core whose memory subsystem speaks TileLink/AXI).
+- **Adjacent / conceptual mirror:** [OoO Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (outstanding transactions = MLP; the ID = the ROB/rename tag; the handshake = pipeline backpressure), [Cache Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (the critical-word-first line fill that motivates WRAP bursts, §5), [TLB and Virtual Memory](../../01_CPU_Architecture/05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (the physical addresses these buses carry, and the 4 KB page behind §4's burst boundary), [UVM Methodology](../../../03_Frontend_RTL_and_Verification/10_UVM_Methodology.md) (the VIP/RAL that verify a block against this contract).
+- **Security/trust (§12, extending §9):** [QoS, Ordering, and I/O Coherence](../05_IO_and_Chiplets/01_QoS_Ordering_and_IO_Coherence.md) (IOMMU device isolation, §7), [Chiplets, CXL, and Die-to-Die](../05_IO_and_Chiplets/02_Chiplets_CXL_and_Die_to_Die.md) (§10 multi-die trust and link encryption), [DDR Controller](../02_Shared_Memory/01_DDR_Controller.md) (where the inline encrypt/MAC engine sits) — `AxPROT` (§9) is the sideband §12 generalizes.
 
 ---
 

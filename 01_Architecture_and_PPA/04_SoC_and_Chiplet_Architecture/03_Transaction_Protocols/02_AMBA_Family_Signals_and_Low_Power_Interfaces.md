@@ -1,21 +1,16 @@
 # The AMBA Family in Full — Signal Groups, Protocol Versions, and the Low-Power Interfaces
 
-> **First-time reader orientation:** AMBA (Advanced Microcontroller Bus Architecture) is not one protocol. It is a family of about fifteen interface specifications published by Arm over roughly twenty-five years, of which most engineers know three. This page covers the other twelve, and it covers the *signal-level* detail of the three you already know — the attribute fields that tell an interconnect what it is allowed to do with your transaction, and the two small handshake protocols (Q-Channel and P-Channel) by which a block and its power controller negotiate turning the clock or the supply off.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** Advanced Microcontroller Bus Architecture (AMBA); Advanced eXtensible Interface (AXI); Advanced High-performance Bus (AHB); Advanced Peripheral Bus (APB); AXI Coherency Extensions (ACE); Coherent Hub Interface (CHI); Advanced Trace Bus (ATB); Low Power Interface (LPI); Distributed Translation Interface (DTI);
-> system on chip (SoC); intellectual property block (IP); register-transfer level (RTL); central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); direct memory access (DMA); network interface controller (NIC);
-> quality of service (QoS); first in, first out (FIFO); static random-access memory (SRAM); dynamic random-access memory (DRAM); double data rate (DDR); network on chip (NoC); read-modify-write (RMW); compare-and-swap (CAS);
-> memory management unit (MMU); system memory management unit (SMMU); translation lookaside buffer (TLB); translation buffer unit (TBU); translation control unit (TCU); address translation services (ATS);
-> Unified Power Format (UPF); power state table (PST); power management unit (PMU); system control processor (SCP); integrated clock gating cell (ICG); reset-domain crossing (RDC); clock-domain crossing (CDC);
-> verification IP (VIP); SystemVerilog Assertions (SVA); universal verification methodology (UVM); memory tagging extension (MTE); error-correcting code (ECC); functional safety (FuSa); realm management extension (RME);
-> power, performance, and area (PPA); kilobyte (KB); kibibyte (KiB); megahertz (MHz); gigahertz (GHz); nanosecond (ns); microsecond (µs).
+**An APB peripheral holds PREADY low during access. Which signals must the bridge preserve?**
 
-> **Prerequisites:** [01 · AHB, AXI, and APB](01_AHB_AXI_APB.md) — you need its five-channel derivation, the `VALID`/`READY` handshake laws, burst and outstanding-transaction mechanics, the ID-as-ordering-stream idea, and the three-tier APB/AHB/AXI PPA argument. This page assumes all of that and never re-derives it.
-> **Hands off to:** [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (owns coherence: what `ReadShared` *means*, snoop filters, home nodes, the CHI layering — this page stops at the AXI signal groups that carry coherence intent), [UPF and CPF Power Intent](../../../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) (owns the declarative power specification whose legal states the P-Channel walks between), [Low-Power Architecture and Domain Partitioning](../../../02_Power_and_Low_Power/03_Low_Power_Architecture_and_Domain_Partitioning.md) (owns *where* to draw domain boundaries; this page owns the *protocol* that crosses them).
+AMBA (Advanced Microcontroller Bus Architecture) is not one protocol. It is a family of about fifteen interface specifications published by Arm over roughly twenty-five years, of which most engineers know three. This page covers the other twelve, and it covers the *signal-level* detail of the three you already know — the attribute fields that tell an interconnect what it is allowed to do with your transaction, and the two small handshake protocols (Q-Channel and P-Channel) by which a block and its power controller negotiate turning the clock or the supply off.
+
+> **Prerequisites** · [01 · AHB, AXI, and APB](01_AHB_AXI_APB.md) — you need its five-channel derivation, the `VALID`/`READY` handshake laws, burst and outstanding-transaction mechanics, the ID-as-ordering-stream idea, and the three-tier APB/AHB/AXI PPA argument. This page assumes all of that and never re-derives it.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Ask a working SoC integrator what went wrong on their last project and you will rarely hear "we misunderstood the `VALID`/`READY` handshake." You will hear that a DMA engine drove `AWCACHE = 0b0011` when the software expected coherent, cacheable behavior and the data silently never reached the CPU's view of memory. You will hear that a bridge copied `AWCACHE` onto `ARCACHE` bit-for-bit and produced a legal-looking but semantically wrong read attribute. You will hear that two masters' transaction identifiers (IDs) aliased inside an interconnect after someone truncated an ID width in an integration script, and the chip deadlocked in a way that took three weeks to root-cause. You will hear that a peripheral denied every clock-gating request forever because nobody specified what its `QACTIVE` was allowed to depend on, and the platform never reached its idle power target.
 
@@ -379,7 +374,6 @@ The AXI3 `AxLOCK = 2'b10` encoding requested that the interconnect grant the iss
 
 What matters at the signal level is the migration consequence. A master that drives `AxLOCK[1:0] = 2'b10` has no correct AXI4 encoding to be translated into: dropping the bit silently removes the mutual exclusion the master relied on, and mapping it onto `AxLOCK = 1'b1` substitutes a mechanism that can *fail*, which an AXI3 master has no code path to handle. Such a master must be changed, not adapted (§2.7).
 
-
 ### 3.4 AXI5 atomic transactions: the `AWATOP` encoding
 
 An atomic transaction carries an opcode and an operand on the write channels; the target performs the read-modify-write and, for the load classes, returns the original value. One round trip, no retry loop.
@@ -408,27 +402,11 @@ and `AWATOP[3]` selects the endianness with which the target interprets the oper
 
 `AtomicCompare` carries **two operands** in the write data — the compare value followed by the swap value — so its `AWLEN`/`AWSIZE` describe twice the width of the location it operates on. An 8-byte compare-and-swap therefore transfers 16 bytes of write data.
 
-```wavedrom
-{ "signal": [
-  { "name": "ACLK",    "wave": "p..........." },
-  { "name": "AWVALID", "wave": "010........." },
-  { "name": "AWATOP",  "wave": "x2x.........", "data": ["0b100000 = AtomicLoad ADD"] },
-  { "name": "AWID",    "wave": "x2x.........", "data": ["0x7"] },
-  { "name": "WVALID",  "wave": "0.10........" },
-  { "name": "WDATA",   "wave": "x.2x........", "data": ["operand = +1"] },
-  { "name": "RVALID",  "wave": "0.....10...." },
-  { "name": "RID",     "wave": "x.....2x....", "data": ["0x7"] },
-  { "name": "RDATA",   "wave": "x.....3x....", "data": ["original value"] },
-  { "name": "BVALID",  "wave": "0.......10.." },
-  { "name": "BID",     "wave": "x.......2x..", "data": ["0x7"] }
- ],
- "head": { "text": "AtomicLoad ADD: one write-channel request produces BOTH an R response and a B response, sharing one ID" }
-}
-```
+![AtomicLoad ADD: one write-channel request produces BOTH an R response and a B response, sharing one ID](../../../figures/timing/059-amba-family-signals-and-low-power-i.svg)
 
+AtomicLoad ADD: one write-channel request produces BOTH an R response and a B response, sharing one ID
 
 **Contract of the figure.** An atomic transaction is issued entirely on the write channels and generates a response on **both** the read-data channel and the write-response channel, with `RID` and `BID` equal to the issuing `AWID`. **One trace:** the master issues at cycle 1, the target adds 1 to the location, returns the pre-increment value at cycle 6 on `R`, and confirms completion at cycle 8 on `B`. **The trade-off — and the integration hazard:** an ordinary AXI component assumes the `R` channel is driven only by transactions accepted on `AR`. An interconnect, register slice, or reorder buffer that allocates `R`-channel resources purely from `AR` traffic will have nothing allocated for an atomic's read response, and the `R` channel stalls. This is why atomics are an explicitly declared *property* (§7.5) rather than something a master may just start driving.
-
 
 ## 4. Bursts, sizes, and the awkward cases products actually hit
 
@@ -767,18 +745,9 @@ The hierarchy is: **transfer** (one handshake) → **packet** (a run of transfer
 
 `TLAST` is the only structural marker in the protocol, and it carries no length. That is deliberate: a source that does not know a packet's length until it ends — a compressor, a variable-length decoder, a receiver of a network frame — can still emit a well-formed packet. The consequence is that a sink cannot pre-allocate by length; it must either handle arbitrary lengths or apply its own maximum and error out.
 
-```wavedrom
-{ "signal": [
-  { "name": "ACLK",   "wave": "p........." },
-  { "name": "TVALID", "wave": "01..0.1..0" },
-  { "name": "TREADY", "wave": "1.0.1....." },
-  { "name": "TDATA",  "wave": "x2.34x5.6x", "data": ["D0","D1","D2","D3","D4"] },
-  { "name": "TKEEP",  "wave": "x2..7x2.2x", "data": ["FF","F0","FF","FF"] },
-  { "name": "TLAST",  "wave": "0...10...1" }
- ],
- "head": { "text": "One 3-transfer packet then a 2-transfer packet; TREADY low at cycle 2 stalls without disturbing TVALID or payload" }
-}
-```
+![One 3-transfer packet then a 2-transfer packet; TREADY low at cycle 2 stalls without disturbing TVALID or payload](../../../figures/timing/060-amba-family-signals-and-low-power-i.svg)
+
+One 3-transfer packet then a 2-transfer packet; TREADY low at cycle 2 stalls without disturbing TVALID or payload
 
 **Contract of the figure.** A transfer occurs only where `TVALID && TREADY`; `TLAST` marks packet ends; payload and `TKEEP` are held stable across the stall at cycle 2. **One trace:** at cycle 2 the sink deasserts `TREADY`; the source holds `D1` and `TKEEP = 0xF0` unchanged until cycle 4, then advances. **The trade-off:** the last transfer of packet 1 carries `TKEEP = 0xF0`, meaning the top four byte lanes of a 8-byte stream are not data. If the downstream FIFO is byte-packing, it must compact those lanes only if they are *null*; if they were position bytes it must not. One bit decides whether the next packet starts aligned or shifted.
 
@@ -939,35 +908,15 @@ stateDiagram-v2
 
 ### 8.4 The accepted and denied sequences
 
-```wavedrom
-{ "signal": [
-  { "name": "CLK",      "wave": "p..........." },
-  { "name": "QACTIVE",  "wave": "10.........." },
-  { "name": "QREQn",    "wave": "1.0.....1..." },
-  { "name": "QACCEPTn", "wave": "1...0.....1." },
-  { "name": "QDENY",    "wave": "0..........." },
-  { "name": "state",    "wave": "3.4.5...6.3.", "data": ["Q_RUN","Q_REQUEST","Q_STOPPED","Q_EXIT","Q_RUN"] },
-  { "name": "CLK_dev",  "wave": "p...l.....p." }
- ],
- "head": { "text": "Accepted quiescence: the device drains for two cycles, accepts, and the controller gates CLK_dev" }
-}
-```
+![Accepted quiescence: the device drains for two cycles, accepts, and the controller gates CLK_dev](../../../figures/timing/061-amba-family-signals-and-low-power-i.svg)
+
+Accepted quiescence: the device drains for two cycles, accepts, and the controller gates CLK_dev
 
 **Contract.** The device's clock may only be removed while in `Q_STOPPED`, and must be running again before the device is required to respond in `Q_EXIT`. **One trace:** `QREQn` asserts at cycle 2; the device takes cycles 2–3 to confirm it has no outstanding work; `QACCEPTn` asserts at cycle 4; `CLK_dev` stops at cycle 4 and restarts at cycle 10 after `QREQn` deasserts at cycle 8. **The trade-off:** the two-cycle decision latency at cycles 2–3 is pure overhead on every gating attempt. A device that decides combinationally saves it but then cannot drain; a device that drains a deep pipeline may take hundreds of cycles, during which the controller is committed and cannot service other domains.
 
-```wavedrom
-{ "signal": [
-  { "name": "CLK",      "wave": "p........." },
-  { "name": "QACTIVE",  "wave": "1........." },
-  { "name": "QREQn",    "wave": "1.0...1..." },
-  { "name": "QACCEPTn", "wave": "1........." },
-  { "name": "QDENY",    "wave": "0...1...0." },
-  { "name": "state",    "wave": "3.4.7.8.3.", "data": ["Q_RUN","Q_REQUEST","Q_DENIED","Q_CONTINUE","Q_RUN"] },
-  { "name": "CLK_dev",  "wave": "p........." }
- ],
- "head": { "text": "Denied quiescence: the device refuses, the clock never stops, and the channel returns to Q_RUN" }
-}
-```
+![Denied quiescence: the device refuses, the clock never stops, and the channel returns to Q_RUN](../../../figures/timing/062-amba-family-signals-and-low-power-i.svg)
+
+Denied quiescence: the device refuses, the clock never stops, and the channel returns to Q_RUN
 
 **Contract.** A deny is a complete, terminated transaction — not an error and not a retry. The channel returns to `Q_RUN` and the controller may request again whenever it chooses. **One trace:** `QDENY` asserts at cycle 4; the controller deasserts `QREQn` at cycle 6, which it is *obliged* to do (leaving `QREQn` asserted while denied is illegal, because `Q_DENIED` has no self-loop out); `QDENY` clears at cycle 8. **The trade-off:** four cycles of channel activity produced nothing. §8.5 and worked problem 5 cover when to retry, which is the difference between a controller that wastes power polling and one that never gates.
 
@@ -1260,18 +1209,7 @@ The break-even numbers are the reason the two mechanisms coexist. Clock gating r
 
 The physical thing that a `PACCEPT` for an `OFF` state authorizes is the opening of the power switch:
 
-```tikz
-\begin{document}
-\begin{circuitikz}[scale=1.0]
-  \draw (0,0) node[pmos](M){};
-  \draw (M.S) -- (0,2) node[above]{VDD always-on};
-  \draw (M.G) -- (-2.6,0) node[left]{SW\_EN\_N};
-  \draw (M.D) -- (0,-1.6);
-  \draw (0,-1.6) node[below left]{VDD\_SW};
-  \draw (0,-1.6) -- (2.4,-1.6) to[C, l=$C_{\mathrm{dom}}$] (2.4,-3.2) node[ground]{};
-\end{circuitikz}
-\end{document}
-```
+![A PMOS switch supplies the virtual rail](../../../figures/circuits/power-switch.png)
 
 **Contract of the figure.** `SW_EN_N` low turns the header device on and connects the domain's virtual rail `VDD_SW` to the always-on supply; high disconnects it and $C_{\mathrm{dom}}$ — the domain's total decoupling and parasitic capacitance — discharges through leakage. **One trace:** a domain with $C_{\mathrm{dom}} = 20$ nF at 0.8 V stores $\tfrac12 C V^2 = \tfrac12 (20\ \mathrm{nF})(0.64) \approx 6.4$ nJ, and every wake-up dumps that energy back in as inrush through the header. At a leakage saving of, say, 4 mW, the break-even idle time is $6.4\ \mathrm{nJ}/4\ \mathrm{mW} = 1.6\ \mu\mathrm{s}$ for the charge alone, before counting state save and restore. **The trade-off it illustrates:** the `PACCEPT` handshake costs a handful of cycles and the physics costs microseconds, which is why the interesting engineering is in the policy that decides *whether* to enter, not in the protocol that enters safely.
 
@@ -1697,7 +1635,7 @@ Settle every one of these in writing, between the two teams, before the ports ar
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1853,12 +1791,79 @@ Circular wait: master 1 waits for $R_1$; $R_1$ waits for the response path to dr
 
 ---
 
+## Design check
+
+Keep select and enable asserted and hold address, control and any write payload stable through the completing access edge. Count exactly one completion.
+
+**Read next**
+
+- [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (owns coherence: what `ReadShared` *means*, snoop filters, home nodes, the CHI layering — this page stops at the AXI signal groups that carry coherence intent)
+- [UPF and CPF Power Intent](../../../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) (owns the declarative power specification whose legal states the P-Channel walks between)
+- [Low-Power Architecture and Domain Partitioning](../../../02_Power_and_Low_Power/03_Low_Power_Architecture_and_Domain_Partitioning.md) (owns *where* to draw domain boundaries; this page owns the *protocol* that crosses them)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ACE | AXI Coherency Extensions |
+| AHB | Advanced High-performance Bus |
+| AMBA | Advanced Microcontroller Bus Architecture |
+| APB | Advanced Peripheral Bus |
+| ATB | Advanced Trace Bus |
+| ATS | address translation services |
+| AXI | Advanced eXtensible Interface |
+| CAS | compare-and-swap |
+| CDC | clock-domain crossing |
+| CHI | Coherent Hub Interface |
+| CPU | central processing unit |
+| DDR | double data rate |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| DTI | Distributed Translation Interface |
+| ECC | error-correcting code |
+| FIFO | first in, first out |
+| FuSa | functional safety |
+| GHz | gigahertz |
+| GPU | graphics processing unit |
+| ICG | integrated clock gating cell |
+| IP | intellectual property block |
+| KB | kilobyte |
+| KiB | kibibyte |
+| LPI | Low Power Interface |
+| MHz | megahertz |
+| MMU | memory management unit |
+| MTE | memory tagging extension |
+| NIC | network interface controller |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| ns | nanosecond |
+| PMU | power management unit |
+| PPA | power, performance, and area |
+| PST | power state table |
+| QoS | quality of service |
+| RDC | reset-domain crossing |
+| RME | realm management extension |
+| RMW | read-modify-write |
+| RTL | register-transfer level |
+| SCP | system control processor |
+| SMMU | system memory management unit |
+| SoC | system on chip |
+| SRAM | static random-access memory |
+| SVA | SystemVerilog Assertions |
+| TBU | translation buffer unit |
+| TCU | translation control unit |
+| TLB | translation lookaside buffer |
+| UPF | Unified Power Format |
+| UVM | universal verification methodology |
+| VIP | verification IP |
+| µs | microsecond |
+
 ## Cross-references
 
 - **Down the stack (what this consumes):** [01 · AHB, AXI, and APB](01_AHB_AXI_APB.md) (the five-channel derivation, handshake laws, bursts, outstanding transactions, topology, and the APB/AHB/AXI designer deep dives that this page extends rather than repeats), [Flow Control and FIFOs](../../../03_Frontend_RTL_and_Verification/15_Flow_Control_and_FIFOs.md) (the elastic buffers behind every register slice and reorder buffer here), [Async Design and CDC](../../../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (the synchronizers that LPI signals and cross-domain AXI ports need), [Clock Division and Switching](../../../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md) (the glitch-free gating that a Q-Channel accept authorizes).
 - **Up the stack (what consumes this):** [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (takes §11's signal groups and builds the coherence protocol on them), [UPF and CPF Power Intent](../../../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) (the declarative power states whose legal transitions §9 walks, and the isolation strategy §10.4 constrains), [Low-Power Architecture and Domain Partitioning](../../../02_Power_and_Low_Power/03_Low_Power_Architecture_and_Domain_Partitioning.md) (decides where the domains are; this page connects them), [Network on Chip](../04_On_Chip_Networks/01_Network_on_Chip.md) (the packet fabric these attributes and IDs are mapped onto at scale), [DDR Controller](../02_Shared_Memory/01_DDR_Controller.md) (where `AxCACHE`, `AxQOS`, and burst geometry are finally cashed in as bandwidth), [Address Map, Protocols, and Memory Integration Blueprint](../08_Implementation_Blueprints/01_Address_Map_Protocols_and_Memory_Integration_Blueprint.md) (the build-level form of §14's checklist).
 - **Adjacent / conceptual mirror:** [Memory Consistency and Atomics](../../01_CPU_Architecture/06_Coherence_and_Consistency/02_Memory_Consistency_and_Atomics.md) (§3 and §5 are the bus-level image of the ISA's ordering and atomicity), [Load-Store Unit and Memory Ordering](../../01_CPU_Architecture/03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md) (where a core's exclusives and barriers originate), [Cache Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (the line fill that motivates `WRAP`), [Page Walkers, IOMMUs, and Virtualization](../../01_CPU_Architecture/05_Virtual_Memory/02_Page_Walkers_IOMMUs_and_Virtualization.md) (what DTI and the untranslated-transaction signals serve), [Hardware Security Architecture](../../../08_Cross_Cutting_Engineering/01_Hardware_Security_Architecture.md) (what `AxPROT` enforcement is part of), [Functional Safety and Reliability Engineering](../../../08_Cross_Cutting_Engineering/02_Functional_Safety_and_Reliability_Engineering.md) (why AXI5 and APB5 have check and poison signals), [Assertions and Coverage](../../../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md) and [Formal Verification](../../../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) (the tooling behind §13), [IP Reuse, Integration, and Register Automation](../../../08_Cross_Cutting_Engineering/04_IP_Reuse_Integration_and_Register_Automation.md) (where interface properties and §14's answers should live, machine-readable).
-- **Section index:** [00_Index](00_Index.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

@@ -1,6 +1,6 @@
 # System-on-Chip (SoC) and Chiplet Architecture › Input/Output (I/O) and Chiplets
 
-> **Abbreviation key — skim now and return as needed:** quality of service (QoS); Compute Express Link (CXL); Universal Chiplet Interconnect Express (UCIe).
+[Architecture](../../00_Index.md) · [First chapter](01_QoS_Ordering_and_IO_Coherence.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Extend shared-memory and service guarantees across device and die boundaries.
 
@@ -39,3 +39,11 @@
 ---
 
 [SoC and Chiplet Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CXL | Compute Express Link |
+| QoS | quality of service |
+| UCIe | Universal Chiplet Interconnect Express |

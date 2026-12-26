@@ -1,91 +1,53 @@
-# Diagram authoring standard — choose the notation that matches the mechanism
+# Reading and publishing diagrams
 
-Mermaid is useful for ownership, sequence, and architectural dataflow, but its boxes and arrows are not electrical symbols. A transistor stack, feedback latch, carry cell, clock aperture, or bus waveform loses essential information when redrawn as generic rectangles. This notebook therefore uses a **multi-notation diagram stack**.
+[Home](README.md) · [Learning path](Start_Here_Learning_Path.md)
 
-## 1. Required notation by question
+## Reader setup
 
-| Question being answered | Default notation | Why | Do not use as the primary figure |
-|---|---|---|---|
-| Which transistor, gate, storage element, or arithmetic cell is connected to which? | **TikZJax + CircuiTikZ** (`tikz` fenced block) | standard electrical and logic symbols; text source is reviewable in Git; labels and equations share one typesetting system | Mermaid rectangles pretending to be gates |
-| What changes on each cycle, phase, or handshake edge? | **WaveDrom** | compact clocks, buses, unknowns, gaps, and named phases | a prose-only timing list |
-| How does a request, token, or transaction move through several components? | **Mermaid** flowchart or sequence diagram | automatic layout and readable causal ownership | a transistor schematic |
-| How does voltage/current evolve when the reader changes a component? | **CircuitJS**, optional interactive lab | executable circuit plus probes and live parameter changes | a static figure claiming to be a simulation |
-| Does a manually placed overview need physical grouping or a custom visual grammar? | **draw.io `.drawio.svg`**, exceptional | editable while remaining a normal SVG outside Obsidian | opaque screenshots or non-portable binary exports |
+Use GitHub’s rendered Markdown or open the **entire extracted repository** as an Obsidian vault. Keep the `figures` folder at the root and use Reading view. **Required community plugins: none.** You can keep restricted mode enabled. No TeX installation, network renderer or CSS snippet is needed for reading.
 
-One subject often needs more than one figure. For example, an SR latch needs a CircuiTikZ gate schematic, a WaveDrom command trace, and a state diagram; none substitutes for the others.
+TikZJax, WaveDrom and Mermaid Zoom are optional tools for other workflows. Installing them does not repair a missing package declaration or a malformed drawing. This book does not distribute plugin binaries. Existing plugin installations in another vault can stay as they are.
 
-## 2. Adopted plugins and the decision
+## A three-part check
 
-### 2.1 TikZJax is the default circuit renderer
+**1. Circuit.** You should see an AND gate with inputs A and B. Try A = 1 and B = 0. The output Y must be 0.
 
-The vault tracks [Obsidian TikZJax](https://github.com/artisticat1/obsidian-tikzjax), whose documented package set includes `circuitikz`. It renders inline `tikz` blocks and keeps the schematic source beside the explanation. The currently vendored release is `0.5.2`; this is intentionally conservative because its supported package set and fenced-block contract are explicit.
+![Two-input AND gate](figures/circuits/and-gate.png)
 
-The newer [TeXcore](https://community.obsidian.md/plugins/texcore) is worth re-evaluating after it matures. It adds asynchronous WebAssembly compilation, package fetching, equation references, and a basic editor, but at the time of this decision it is a new `0.0.x` plugin whose first render downloads runtime/package assets. It is not yet the notebook's reproducibility baseline.
+**2. Timing.** A transfers once. During the wait, the source holds B.
 
-### 2.2 CircuitJS is an optional executable companion
+![Offer and acceptance at five edges](figures/timing/offer.svg)
 
-[Obsidian CircuitJS](https://github.com/StevenGann/obsidian-circuitjs) can embed interactive offline simulations from `circuitjs` blocks. Use it when interaction changes the lesson—for example, sweeping an RC time constant, observing a slow regenerative resolution, or demonstrating charge sharing. Do not duplicate every static schematic as a simulator blob: CircuitJS's exported netlist is less readable in review than CircuiTikZ source.
+**3. Data flow.** The receiver returns readiness to the sender. The arrow back is essential.
 
-### 2.3 draw.io and Kroki are not the default
-
-The current [draw.io Obsidian plugin](https://community.obsidian.md/plugins/drawio) works offline and stores editable `.drawio.svg` files. It is appropriate for a carefully placed poster or package/floorplan view, but manual XML/SVG changes are harder to review and keep stylistically uniform than text-authored circuits.
-
-[Obsidian Kroki](https://github.com/gregzuro/obsidian-kroki) supports many renderers, including TikZ, WaveDrom, Symbolator, and WireViz. Its default path sends source to a rendering server; a self-host removes that dependency but adds infrastructure. The notebook already renders its selected languages locally, so Kroki would add a second rendering path without improving the core circuit lessons.
-
-## 3. CircuiTikZ block contract
-
-Every circuit block must:
-
-1. load `circuitikz`, then include `\begin{document}` and `\end{document}` because TikZJax uses the standalone document class;
-2. label inputs, outputs, power rails, clocks/enables, and any internal node discussed in prose;
-3. use a conventional left-to-right signal direction or top-to-bottom supply direction;
-4. show complementary bubbles or overbars explicitly rather than relying on color;
-5. be followed by a causal trace: what turns on first, which node moves, what regenerates, and what state remains;
-6. state what the schematic abstracts away—parasitics, device sizing, body connections, analog slopes, or library-cell internals;
-7. have a text explanation sufficient to retain meaning if a renderer is temporarily unavailable.
-
-### 3.1 Obsidian-safe layout contract
-
-Use one visual grammar across the vault:
-
-- Keep the drawn bounding box at or below **12.5 cm wide** and about **6.5 cm high**. A long pipeline must fold into two rows with a clearly marked continuation instead of shrinking labels or overflowing the note.
-- Start circuit environments with `american, thick, scale=0.9, transform shape` unless a device-level vertical stack needs its natural size.
-- Place ordinary data inputs on the left and outputs on the right. Bring selects, clocks, enables, resets, and wordlines from below; place supplies above and grounds below.
-- Leave at least **1.2 cm** between neighboring gate bodies and at least **0.8 cm** between parallel wires. Feedback may wrap above or below the forward path, but must not cross a label or masquerade as an unconnected wire.
-- Put only the terminal name (`Y`, `Q`, `sum`, `grant`) at a schematic output. Put long Boolean equations in the paragraph or display equation beside the figure, not on a wire that expands the canvas.
-- Use `node[circ]{}` at every functional fan-out or feedback junction. A crossing without a dot is not a connection.
-- Prefer a small repeated-cell drawing plus an ellipsis/bracket over showing dozens of identical cells. The prose must state the replication count and index direction.
-- Use rectangular TikZ blocks only for owned hardware structures such as a decoder, mux stage, register bank, or priority cell. Use CircuiTikZ gate/device symbols wherever the figure claims gate- or transistor-level connectivity.
-
-After changing a figure, inspect it in Obsidian reading view at the normal note width. Reject it if any label overlaps a wire, a complementary mark is ambiguous, the reader must scroll horizontally, or the signal direction reverses without an explicit continuation arrow.
-
-Minimal plugin/render test:
-
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.9,transform shape]
-  \node[and port] (g) at (0,0) {};
-  \draw (g.in 1) -- ++(-0.8,0) node[left] {$A$};
-  \draw (g.in 2) -- ++(-0.8,0) node[left] {$B$};
-  \draw (g.out) -- ++(0.8,0) node[right] {$Y$};
-\end{circuitikz}
-\end{document}
+```mermaid
+flowchart LR
+    S[Sender] -->|valid and data| R[Receiver]
+    R -->|ready| S
 ```
 
-If that block does not render after pulling the vault, reload Obsidian so the newly tracked community plugin is activated.
+| Symptom | What to check |
+|---|---|
+| Image missing or a broken link | Open [the PNG](figures/circuits/and-gate.png) and [the SVG](figures/timing/offer.svg) directly. If missing, extract the full download and keep the original folder names and letter case. |
+| Raw TikZ or WaveDrom appears in a lesson | Check the branch and revision. Open the Markdown chapter in this edition. Files under `figures` are also provided for authors. |
+| Only the flowchart is code | Switch from source/raw text to rendered Markdown. Use the built-in Mermaid renderer in Obsidian or [GitHub’s Markdown preview](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams). |
+| Labels disappear at small sizes | Open the image at full size. Disable conflicting custom themes or snippets while testing. |
 
-## 4. The explanatory contract around every figure
+## Author workflow
 
-A diagram is evidence only when the text makes its logic reconstructable. Introduce figures in this order:
+| Relationship | Editable source | Reader sees |
+|---|---|---|
+| Gate, transistor, storage, RC network | Standalone CircuitikZ `.tex` in `figures/circuits` | Same-stem PNG |
+| Sampled signals or protocol phases | WaveDrom JSON in `figures/timing` | Same-stem SVG with a prose caption |
+| Hand-drawn plots and trace tables | Self-contained, descriptive SVG in `figures/timing` | SVG |
+| Ownership, sequence, dependencies | A short native Mermaid fence in the chapter | A flowchart, state graph or sequence diagram |
 
-1. **Contract:** the observable behavior the structure must guarantee.
-2. **Minimum circuit/model:** the smallest structure meeting the contract.
-3. **Concrete trace:** one input vector, transition, or transaction through named internal nodes.
-4. **Failure:** a vector, timing relationship, workload, or physical corner that breaks or limits it.
-5. **Derived repair:** the exact added gate, state, queue, path, precision bit, or protocol phase.
-6. **Replay:** run the same trace through the repaired structure.
-7. **Cost:** delay, area, energy, wiring, numerical error, simulator speed, and verification state.
-8. **Selection boundary:** when the older/simpler structure still wins.
+Run commands from the repository root. Install only the tools for the format you edit.
 
-This contract applies to all Fundamentals and architecture pages, independent of diagram language.
+- **Circuit authors** need Tectonic with its TeX bundle and Poppler’s `pdftoppm` on PATH. Run `python tools/circuits.py and-gate` to rebuild the [example source](figures/circuits/and-gate.tex). Omit the stem to rebuild all circuits. The first compilation may download packages. Each file loads `circuitikz` before the document. Brace labels containing an equals sign, as in `l={$I_A=0.4\,\mathrm A$}`.
+- **Timing authors** need Node.js and npm. Run `npm ci --prefix tools --ignore-scripts`, then `node tools/waves.cjs`. Long titles and event explanations belong in the chapter caption. When changing events, update the corresponding caption and image description. The renderer keeps tick marks and short event identifiers.
+- **Mermaid authors** can edit the Markdown directly. Keep the graph narrow, give each edge one meaning and include the return path for stalls or errors. Check both light and dark themes.
+
+Use relative Markdown image paths. Write a descriptive alternative and walk through one decision the figure supports. Identify qualitative timing explicitly. Keep rail names, polarity and junctions visible. Crossings without a dot are unconnected. Show incoming and outgoing state on the same side of the sampled edge throughout a trace.
+
+Run `python tools/check.py` before publishing. Inspect the resulting image at normal note width. A successful parse alone cannot catch a mislabeled pin, a clipped annotation or a wrong clock edge. Commit the editable source and the rendered image together.

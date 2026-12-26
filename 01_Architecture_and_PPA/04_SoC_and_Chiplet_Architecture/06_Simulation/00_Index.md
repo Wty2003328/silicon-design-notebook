@@ -1,6 +1,6 @@
 # System-on-Chip (SoC) and Chiplet Architecture › Shared-Memory Simulation
 
-> **Abbreviation key — skim now and return as needed:** dynamic random-access memory (DRAM); double data rate (DDR).
+[Architecture](../../00_Index.md) · [First chapter](01_DRAM_Simulators.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Execute DRAM timing and scheduling rules to estimate delivered latency, bandwidth, queueing, and power.
 
@@ -25,3 +25,10 @@
 ---
 
 [SoC and Chiplet Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| DDR | double data rate |
+| DRAM | dynamic random-access memory |

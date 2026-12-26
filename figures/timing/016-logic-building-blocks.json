@@ -1,0 +1,41 @@
+{
+  "signal": [
+    {
+      "name": "CLK",
+      "wave": "p..........."
+    },
+    {
+      "name": "push_valid",
+      "wave": "0.1......0.."
+    },
+    {
+      "name": "pop_ready",
+      "wave": "0......1...."
+    },
+    {
+      "name": "occupancy",
+      "wave": "3..4567..654",
+      "data": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "3",
+        "2",
+        "1"
+      ]
+    },
+    {
+      "name": "almost_full",
+      "wave": "0....1....0."
+    },
+    {
+      "name": "backpressure",
+      "wave": "0.....1.0..."
+    }
+  ],
+  "head": {
+    "text": "Depth-4 FIFO. Two full cycles block the writer. It holds the pending word until space returns, then pushes as the reader pops. Occupancy is sampled before each edge."
+  }
+}

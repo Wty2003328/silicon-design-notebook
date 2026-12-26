@@ -1,8 +1,10 @@
 # CPU Frontend and Execution-Core Implementation Blueprint
 
-> **Abbreviation key:** central processing unit (CPU); instruction set architecture (ISA); load-store unit (LSU); simultaneous multithreading (SMT); reorder buffer (ROB); program counter (PC).
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-## 0. Purpose and design ideology
+**A redirect arrives while the fetch queue is full. How do you stop stale instructions entering rename?**
+
+## 0. Design goals and constraints
 
 This blueprint explains how to turn an instruction set architecture (ISA)—the software-visible instruction contract—into a speculative out-of-order CPU core. The design ideology is **separate permission from execution**: the frontend may predict a path, rename may remove false dependencies, and the scheduler may execute an instruction early, but only in-order retirement may make the result architectural. Performance comes from doing safe-to-discard work early; correctness comes from one precise commit boundary.
 
@@ -193,5 +195,20 @@ You are ready to specify this core when you can answer, without hand-waving:
 Next → [CPU Memory, Translation, and Coherence Implementation Blueprint](02_Memory_Translation_and_Coherence_Implementation_Blueprint.md)
 
 ---
+
+## Design check
+
+Associate each entry with its control-flow generation or explicitly invalidate it. Delay an old response across the redirect and check the next accepted PC.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CPU | central processing unit |
+| ISA | instruction set architecture |
+| LSU | load-store unit |
+| PC | program counter |
+| ROB | reorder buffer |
+| SMT | simultaneous multithreading |
 
 [Section Index](00_Index.md) · [Root Index](../../../Index.md) · next ➡ [CPU Memory, Translation, and Coherence Implementation Blueprint](02_Memory_Translation_and_Coherence_Implementation_Blueprint.md)

@@ -1,5 +1,7 @@
 # Glossary — every term and acronym in this notebook, defined once
 
+[Course](Start_Here_Learning_Path.md) · [Index](Index.md) · [Methods and worked cases](Tool_Theory.md)
+
 > **This page has a different shape from the rest of the notebook.** Other pages derive one mechanism in depth. This page is a lookup table: it exists so that every *other* page can be read without stopping. It is also a study tool — each entry states what the thing **is**, what problem it **solves**, and which page **derives** it.
 
 ---

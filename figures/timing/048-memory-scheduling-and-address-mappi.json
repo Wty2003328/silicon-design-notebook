@@ -1,0 +1,34 @@
+{
+  "signal": [
+    {
+      "name": "CK",
+      "wave": "p..............."
+    },
+    {
+      "name": "queue busy",
+      "wave": "0.1......0......"
+    },
+    {
+      "name": "REF on time",
+      "wave": "0..10..10..10..1"
+    },
+    {
+      "name": "REF elastic",
+      "wave": "0........1110..1"
+    },
+    {
+      "name": "debt",
+      "wave": "=..=...=.==.....",
+      "data": [
+        "0",
+        "1",
+        "2",
+        "1",
+        "0"
+      ]
+    }
+  ],
+  "head": {
+    "text": "elastic refresh: spend deferral credit while the queue is busy, repay it in the first idle window"
+  }
+}

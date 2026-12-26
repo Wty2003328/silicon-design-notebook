@@ -1,7 +1,6 @@
 # Central Processing Unit (CPU) Architecture
 
-> **Abbreviation key — skim now and return as needed:** graphics processing unit (GPU); system on chip (SoC); instruction set architecture (ISA); reduced instruction set computer (RISC); translation lookaside buffer (TLB);
-> AXI Coherency Extensions (ACE); Coherent Hub Interface (CHI).
+[Architecture](../00_Index.md) · [First chapter](00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md) · [How the tools work](../../Tool_Theory.md)
 
 A CPU is a general-purpose, latency-oriented machine that must preserve a software-visible instruction contract while internally predicting, reordering, caching, and overlapping work. This book follows one instruction from fetch to retirement, then follows its memory access through translation, cache, coherence, and the system fabric.
 
@@ -55,3 +54,15 @@ flowchart LR
 ---
 
 [Architecture book](../00_Index.md) · next → [GPU Architecture](../02_GPU_Architecture/00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ACE | AXI Coherency Extensions |
+| CHI | Coherent Hub Interface |
+| GPU | graphics processing unit |
+| ISA | instruction set architecture |
+| RISC | reduced instruction set computer |
+| SoC | system on chip |
+| TLB | translation lookaside buffer |

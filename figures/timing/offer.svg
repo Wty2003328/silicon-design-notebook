@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 298" width="800" height="298" font-family="Segoe UI, Arial, sans-serif">
+<title>One word can occupy several edges</title>
+<rect x="0" y="0" width="800" height="298" rx="0" fill="#ffffff"/>
+<text x="25" y="36" font-size="23" fill="#142e46" font-weight="700" text-anchor="start">One word can occupy several edges</text>
+<rect x="173.0" y="52" width="114.0" height="191" rx="5" fill="#e0f3ee"/>
+<text x="230.0" y="76" font-size="16" fill="#006b66" font-weight="700" text-anchor="middle">1</text>
+<rect x="293.0" y="52" width="114.0" height="191" rx="5" fill="#f0f4f8"/>
+<text x="350.0" y="76" font-size="16" fill="#435972" font-weight="700" text-anchor="middle">2</text>
+<rect x="413.0" y="52" width="114.0" height="191" rx="5" fill="#f0f4f8"/>
+<text x="470.0" y="76" font-size="16" fill="#435972" font-weight="700" text-anchor="middle">3</text>
+<rect x="533.0" y="52" width="114.0" height="191" rx="5" fill="#e0f3ee"/>
+<text x="590.0" y="76" font-size="16" fill="#006b66" font-weight="700" text-anchor="middle">4</text>
+<rect x="653.0" y="52" width="114.0" height="191" rx="5" fill="#e0f3ee"/>
+<text x="710.0" y="76" font-size="16" fill="#006b66" font-weight="700" text-anchor="middle">5</text>
+<text x="26" y="110" font-size="17" fill="#435972" font-weight="600" text-anchor="start">valid</text>
+<text x="230.0" y="110" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">1</text>
+<text x="350.0" y="110" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">1</text>
+<text x="470.0" y="110" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">1</text>
+<text x="590.0" y="110" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">1</text>
+<text x="710.0" y="110" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">1</text>
+<path d="M23 123 L772 123" stroke="#d9e3eb" stroke-width="1" />
+<text x="26" y="149" font-size="17" fill="#435972" font-weight="600" text-anchor="start">ready</text>
+<text x="230.0" y="149" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">1</text>
+<text x="350.0" y="149" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">0</text>
+<text x="470.0" y="149" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">0</text>
+<text x="590.0" y="149" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">1</text>
+<text x="710.0" y="149" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">1</text>
+<path d="M23 162 L772 162" stroke="#d9e3eb" stroke-width="1" />
+<text x="26" y="188" font-size="17" fill="#435972" font-weight="600" text-anchor="start">data</text>
+<text x="230.0" y="188" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">A</text>
+<text x="350.0" y="188" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">B</text>
+<text x="470.0" y="188" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">B</text>
+<text x="590.0" y="188" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">B</text>
+<text x="710.0" y="188" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">C</text>
+<path d="M23 201 L772 201" stroke="#d9e3eb" stroke-width="1" />
+<text x="26" y="227" font-size="17" fill="#435972" font-weight="600" text-anchor="start">accepted</text>
+<text x="230.0" y="227" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">A</text>
+<text x="350.0" y="227" font-size="17" fill="#142e46" font-weight="400" text-anchor="middle">–</text>
+<text x="470.0" y="227" font-size="17" fill="#142e46" font-weight="400" text-anchor="middle">–</text>
+<text x="590.0" y="227" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">B</text>
+<text x="710.0" y="227" font-size="17" fill="#142e46" font-weight="600" text-anchor="middle">C</text>
+<path d="M23 240 L772 240" stroke="#d9e3eb" stroke-width="1" />
+<text x="25" y="280" font-size="16" fill="#006b66" font-weight="600" text-anchor="start">Count only the shaded columns. The receiver accepts A, B and C once each.</text>
+</svg>

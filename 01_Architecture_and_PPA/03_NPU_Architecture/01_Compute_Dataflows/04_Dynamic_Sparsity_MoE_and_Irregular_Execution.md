@@ -1,5 +1,9 @@
 # Dynamic Sparsity, Mixture-of-Experts, and Irregular NPU Execution
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**Four experts receive 8, 8, 8 and 40 tokens. What sets the completion time?**
+
 ```mermaid
 flowchart TD
     IN["dense activations / tokens"] --> DET["zero / block / router detection"]
@@ -12,12 +16,9 @@ flowchart TD
     DET -. "dense fallback if overhead wins" .-> EXEC
 ```
 
-> **First-time reader orientation:** Dense tensor hardware assumes every processing element receives useful work at a predictable time. Sparse models and mixture-of-experts (MoE) models break that assumption: useful values appear at irregular positions, and different tokens choose different expert networks. The advanced microarchitecture is the machinery that finds, routes, balances, and retires this data-dependent work.
+Dense tensor hardware assumes every processing element receives useful work at a predictable time. Sparse models and mixture-of-experts (MoE) models break that assumption: useful values appear at irregular positions, and different tokens choose different expert networks. The advanced microarchitecture is the machinery that finds, routes, balances, and retires this data-dependent work.
 
-> **Abbreviation key — skim now and return as needed:** neural processing unit (NPU); deep neural network (DNN); large language model (LLM); mixture of experts (MoE); processing element (PE); general matrix multiplication (GEMM); general matrix-vector multiplication (GEMV); sparse matrix–dense matrix multiplication (SpMM); sampled dense–dense matrix multiplication (SDDMM); compressed sparse row (CSR); compressed sparse column (CSC); multiply-accumulate (MAC); network on chip (NoC); high-bandwidth memory (HBM); static random-access memory (SRAM); first in, first out (FIFO); operations per byte (Op/B).
-
-> **Prerequisites:** [Sparsity, Quantization, and Compression](../02_Mapping_and_Memory/02_Sparsity_Quantization_and_Compression.md) for representation and [Systolic and Spatial Dataflows](02_Systolic_Spatial_and_Vector_Dataflows.md) for the dense baseline.
-> **Hands off to:** [Transformer and Attention Engines](03_Transformer_and_Attention_Engine_Microarchitecture.md) for attention, [Decoupled Access–Execute](../02_Mapping_and_Memory/03_Decoupled_Access_Execute_and_Scratchpad_Scheduling.md) for queues and scratchpads, and [NoC Routing](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/02_Routing_Flow_Control_and_Deadlock.md) for transport correctness.
+> **Prerequisites** · [Sparsity, Quantization, and Compression](../02_Mapping_and_Memory/02_Sparsity_Quantization_and_Compression.md) for representation and [Systolic and Spatial Dataflows](02_Systolic_Spatial_and_Vector_Dataflows.md) for the dense baseline.
 
 ---
 
@@ -383,7 +384,7 @@ Useful counters include decoded density, metadata bytes, matcher utilization, PE
 
 **3 — MoE capacity.** 4096 tokens choose top-2 among 64 experts. Average is 128 assignments/expert. With capacity factor 1.25, each expert buffer reserves 160 token slots. If one expert receives 230 assignments, 70 must be rerouted, spilled, dropped, or stall the layer—the hardware cannot treat capacity factor as merely a software statistic.
 
-## Numbers to remember
+## Estimates and design rules
 
 | Quantity | Typical scale | Why it matters |
 |---|---:|---|
@@ -393,6 +394,37 @@ Useful counters include decoded density, metadata bytes, matcher utilization, PE
 | capacity factor | above 1 | trades overflow risk for buffer/communication cost |
 | balance efficiency | $\sum w_i/(P\max w_i)$ | useful-work utilization after skew |
 | sparse win condition | saved compute + bytes > metadata + routing + imbalance | prevents “zero count” from being mistaken for speedup |
+
+## Design check
+
+With equal dedicated engines and no overlap, the 40-token expert sets it. The mean is 16, so sizing only for the mean misses a 2.5× imbalance.
+
+**Read next**
+
+- [Transformer and Attention Engines](03_Transformer_and_Attention_Engine_Microarchitecture.md) for attention
+- [Decoupled Access–Execute](../02_Mapping_and_Memory/03_Decoupled_Access_Execute_and_Scratchpad_Scheduling.md) for queues and scratchpads, and [NoC Routing](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/02_Routing_Flow_Control_and_Deadlock.md) for transport correctness
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CSC | compressed sparse column |
+| CSR | compressed sparse row |
+| DNN | deep neural network |
+| FIFO | first in, first out |
+| GEMM | general matrix multiplication |
+| GEMV | general matrix-vector multiplication |
+| HBM | high-bandwidth memory |
+| LLM | large language model |
+| MAC | multiply-accumulate |
+| MoE | mixture of experts |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| Op/B | operations per byte |
+| PE | processing element |
+| SDDMM | sampled dense–dense matrix multiplication |
+| SpMM | sparse matrix–dense matrix multiplication |
+| SRAM | static random-access memory |
 
 ## Cross-references
 

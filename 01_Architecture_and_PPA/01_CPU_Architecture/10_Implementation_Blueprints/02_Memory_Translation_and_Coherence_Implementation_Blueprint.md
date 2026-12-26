@@ -1,8 +1,10 @@
 # CPU Memory, Translation, and Coherence Implementation Blueprint
 
-> **Abbreviation key:** central processing unit (CPU); load-store unit (LSU); translation lookaside buffer (TLB), including data TLB (D-TLB); miss-status handling register (MSHR); level-one/level-two cache (L1/L2); last-level cache (LLC); least-recently-used replacement (LRU); error-correcting code (ECC); input/output (I/O); instruction set architecture (ISA).
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-## 0. Purpose and design ideology
+**A page is remapped during an outstanding memory request. How do you prevent a stale translation from returning?**
+
+## 0. Design goals and constraints
 
 The CPU memory subsystem must make a slow, shared, protected memory appear fast and locally accessible without changing which values software may observe. Its design ideology is **separate speculation from permission and separate lookup from ownership**. A load may predict a dependency, translate an address, and start a cache lookup early, but it cannot retire if translation, protection, coherence, or the memory model would reject the access. A cache hit says that bits were found; coherence says whether this agent has permission to use or modify them.
 
@@ -225,5 +227,24 @@ Each step retains the earlier correctness oracle and adds a new performance hypo
 ← [Core Blueprint](01_Frontend_and_Execution_Core_Implementation_Blueprint.md) · next → [CPU Integration, Verification, and Bring-up](03_CPU_Integration_Verification_and_Bringup_Blueprint.md)
 
 ---
+
+## Design check
+
+Define invalidation completion, drain or tag outstanding walks and reject stale refills. Test an old response arriving immediately after the new mapping is installed.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CPU | central processing unit |
+| D-TLB | translation lookaside buffer (TLB), including data TLB |
+| ECC | error-correcting code |
+| I/O | input/output |
+| ISA | instruction set architecture |
+| L1/L2 | level-one/level-two cache |
+| LLC | last-level cache |
+| LRU | least-recently-used replacement |
+| LSU | load-store unit |
+| MSHR | miss-status handling register |
 
 ⬅ prev [CPU Frontend and Execution-Core Implementation Blueprint](01_Frontend_and_Execution_Core_Implementation_Blueprint.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md) · next ➡ [CPU Integration, Verification, and Bring-up Blueprint](03_CPU_Integration_Verification_and_Bringup_Blueprint.md)

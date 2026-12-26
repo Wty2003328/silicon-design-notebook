@@ -1,11 +1,15 @@
 # OOP and Constrained Randomization — Machine-Generating Stimulus for an Unenumerable State Space
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A randomized test produces only short bursts. How do you distinguish a bad constraint from a rare event?**
+
 > **Stage:** 03 · Verification. Two answers to one pressure — a modern design's input state space is astronomically larger than any hand-written test suite can enumerate: **constrained-random** stimulus to machine-sample the *legal* subspace, and **object orientation** to build the layered, reusable, randomizable testbench that generates it. This is not a language tour: every feature below is derived from the reuse/extensibility or state-space-coverage need it answers.
-> **Prerequisites:** [Data_Types_and_Basics](02_Data_Types_and_Basics.md) (class types, dynamic arrays, queues), [Procedural_Processes_and_IPC](03_Procedural_Processes_and_IPC.md) (the processes and fork/join the generator–driver pipeline runs on). **Hands off to:** [Assertions_and_Coverage](09_Assertions_and_Coverage.md) (functional coverage — the measurement half of the loop), [UVM_Methodology](10_UVM_Methodology.md) (the full methodology these primitives are built into), [Verification_Planning_and_Coverage_Closure](11_Verification_Planning_and_Coverage_Closure.md) (coverage closure).
+> **Prerequisites** · [Data Types and Basics](02_Data_Types_and_Basics.md) (class types, dynamic arrays, queues), [Procedural Processes and IPC](03_Procedural_Processes_and_IPC.md) (the processes and fork/join the generator–driver pipeline runs on). **Hands off to:** [Assertions and Coverage](09_Assertions_and_Coverage.md) (functional coverage — the measurement half of the loop), [UVM Methodology](10_UVM_Methodology.md) (the full methodology these primitives are built into), [Verification Planning and Coverage Closure](11_Verification_Planning_and_Coverage_Closure.md) (coverage closure).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A modern block has more reachable behaviors than anyone can list. The input-plus-state space is exponential in bits, so the interesting scenarios live at deep cross-products of conditions no engineer can enumerate by hand — and the bugs live in exactly the interactions nobody thought to write a test for. Two ideas answer that single pressure, and this page derives both from it rather than cataloguing SystemVerilog syntax:
 
@@ -195,7 +199,7 @@ endmodule
 // iverilog -g2012; class constraints and concurrent assertions are simulator-only.
 ```
 
-Assertions are developed in full in [Assertions_and_Coverage](09_Assertions_and_Coverage.md); here they matter only as the *checking* counterpart to the *generating* constraints of this page.
+Assertions are developed in full in [Assertions and Coverage](09_Assertions_and_Coverage.md); here they matter only as the *checking* counterpart to the *generating* constraints of this page.
 
 ---
 
@@ -242,7 +246,7 @@ txn = base_txn::type_id::create("txn");        // ask the factory, don't 'new'
 base_txn::type_id::set_type_override(error_txn::get_type());  // now create() yields error_txn
 ```
 
-So the last mile of extensibility — object *creation* — becomes configurable without touching the environment. That single indirection is why UVM is factory-centric (see [UVM_Methodology](10_UVM_Methodology.md)).
+So the last mile of extensibility — object *creation* — becomes configurable without touching the environment. That single indirection is why UVM is factory-centric (see [UVM Methodology](10_UVM_Methodology.md)).
 
 ### 4.4 Trade-off: abstraction vs simplicity
 
@@ -336,7 +340,7 @@ flowchart LR
     HOLES -->|no| DONE["Converged — sign-off (11)"]
 ```
 
-This page owns only the *generate* half. The coverage-model mechanics (covergroups, coverpoints, bins, crosses) live in [Assertions_and_Coverage](09_Assertions_and_Coverage.md); the closure *methodology* (vplan → model → regress → triage → sign-off) lives in [Verification_Planning_and_Coverage_Closure](11_Verification_Planning_and_Coverage_Closure.md). Cross-link, don't duplicate.
+This page owns only the *generate* half. The coverage-model mechanics (covergroups, coverpoints, bins, crosses) live in [Assertions and Coverage](09_Assertions_and_Coverage.md); the closure *methodology* (vplan → model → regress → triage → sign-off) lives in [Verification Planning and Coverage Closure](11_Verification_Planning_and_Coverage_Closure.md). Cross-link, don't duplicate.
 
 ### 5.1 Coupon-collector: why the tail dominates closure
 
@@ -367,7 +371,13 @@ Reproducibility is what makes constrained-random *debuggable at all* — it is t
 
 ---
 
-## Numbers to memorize
+## What a constraint solver samples
+
+A constrained-random generator finds legal assignments, then samples according to its distribution and ordering rules. Uniform sampling of legal tuples can give a nonuniform distribution of a field.
+
+**Try it.** If short packets permit one length and long packets permit seven, equal weighting of the eight tuples gives 1/8 short packets. Compare a histogram against a policy that selects the packet class first. Check the simulator’s distribution semantics.
+
+## Estimates and design rules
 
 | Fact | Rule / value | Why (section) |
 |---|---|---|
@@ -392,11 +402,15 @@ Reproducibility is what makes constrained-random *debuggable at all* — it is t
 
 ---
 
+## Design check
+
+Force one legal long burst and check satisfiability. Then histogram the unforced lengths across seeds and inspect the distribution choices.
+
 ## Cross-references
 
-- **Down the stack (what this is built from):** [Data_Types_and_Basics](02_Data_Types_and_Basics.md) (class types, dynamic arrays and queues the transaction model uses), [Procedural_Processes_and_IPC](03_Procedural_Processes_and_IPC.md) (the processes and fork/join the generator–driver pipeline runs on).
-- **Up the stack (what builds on it):** [UVM_Methodology](10_UVM_Methodology.md) (the factory, phasing, and sequences built on these primitives — the "factory = polymorphism + registry" of §4.3), [Assertions_and_Coverage](09_Assertions_and_Coverage.md) (functional coverage — the measurement half of the §5 loop), [Verification_Planning_and_Coverage_Closure](11_Verification_Planning_and_Coverage_Closure.md) (the closure methodology that drives constraints toward holes).
-- **Adjacent:** [RTL_Design_Methodology](01_RTL_Design_Methodology.md) (the design this stimulus exercises), [Formal_Verification](12_Formal_Verification.md) (the complement — formal *proves* over the whole legal space where constrained-random only *samples* it, and takes over exactly where §5.1's rare-bin tail defeats sampling).
+- **Down the stack (what this is built from):** [Data Types and Basics](02_Data_Types_and_Basics.md) (class types, dynamic arrays and queues the transaction model uses), [Procedural Processes and IPC](03_Procedural_Processes_and_IPC.md) (the processes and fork/join the generator–driver pipeline runs on).
+- **Up the stack (what builds on it):** [UVM Methodology](10_UVM_Methodology.md) (the factory, phasing, and sequences built on these primitives — the "factory = polymorphism + registry" of §4.3), [Assertions and Coverage](09_Assertions_and_Coverage.md) (functional coverage — the measurement half of the §5 loop), [Verification Planning and Coverage Closure](11_Verification_Planning_and_Coverage_Closure.md) (the closure methodology that drives constraints toward holes).
+- **Adjacent:** [RTL Design Methodology](01_RTL_Design_Methodology.md) (the design this stimulus exercises), [Formal Verification](12_Formal_Verification.md) (the complement — formal *proves* over the whole legal space where constrained-random only *samples* it, and takes over exactly where §5.1's rare-bin tail defeats sampling).
 
 ---
 

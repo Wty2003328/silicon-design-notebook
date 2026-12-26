@@ -1,0 +1,58 @@
+{
+  "signal": [
+    {
+      "name": "CLK",
+      "wave": "1...0...1...0..."
+    },
+    {
+      "name": "CEN low",
+      "wave": "0.......1......."
+    },
+    {
+      "name": "ADDR",
+      "wave": "=.......=.......",
+      "data": [
+        "A0",
+        "A1"
+      ]
+    },
+    {
+      "name": "PCH",
+      "wave": "10.........1...."
+    },
+    {
+      "name": "WL",
+      "wave": "0.1.......0.....",
+      "node": "..a............."
+    },
+    {
+      "name": "BL - BLB",
+      "wave": "x.2..3..4..x....",
+      "data": [
+        "0 mV",
+        "55 mV",
+        "110 mV"
+      ]
+    },
+    {
+      "name": "SAE",
+      "wave": "0.......1...0...",
+      "node": "........b......."
+    },
+    {
+      "name": "Q",
+      "wave": "x.........=.....",
+      "data": [
+        "data at A0"
+      ],
+      "node": "..........c....."
+    }
+  ],
+  "edge": [
+    "a~>b develop 235 ps",
+    "b~>c resolve plus output 200 ps"
+  ],
+  "head": {
+    "text": "one SRAM read cycle, eight divisions per clock period"
+  }
+}

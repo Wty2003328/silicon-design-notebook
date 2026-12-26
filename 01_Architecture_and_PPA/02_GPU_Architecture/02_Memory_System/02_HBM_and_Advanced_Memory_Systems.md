@@ -1,21 +1,18 @@
 # High-Bandwidth Memory (HBM) and Advanced GPU Memory Systems
 
-> **First-time reader orientation:** High-bandwidth memory stacks dynamic random-access memory dies close to a processor and uses many package wires to provide wide aggregate bandwidth. Peak pin rate is only a ceiling: useful bandwidth also requires enough independent requests, balanced channels and banks, efficient transaction sizes, thermal headroom, and suitable address mapping.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); miss status holding register (MSHR); static random-access memory (SRAM);
-> dynamic random-access memory (DRAM); double data rate (DDR); error-correcting code (ECC); level-one cache (L1); last-level cache (LLC);
-> network on chip (NoC); quality of service (QoS); first come, first served (FCFS); Compute Express Link (CXL); Peripheral Component Interconnect Express (PCIe);
-> reliability, availability, and serviceability (RAS); program counter (PC); exclusive OR (XOR); non-uniform memory access (NUMA); service-level objective (SLO);
-> physical-layer interface (PHY); gigabyte (GB); terabyte (TB); gibibyte (GiB).
+**Why might adding memory channels leave bandwidth unchanged?**
 
-> **Prerequisites:** [DDR Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) (banks, timing, scheduling, refresh), [Memory Arrays and Technologies](../00_Design_Methodology/02_GPU_PPA_and_Physical_Implementation.md), and [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md).
-> **Hands off to:** [GPU Memory System](01_Coalescing_Caches_and_Shared_Memory.md), [NPU Tensor Tiling](../../03_NPU_Architecture/02_Mapping_and_Memory/01_Tensor_Tiling_and_Data_Movement.md), and package/thermal design.
+High-bandwidth memory stacks dynamic random-access memory dies close to a processor and uses many package wires to provide wide aggregate bandwidth. Peak pin rate is only a ceiling: useful bandwidth also requires enough independent requests, balanced channels and banks, efficient transaction sizes, thermal headroom, and suitable address mapping.
+
+> **Prerequisites** · [DDR Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) (banks, timing, scheduling, refresh), [Memory Arrays and Technologies](../00_Design_Methodology/02_GPU_PPA_and_Physical_Implementation.md), and [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
-High Bandwidth Memory (HBM) does not make one memory access magically fast. It replaces a small number of very fast off-package channels with many wide, lower-frequency channels connected through dense package wiring and through-silicon vias. The architectural gain is **parallel bandwidth and energy/bit**; the price is package complexity, capacity, thermal coupling, and traffic-management discipline.
+High Bandwidth Memory (HBM) does not make one memory access magically fast. It replaces a few very fast off-package channels with many wide, lower-frequency channels connected through dense package wiring and through-silicon vias. The architectural gain is **parallel bandwidth and energy/bit**; the price is package complexity, capacity, thermal coupling, and traffic-management discipline.
 
 ```mermaid
 flowchart TD
@@ -199,15 +196,9 @@ sequenceDiagram
 
 `PRECHARGE` closes an open row and restores the bitline reference; `ACTIVATE` opens a row into the bank's sense amplifiers; `READ` selects columns from that open row. The timing names are elapsed guards: $t_{RAS}$ protects restore before precharge, $t_{RP}$ covers precharge, and $t_{RCD}$ covers activation-to-column delay. A row hit skips precharge and activation, which is why FR-FCFS values it; a row miss pays them but must still receive bounded service.
 
-```wavedrom
-{ "signal": [
-  { "name": "CK",      "wave": "p............." },
-  { "name": "CMD",     "wave": "x3..4...5....x", "data": ["PRE", "ACT", "READ"] },
-  { "name": "BANK_OK", "wave": "01............" },
-  { "name": "DQ",      "wave": "x..........3.x", "data": ["read burst"] },
-  { "name": "RESP",    "wave": "0...........10" }
-], "head": { "text": "Qualitative HBM row-conflict read: scheduling guards precede data and corrected response" } }
-```
+![Qualitative HBM row-conflict read: scheduling guards precede data and corrected response](../../../figures/timing/034-hbm-and-advanced-memory-systems.svg)
+
+Qualitative HBM row-conflict read: scheduling guards precede data and corrected response
 
 The waveform is qualitative; exact cycles depend on the HBM generation and speed bin. Refresh can hold `BANK_OK` low before `PRE/ACT`, and a thermal controller can reduce command/data opportunities or lower the interface rate. ECC checking sits after the burst; a correctable error may add decode/correction latency, while an uncorrectable error returns poison/fault status instead of silently releasing normal data.
 
@@ -437,7 +428,7 @@ Useful achieved bandwidth is `architectural payload bytes / elapsed time`; raw b
 
 Verification should replay the §5.1 trace under row hit, row miss, refresh collision, correctable error, retry, poison, and thermal state changes. Assert that command guards are never violated, every accepted request terminates exactly once with data or a defined error, age/QoS rules guarantee required progress, refresh deadlines are met, and remapping never aliases two physical locations into one architectural address.
 
-## 12. Numbers to remember
+## 12. Estimates and design rules
 
 - HBM's primary advantage is aggregate bandwidth and energy/bit, not cache-like random latency.
 - Achieved bandwidth is peak multiplied by command, locality, turnaround, refresh, balance, and thermal efficiencies.
@@ -472,6 +463,44 @@ About 938 independent transactions must exist system-wide; queue/credit sizing n
 ### Problem 3 — migration break-even
 
 Moving a 2 GiB region at effective 200 GB/s costs about 10.7 ms one way ($2\ \text{GiB}/200\ \text{GB/s}$), ignoring contention. If HBM saves 2 ms per subsequent iteration, break-even is $10.7/2\approx5.4$, so at least six iterations are needed just to recover copy time; dirty writeback and service interference raise the threshold.
+
+## Design check
+
+Plot requests by channel and outstanding depth. A stride can concentrate requests on one channel, while a dependency chain may fail to keep even one busy.
+
+**Read next**
+
+- [GPU Memory System](01_Coalescing_Caches_and_Shared_Memory.md)
+- [NPU Tensor Tiling](../../03_NPU_Architecture/02_Mapping_and_Memory/01_Tensor_Tiling_and_Data_Movement.md), and package/thermal design
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CPU | central processing unit |
+| CXL | Compute Express Link |
+| DDR | double data rate |
+| DRAM | dynamic random-access memory |
+| ECC | error-correcting code |
+| FCFS | first come, first served |
+| GB | gigabyte |
+| GiB | gibibyte |
+| GPU | graphics processing unit |
+| L1 | level-one cache |
+| LLC | last-level cache |
+| MSHR | miss status holding register |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| NUMA | non-uniform memory access |
+| PC | program counter |
+| PCIe | Peripheral Component Interconnect Express |
+| PHY | physical-layer interface |
+| QoS | quality of service |
+| RAS | reliability, availability, and serviceability |
+| SLO | service-level objective |
+| SRAM | static random-access memory |
+| TB | terabyte |
+| XOR | exclusive OR |
 
 ## Cross-references
 

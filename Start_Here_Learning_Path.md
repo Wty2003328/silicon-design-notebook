@@ -1,33 +1,31 @@
-# Start Here — the Learning Path from a Digital-Design Course to Chip Design
+# Start here · From a gate to a design review
 
-> **Prerequisites:** one undergraduate digital-design course. Concretely: Boolean algebra, Karnaugh maps, combinational and sequential logic, finite-state machines (FSMs), and enough Verilog or VHDL to have simulated a counter. Nothing else.
-> **Hands off to:** every other page. This one tells you which order to read them in, what to build after each block of reading, and how to know you actually learned it.
-> **Companions:** [Concept Dependency Map](Concept_Dependency_Map.md) (which idea requires which), [Glossary](Glossary.md) (every acronym, defined once), [Chip Design Flow Overview](Chip_Design_Flow_Overview.md) (the flow this path walks).
+[Home](README.md) · [Subject index](Index.md) · [How the tools work](Tool_Theory.md) · [Glossary](Glossary.md)
 
----
+## 0. Your first assignment
 
-## 0. Why this page exists
+A receiver stalls for one cycle. Its upstream neighbor needs to keep running without a long wire carrying readiness back through the chip. What state must you add, and how will you know it works?
 
-This notebook contains roughly two hundred pages written at the depth a working engineer or a researcher needs. That depth is the point, and it is also a wall. A reader who opens [Out-of-Order Execution](01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) first will meet a register alias table, a physical register file, and a reorder buffer in the first two paragraphs and conclude — wrongly — that the material is beyond them. It is not beyond them. It is *downstream* of about six things they have not read yet.
+If you can read a truth table and have simulated a counter, start below. If the word *register* is new, begin with [gates and state](00_Fundamentals/02_Logic_Building_Blocks.md) §4. Work through the figures on paper before running a tool.
 
-The gap between "I passed digital logic" and "I can design digital hardware" is not a gap in intelligence or in effort. It is a gap in **which constraints you have been allowed to ignore.** A digital-design course hands you a world where gates are free, wires are instantaneous, clocks are perfect, area is unbounded, power does not exist, manufacturing always works, and the only question is whether the truth table is right. Every one of those is false in silicon, and each falsehood generates an entire discipline: timing analysis, physical design, power architecture, design-for-test, signoff, reliability. **The whole of chip design is the systematic removal of the simplifications your first course made.**
+| Step | Read only this part first | Produce |
+|---|---|---|
+| 1 · Follow a transition | [CMOS](00_Fundamentals/01_CMOS_Fundamentals.md) §§2–4 and [logic](00_Fundamentals/02_Logic_Building_Blocks.md) §§4 and 9 | Sketch a register, its load and the time it needs to settle. |
+| 2 · Specify a transfer | [Flow control](03_Frontend_RTL_and_Verification/15_Flow_Control_and_FIFOs.md) §§1–2 | Draw five edges with a stall and identify every accepted byte. |
+| 3 · Check your design | [First lab](lab/README.md) §§1–3 and [formal verification](03_Frontend_RTL_and_Verification/12_Formal_Verification.md) | Explain the queue invariant and find a counterexample after breaking spill capture. |
+| 4 · Read the netlist | [Logic synthesis](04_Synthesis/01_Synthesis_and_Optimization.md) §§1–5 | Explain 18 storage bits and why two gates can beat one on timing. |
+| 5 · Challenge closure | [Timing constraints](04_Synthesis/02_Constraints_SDC.md), [STA](06_Signoff/01_STA.md) §§1–3 and [the lab review](lab/README.md) | Calculate setup and hold separately. Identify which delays you would still need from layout. |
 
-So this page is not a table of contents. It is a **sequence of constraint removals**, ordered so that each one is motivated by a failure you can already understand at the time you meet it. Each stage below states what you must already be able to do, what constraint it removes, exactly which pages to read in which order, what to build with your hands, and a set of questions you must be able to answer without looking. If you cannot answer the exit questions, the next stage will not stick — that is not a moral judgment, it is how the dependency graph works.
+Continue with the five stages below. Each stage has a project and exit questions. Keep the [flow overview](Chip_Design_Flow_Overview.md) open to see who consumes your work. Specialize after you can explain how one change affects the next engineer’s inputs.
 
-Two honest warnings before you start. First, **the time estimates are for deliberate study, not for reading.** A page in this notebook takes two to four hours to actually absorb — meaning you re-derive its equations on paper and work its problems — versus twenty minutes to skim. Skimming produces the feeling of learning and none of it. Second, **nobody becomes expert in all of this.** The field has specialized into frontend design, verification, physical implementation, and architecture, and a strong engineer is deep in one and literate in the rest. The path below builds the literacy for everyone and then forks (§8). Expert means deep in one track *plus* able to reason about what your decisions cost the others — that second half is what this notebook exists for.
-
----
-
-## 1. What your course taught you, and the six lies it let you keep
-
-Every item in the left column is a true and useful abstraction. Every item in the right column is the reason a discipline exists. This table is the syllabus of the entire notebook, compressed.
+## 1. Six assumptions to revisit
 
 | What the course said | What silicon says | The discipline that resolves it | Where it is removed |
 |---|---|---|---|
 | A gate is a Boolean function. | A gate is a network of transistors with finite drive, input capacitance, threshold voltage, leakage, and a delay that depends on its load and on how fast its input arrived. | Circuit-level design and library characterization | [CMOS Fundamentals](00_Fundamentals/01_CMOS_Fundamentals.md), [Standard-Cell Libraries](04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) — Stage 0 |
 | Wires connect things. | Wires have resistance and capacitance, couple to their neighbors, dominate delay at advanced nodes, consume the routing resource that limits how dense your design can be, and fail by electromigration. | Physical design, signal integrity, extraction | [Physical Design](05_Backend_Physical_Design/01_Physical_Design.md), [Routing and Extraction](05_Backend_Physical_Design/06_Routing_and_Parasitic_Extraction.md) — Stage 2 |
-| The clock arrives everywhere at once. | The clock is a physical network with insertion delay, skew, jitter, and a power bill that is 20–35% of the chip's dynamic power for the network alone, and 35–50% once each flop's internal clock inverters are counted. Two flops in the same design see different clock edges. | Clock tree synthesis, static timing analysis | [Clock Tree Synthesis](05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md), [STA](06_Signoff/01_STA.md) — Stage 1–2 |
-| The design either works or it doesn't. | The design works at some voltages, temperatures, and process outcomes and not others; correctness is a claim over a space of corners, and it is *proved* by analysis rather than observed by simulation. | Corners, derating, signoff | [STA](06_Signoff/01_STA.md), [Signoff Orchestration](06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md) — Stage 2 |
+| The clock arrives everywhere at once. | Clock insertion, skew and jitter change the sampling interval. The clock network also consumes power when data is idle. | Clock tree synthesis and timing | [Clock trees](05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) and [STA](06_Signoff/01_STA.md) · Stages 1–2 |
+| The design either works or it doesn’t. | Timing and electrical limits depend on process, voltage, temperature and mode. The analysis covers the scenarios you actually model. | Corners and variation | [Signoff](06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md) · Stage 2 |
 | Area is a number in a report. | Area is money, and power is a thermal and battery constraint that is often *the* binding one; both are budgeted before a line of RTL is written. | PPA, power architecture | [Power Fundamentals](02_Power_and_Low_Power/01_Power_Fundamentals.md), [Low-Power Architecture](02_Power_and_Low_Power/03_Low_Power_Architecture_and_Domain_Partitioning.md) — Stage 0–3 |
 | If the testbench passes, you're done. | You cannot simulate your way to confidence on a design with $2^{10^6}$ states; you need coverage models, constrained randomization, assertions, formal proof, and a plan that says when you are allowed to stop. And after all that, the chip must still be *testable on a tester* after manufacture. | Verification methodology, DFT | [Verification Planning](03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md), [DFT and ATPG](06_Signoff/02_DFT_and_ATPG.md) — Stage 1–2 |
 
@@ -53,15 +51,7 @@ flowchart TD
     S3 -.-> X
 ```
 
-The solid arrows are hard dependencies: Stage 2's timing analysis is unintelligible without Stage 1's synchronous discipline, and Stage 3's PPA reasoning is guesswork without Stage 2's knowledge of what things actually cost. The dotted arrows are soft: the cross-cutting material in folder 08 and folder 02 should be interleaved, not deferred, because power and testability are decisions you make *while* designing, not after. The dotted arrow from Stage 0 is there because you install the open-source toolchain from [Design Methodology §13](08_Cross_Cutting_Engineering/03_Design_Methodology_and_EDA_Infrastructure.md) before the very first build project — the cross-cutting track starts on day one, it just deepens later.
-
-**Total elapsed time to the end of Stage 3, at 10–15 focused hours per week: roughly 13 to 19 months.** That is the honest number, and it is arithmetic rather than a guess: the hour column in every table below is derived from the target page's actual length at a stated rate, and §10 shows the sum. It went *up* at the last recalibration for one reason: the power track (folder 02) roughly tripled in length and gained two new pages — the power-gating circuit and sequence, and the runtime controller — so the rows that point at it now cost what they actually cost, and the two new pages had to be placed. It is faster with a job that forces daily practice, and slower without hands-on tool access. Nothing about this is a race — a person who spends two years and can derive every result is in a far better position than one who spends four months and recognizes vocabulary.
-
-**What "read this" means, now that there are 156 flow pages.** A path that implies you read all of them is a lie. The notebook is about 1.4 million words; at the rate in §10 that is 1,400 to 2,000 hours, and no working engineer has read their own reference cover to cover. So every reading list below is in two parts. The numbered rows are the **required core** — the material the next stage is genuinely not derivable without, and the only material the hour totals count. Each stage from 1 onward then ends with a **return when you need it** table: whole pages, or named sections of pages, that are fully part of the field and deliberately not part of the on-ramp. They carry their hours so you can see what they cost the day your work asks for them. Across the three shelves there are twenty distinct entries totalling 410–576 hours — more than any single stage — which is simply the shape of a reference as opposed to a curriculum.
-
-The rule for using the shelf is one sentence: **a shelf entry becomes required the moment a project, a job, or an interview makes it required, and not one day before.** Reading it early is not virtuous. It is the vocabulary-collecting failure of §11 wearing a more diligent-looking hat.
-
----
+Follow the solid arrows for the core sequence. Bring power, testability, security, safety and tooling into each relevant project. The return tables are references for specific design problems. The study times are planning estimates. Recalibrate them after your first project.
 
 ## 3. Stage 0 — Reconditioning: a gate is a circuit, a flop is a race
 
@@ -253,7 +243,7 @@ The rule for using the shelf is one sentence: **a shelf entry becomes required t
 
 **Why this stage exists.** Architecture is the discipline of choosing a structure before you can measure it, and then defending the choice with evidence. It is the most quantitative part of the field and the one most damaged by hand-waving. This notebook's architecture section is organized as four self-contained books — CPU, GPU, NPU, and SoC/chiplet — each of which owns its own workload definition, design-space exploration, PPA estimation, simulation methodology, and implementation blueprint. **Pick one book and go deep before sampling the others.** Reading all four shallowly produces vocabulary, not judgment.
 
-**A note on the hours below.** This stage used to be the one stage whose length was asserted rather than computed, on the grounds that it depends on which book you pick. That was true and it was also an evasion, and with the notebook at its present size it had stopped being defensible. The tables below are therefore costed like every other stage, with **the CPU book as the worked example**; the other three books have parallel structures and land within a few weeks of the same number. What genuinely does vary by book is the shelf at the end, and that is where the variation is now shown.
+**Planning.** Choose one architecture book for this stage. Use the other three as references when a comparison changes a design decision.
 
 **Read first, regardless of which book you pick:**
 
@@ -364,16 +354,10 @@ When you are ready to test yourself against questions rather than projects, the 
 
 ## 9. How to read a page in this notebook
 
-The pages are written to a fixed contract, and knowing the contract makes them much faster to read.
-
-Every substantive page follows the same derivation shape: **baseline → concrete trace → observed failure → derived mechanism → replay → cost → selection boundary → verification.** When you hit a mechanism you do not understand, the fix is almost always to back up to the *failure* that motivated it, because the mechanism is only meaningful as a repair. If a section reads as a list of options with no failure behind it, you have found a weak spot in the notebook — say so.
-
-Four habits make the difference between reading and learning:
-
-1. **Re-derive on paper.** When a page derives an inequality or an area formula, close it and reproduce the derivation. If you cannot, you did not read it; you recognized it.
-2. **Work the problems before reading the solutions.** Every substantive page ends with worked problems. They are the assessment, not the illustration.
-3. **Follow one cross-reference per page, immediately.** The "Cross-references" section at the bottom of every page names what is upstream and downstream of it. Following exactly one — not zero, not all of them — is what turns a set of pages into a connected graph in your head.
-4. **Keep a "numbers" file.** Every page has a *Numbers to memorize* table. FO4 delay, typical skew, IR-drop budget, mask cost, FIT rates. Engineers are trusted in proportion to their ability to sanity-check a claim in their head, and that ability is entirely built from a few dozen memorized magnitudes.
+1. **Commit to a prediction.** Answer the opening question in a sketch or a short calculation. Mark any assumed timing, capacity or operating condition.
+2. **Find the mechanism.** Trace one input to a state change. Change a single assumption until a different case appears.
+3. **Compare your reasoning.** Look for **Design check** near the end of the chapter. Explain any discrepancy before opening another topic.
+4. **Keep a record.** Save the design decision, units, baseline, tool inputs and result. Separate physical constants from process-specific estimates. Keep a failing trace with each fix.
 
 The [Concept Dependency Map](Concept_Dependency_Map.md) is the tool for the specific situation "I opened a page and it assumed something I don't know" — it will tell you exactly which upstream page owns that concept.
 
@@ -381,20 +365,18 @@ The [Concept Dependency Map](Concept_Dependency_Map.md) is the tool for the spec
 
 ## 10. Time and effort calibration
 
-**How the hour column was computed.** Every hour figure in Stages 0–3, and every figure on the three shelves, is derived rather than assigned: **1.0–1.4 hours per 1,000 words of the target page**, rounded to whole hours. That rate — roughly 700 to 1,000 words an hour — is what deliberate study costs on material this dense: you stop at each derivation and reproduce it, and you work the problems at the end. Skimming is three to five times faster and teaches approximately nothing, which is the whole argument of §11. Three consequences worth naming. First, **a page's hours track its length, not its glamour**: STA is short and central, Routing and Extraction is long and specialised, and the table says so. Second, where a row covers only part of a page the rate is applied to those sections only — that is now most of the newer rows (Stage 0 row 5; Stage 1 rows 6a and 12a; Stage 2 rows 17, 18, 19, and 21; Stage 3 rows 7, 11, and 19), because several recent pages are long enough that requiring all of one would be a lie about what the on-ramp needs. Third, **Stage 3 is now computed like the rest**, using the CPU book as the worked example; it used to be asserted on the grounds that its length varies by book, which was true and was also a way of not doing the arithmetic.
-
-The other thing this table is for is to be checkable. Nothing below is a feel: each stage's week figure is `(reading + building) ÷ 12`, the elapsed row is the sum of the four week figures, and the reading figures are the sums of the hour columns above. If you extend the notebook and do not update these, they stop being true, and a false number here is worse than no number.
+The planning ranges below assume 1.0–1.4 hours per thousand words plus project time. They predate some chapter revisions. Use them as a starting budget and measure your own progress against the exit questions.
 
 | Quantity | Realistic value | Why it matters |
 |---|---|---|
 | Deliberate study rate | 1.0–1.4 h per 1,000 words | Re-deriving and working problems, not skimming |
-| One median page (~5,700 words) | 6–8 hours | The rate applied to the typical page in this notebook |
+| Example page (5,700 words) | 6–8 hours | Apply your measured rate to the pages you choose |
 | Stage 0 | 80–111 h reading + 8–12 h building → **7–10 weeks** at 12 h/week | Removes the free-gate, free-wire assumption |
 | Stage 1 | 99–138 h reading + 35–50 h building → **11–16 weeks** | The two skills, design and verification, interleaved |
 | Stage 2 | 203–284 h reading + 35–50 h building → **20–28 weeks** | With Stage 3, one of the two largest blocks; also the highest-leverage. Split at the netlist into blocks 2A and 2B so that it has a usable midpoint |
 | Stage 3 | 198–276 h reading + 40–60 h building → **20–28 weeks** for one architecture book | Depth in one beats breadth in four. Costed on the CPU book; the other three land within a few weeks |
 | The three shelves | 410–576 h across twenty entries, **counted in none of the rows above** | Depth on demand. Reading it early is the failure mode of §11, not diligence |
-| Elapsed to end of Stage 3 | 58–82 weeks ≈ **13–19 months** at 10–15 h/week | The honest number, and it is the sum of the four stage rows above |
+| Through Stage 3 | About 58–82 weeks at 12 hours per week | A schedule for one path through the core projects |
 | First full OpenLane RTL-to-GDS run | 1–3 days including failures | The single most educational exercise in the notebook |
 | Ratio of verification to design engineers on a real chip | roughly 2:1 to 3:1 | Where the jobs are |
 | Fraction of an SoC's gates that are reused IP | 70–90% | Why integration is the senior skill |

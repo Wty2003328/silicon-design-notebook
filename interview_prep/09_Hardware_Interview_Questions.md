@@ -1,10 +1,14 @@
 # Hardware Interview Questions — Worked Problems and Snap Answers by Domain
 
-> Companion to [RTL_Coding_Questions](08_RTL_Coding_Questions.md) (live coding). This page: the *numeric* problems (timing, power, cache, FIFO (First-In First-Out) math) with full solutions, plus the snap-answer bank per domain. Sources for each derivation are linked per section.
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A link carries 128 bits per cycle at 500 MHz. What is its peak byte rate?**
+
+> Companion to [RTL Coding Questions](08_RTL_Coding_Questions.md) (live coding). This page: the *numeric* problems (timing, power, cache, FIFO (First-In First-Out) math) with full solutions, plus the snap-answer bank per domain. Sources for each derivation are linked per section.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Beyond RTL (Register-Transfer Level) coding, hardware loops test whether you can *compute* under pressure: a setup-slack number, a cache AMAT (Average Memory Access Time), a power saving, an MTBF (Mean Time Between Failures) exponent — and whether your one-sentence definitions are precise. This page drills both: each section opens with the standard worked problems (do them on paper), then the rapid-fire Q&A with the answers an interviewer is fishing for. Numbers are chosen to be representative of N5–N3-era designs.
 
@@ -63,7 +67,7 @@ Two-flop adds a full period (500 ps) of resolution: $e^{(850/15)} = e^{56.7} \ap
 - **Why can't you synchronize a multi-bit bus with 2FF per bit?** Bits resolve independently → mixed old/new word. Use gray (unit-distance counters only), req/ack + quasi-static data, or async FIFO.
 - **Convergence/fan-in rule:** two separately-synchronized signals re-converging in logic can be skewed by a cycle → never combine synchronizer outputs combinationally without a qualifier.
 - **What does a CDC tool actually check?** Structural: every crossing has a recognized scheme; glitch sources feeding sync (comb logic before sync FF is illegal); reconvergence; gray-coding on multi-bit; reset domain crossings (the 2025+ added focus — RDC).
-- Full schemes: [Async_Design_and_CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md); pulse/toggle code in [RTL_Coding_Questions](08_RTL_Coding_Questions.md) §9.
+- Full schemes: [Async Design and CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md); pulse/toggle code in [RTL Coding Questions](08_RTL_Coding_Questions.md) §9.
 
 ---
 
@@ -83,7 +87,7 @@ Energy/task ∝ $CV^2$ (f cancels for fixed work): $(0.55/0.75)^2 = 0.54$ → **
 
 **P3 — clock gating.** Clock tree = 30% of block dynamic power; gating achieves 85% idle coverage on a block idle 60% of the time. Saving?
 
-Clock-tree saving = 0.30 × 0.60 × 0.85 ≈ 15.3% of block dynamic power; plus downstream flop-internal clock power and killed datapath toggles (often another ~5–10%). Cheapest power knob in the book — and why ICG (Integrated Clock Gating) insertion is automatic in synthesis ([Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md)).
+Clock-tree saving = 0.30 × 0.60 × 0.85 ≈ 15.3% of block dynamic power; plus downstream flop-internal clock power and killed datapath toggles (often another ~5–10%). Cheapest power knob in the book — and why ICG (Integrated Clock Gating) insertion is automatic in synthesis ([Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md)).
 
 ### 3.2 Snap answers
 
@@ -106,15 +110,15 @@ $$
 
 Follow-up they always add: which helps more, halving L1 miss rate or halving memory latency? Halve L1 miss: 4 + 0.025×38 = 4.95. Halve mem: 4 + 0.05×26 = 5.3. **L1 miss rate wins here** — run the numbers, don't intuit.
 
-**P2 — cache geometry from address bits.** 64 KiB, 4-way, 64 B lines, 48-bit PA: offset = log2(64) = 6 b; sets = 64Ki/(4×64) = 256 → index 8 b; tag = 48−14 = 34 b. Tag SRAM (Static Random-Access Memory) ≈ sets × ways × (34 + state ~3 b) ≈ 256×4×37 b ≈ 4.6 KiB. **VIPT (Virtually-Indexed Physically-Tagged) constraint:** index+offset (14 b) > 12-bit page offset → 2 bits of index are virtual → alias risk: forbid (page coloring), or restrict to ≤ 4 KiB/way (way size ≤ page size), or dual-lookup. This exact trap appears constantly ([TLB_and_Virtual_Memory](../01_Architecture_and_PPA/01_CPU_Architecture/05_Virtual_Memory/01_TLB_and_Virtual_Memory.md)).
+**P2 — cache geometry from address bits.** 64 KiB, 4-way, 64 B lines, 48-bit PA: offset = log2(64) = 6 b; sets = 64Ki/(4×64) = 256 → index 8 b; tag = 48−14 = 34 b. Tag SRAM (Static Random-Access Memory) ≈ sets × ways × (34 + state ~3 b) ≈ 256×4×37 b ≈ 4.6 KiB. **VIPT (Virtually-Indexed Physically-Tagged) constraint:** index+offset (14 b) > 12-bit page offset → 2 bits of index are virtual → alias risk: forbid (page coloring), or restrict to ≤ 4 KiB/way (way size ≤ page size), or dual-lookup. This exact trap appears constantly ([TLB and Virtual Memory](../01_Architecture_and_PPA/01_CPU_Architecture/05_Virtual_Memory/01_TLB_and_Virtual_Memory.md)).
 
-**P3 — speedup accounting.** 5-stage in-order, CPI (Cycles Per Instruction) contributions: base 1.0 + 0.25 load-use×1 + branch: 18% branches, 70% predicted, 3-cycle flush. CPI = 1 + 0.25 + 0.18×0.3×3 = 1.41. Doubling predictor accuracy to 85%: CPI = 1 + 0.25 + 0.081 = 1.33 → 6% perf. Now they ask: why does the same predictor change matter ~3× more on a 14-stage OoO (Out-of-Order)? Deeper flush (≈14–20 cycles) and wider issue multiply the lost-slot cost: 0.18×0.15×16×(IPC 4, i.e. 4 instructions per cycle) — misprediction cost scales with width × depth ([Branch_Prediction_Deep_Dive](../01_Architecture_and_PPA/01_CPU_Architecture/02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md)).
+**P3 — speedup accounting.** 5-stage in-order, CPI (Cycles Per Instruction) contributions: base 1.0 + 0.25 load-use×1 + branch: 18% branches, 70% predicted, 3-cycle flush. CPI = 1 + 0.25 + 0.18×0.3×3 = 1.41. Doubling predictor accuracy to 85%: CPI = 1 + 0.25 + 0.081 = 1.33 → 6% perf. Now they ask: why does the same predictor change matter ~3× more on a 14-stage OoO (Out-of-Order)? Deeper flush (≈14–20 cycles) and wider issue multiply the lost-slot cost: 0.18×0.15×16×(IPC 4, i.e. 4 instructions per cycle) — misprediction cost scales with width × depth ([Branch Prediction Deep Dive](../01_Architecture_and_PPA/01_CPU_Architecture/02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md)).
 
 ### 4.2 Snap answers
 
-- **ROB (Reorder Buffer) vs issue queue:** ROB = in-order retirement window (precise exceptions, rename reclaim); IQ = out-of-order wakeup/select window. Sizes decouple: ROB ~300+, IQ ~100− because IQ is CAM (content-addressable-memory)-expensive per entry ([OoO_Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md)).
+- **ROB (Reorder Buffer) vs issue queue:** ROB = in-order retirement window (precise exceptions, rename reclaim); IQ = out-of-order wakeup/select window. Sizes decouple: ROB ~300+, IQ ~100− because IQ is CAM (content-addressable-memory)-expensive per entry ([OoO Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md)).
 - **Why physical register file rename over ROB-value rename?** Values written once, read from one place; no retirement copy; supports wide machines — cost: free-list management and a level of indirection.
-- **MESI (Modified/Exclusive/Shared/Invalid): why is E worth it?** Silent E→M on private write (no bus transaction) — the common single-threaded case writes without coherence traffic ([Cache_Microarchitecture](../01_Architecture_and_PPA/01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md), [ACE_and_CHI](../01_Architecture_and_PPA/01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md)).
+- **MESI (Modified/Exclusive/Shared/Invalid): why is E worth it?** Silent E→M on private write (no bus transaction) — the common single-threaded case writes without coherence traffic ([Cache Microarchitecture](../01_Architecture_and_PPA/01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md), [ACE and CHI](../01_Architecture_and_PPA/01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md)).
 - **Store-to-load forwarding hazard:** load must check older stores in LSQ (load-store queue; address overlap, partial overlap → stall or replay); memory disambiguation prediction (e.g., store-set) lets loads bypass *predicted-independent* stores with replay on violation.
 - **Inclusive vs exclusive LLC (Last-Level Cache):** inclusive = snoop filter for free, wastes capacity (duplicates), back-invalidation pathology; exclusive = max capacity, needs separate snoop filter — the AMD/Intel historical split.
 
@@ -132,13 +136,13 @@ Follow-up they always add: which helps more, halving L1 miss rate or halving mem
 4. **RTL micro-restructure**: balance the cone (move logic across the register), retime — days + reverify.
 5. **Pipeline stage / spec change**: the honest answer when 80 ps is really 300 ps at the next corner — weeks, architecture sign-off.
 
-Naming the *verification cost* of each rung is what separates senior answers ([Synthesis_and_Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md), [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md)).
+Naming the *verification cost* of each rung is what separates senior answers ([Synthesis and Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md), [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md)).
 
 ### 5.2 Snap answers
 
 - **Why does the tool report 0 violations at synthesis and hundreds at PnR (Place-and-Route)?** Synthesis timed with wireload/virtual route; PnR has real RC (resistance-capacitance) + congestion detours + CTS skew + SI (signal integrity). Synthesis numbers are a *promissory note*.
-- **Scan insertion's timing cost:** mux in front of every D pin (one mux delay on all reg-reg paths) + hold fixing on scan chains; ~2–5% area ([DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md)).
-- **LEC (Logic Equivalence Checking) vs simulation:** equivalence checking proves netlist ≡ RTL for all inputs (combinational induction over mapped state points) — no vectors; required after every netlist surgery (scan, CTS buffers, ECO (Engineering Change Order)) ([Formal_Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md)).
+- **Scan insertion's timing cost:** mux in front of every D pin (one mux delay on all reg-reg paths) + hold fixing on scan chains; ~2–5% area ([DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md)).
+- **LEC (Logic Equivalence Checking) vs simulation:** equivalence checking proves netlist ≡ RTL for all inputs (combinational induction over mapped state points) — no vectors; required after every netlist surgery (scan, CTS buffers, ECO (Engineering Change Order)) ([Formal Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md)).
 - **Antenna violation in one line:** charge collected on long metal during etch discharges through thin gate oxide — fixed by layer-hopping or antenna diodes; purely a manufacturing-flow effect, invisible in RTL.
 
 ---
@@ -147,8 +151,8 @@ Naming the *verification cost* of each rung is what separates senior answers ([S
 
 ### 6.1 Snap answers
 
-- **Directed vs constrained-random economics:** directed = linear effort per scenario, CR = front-loaded env cost then coverage-per-cycle compounding; the crossover argument is *the* verification-strategy interview ([Verification_Planning_and_Coverage_Closure](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md), [UVM_Methodology](../03_Frontend_RTL_and_Verification/10_UVM_Methodology.md)).
-- **When formal over simulation:** control-dominated, bounded-state, completeness-critical: arbiters (starvation), FIFOs (no overflow), CDC structure, register access policies, security/lockstep — exhaustive where sim samples ([Formal_Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md)).
+- **Directed vs constrained-random economics:** directed = linear effort per scenario, CR = front-loaded env cost then coverage-per-cycle compounding; the crossover argument is *the* verification-strategy interview ([Verification Planning and Coverage Closure](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md), [UVM Methodology](../03_Frontend_RTL_and_Verification/10_UVM_Methodology.md)).
+- **When formal over simulation:** control-dominated, bounded-state, completeness-critical: arbiters (starvation), FIFOs (no overflow), CDC structure, register access policies, security/lockstep — exhaustive where sim samples ([Formal Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md)).
 - **Coverage closure ≠ done:** code+functional coverage at 100% with a wrong/missing covergroup still ships bugs; review coverage *model* against spec, not just the percentage.
 - **"Your test passes but the bug exists" — name mechanisms:** checker disabled/X-optimism masking, scoreboard compares only fields that match, assertion off during reset window where bug fires, seed luck — the question tests epistemic humility about green dashboards.
 
@@ -165,7 +169,7 @@ assert property (p_handshake);
 cover property (@(posedge clk) $rose(req) ##8 $rose(gnt)); // boundary hit
 ```
 
-Talking points: `throughout` for the hold condition, `disable iff` reset semantics, antecedent-vacuity (cover the trigger!), and the matching `cover` for the boundary case ([Assertions_and_Coverage](../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md)).
+Talking points: `throughout` for the hold condition, `disable iff` reset semantics, antecedent-vacuity (cover the trigger!), and the matching `cover` for the boundary case ([Assertions and Coverage](../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md)).
 
 ---
 
@@ -173,10 +177,10 @@ Talking points: `throughout` for the hold condition, `disable iff` reset semanti
 
 For each, the expected skeleton — practice narrating these:
 
-1. **Design a 4-master memory arbiter with QoS (Quality of Service).** Clarify: latency vs bandwidth guarantees? → per-master req FIFOs, weighted-RR (weighted round-robin) credit arbiter + aging promotion (no starvation), grant pipelining (hide arbitration behind data), backpressure story, then: how weights map to bandwidth fractions, worst-case latency bound proof ([Network_on_Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) §6 QoS logic).
-2. **Design the fetch stage of a 2-wide CPU.** `I$` + ITLB (instruction translation-lookaside buffer) lookup, BTB/RAS/predictor in parallel, fetch-buffer decoupling, misalignment across cache lines, redirect plumbing and bubble math ([Branch_Prediction_Deep_Dive](../01_Architecture_and_PPA/01_CPU_Architecture/02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md) §fetch).
-3. **Design a DMA (Direct Memory Access) engine.** Descriptor format (linked list), prefetch of next descriptor during current transfer, outstanding-read tracking (tags), reorder buffer or strict-order choice, completion interrupts + write-coalescing, error/abort semantics, AXI (Advanced eXtensible Interface) burst legality (4 KB) ([AHB_AXI_APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md)).
-4. **Size and design an L2 prefetcher.** Stream detection (delta-correlation), training table geometry, throttling by accuracy/bandwidth headroom, page-boundary stop, interaction with MSHR (Miss Status Holding Register) occupancy ([Cache_Microarchitecture](../01_Architecture_and_PPA/01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md)).
+1. **Design a 4-master memory arbiter with QoS (Quality of Service).** Clarify: latency vs bandwidth guarantees? → per-master req FIFOs, weighted-RR (weighted round-robin) credit arbiter + aging promotion (no starvation), grant pipelining (hide arbitration behind data), backpressure story, then: how weights map to bandwidth fractions, worst-case latency bound proof ([Network on Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) §6 QoS logic).
+2. **Design the fetch stage of a 2-wide CPU.** `I$` + ITLB (instruction translation-lookaside buffer) lookup, BTB/RAS/predictor in parallel, fetch-buffer decoupling, misalignment across cache lines, redirect plumbing and bubble math ([Branch Prediction Deep Dive](../01_Architecture_and_PPA/01_CPU_Architecture/02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md) §fetch).
+3. **Design a DMA (Direct Memory Access) engine.** Descriptor format (linked list), prefetch of next descriptor during current transfer, outstanding-read tracking (tags), reorder buffer or strict-order choice, completion interrupts + write-coalescing, error/abort semantics, AXI (Advanced eXtensible Interface) burst legality (4 KB) ([AHB AXI APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md)).
+4. **Size and design an L2 prefetcher.** Stream detection (delta-correlation), training table geometry, throttling by accuracy/bandwidth headroom, page-boundary stop, interaction with MSHR (Miss Status Holding Register) occupancy ([Cache Microarchitecture](../01_Architecture_and_PPA/01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md)).
 
 The grading axis is identical in all four: **clarify constraints → block diagram → the one hard sub-problem in depth → verification plan unprompted.**
 
@@ -201,10 +205,14 @@ The grading axis is identical in all four: **clarify constraints → block diagr
 
 ---
 
+## Design check
+
+Sixteen bytes per cycle times 500 million cycles per second gives 8 GB/s. Multiply by the fraction of useful transfers for delivered throughput.
+
 ## Cross-references
 
-- Live-coding companion: [RTL_Coding_Questions](08_RTL_Coding_Questions.md).
-- Per-domain depth: [STA](../06_Signoff/01_STA.md), [Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md), [OoO_Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md), [Cache_Microarchitecture](../01_Architecture_and_PPA/01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md), [Async_Design_and_CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md), [UVM_Methodology](../03_Frontend_RTL_and_Verification/10_UVM_Methodology.md), [Formal_Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md).
+- Live-coding companion: [RTL Coding Questions](08_RTL_Coding_Questions.md).
+- Per-domain depth: [STA](../06_Signoff/01_STA.md), [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md), [OoO Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md), [Cache Microarchitecture](../01_Architecture_and_PPA/01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md), [Async Design and CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md), [UVM Methodology](../03_Frontend_RTL_and_Verification/10_UVM_Methodology.md), [Formal Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md).
 - AI-systems counterpart (*Common Interview Questions*, *System Design Interview*): companion AI-infra notebook.
 
 ---

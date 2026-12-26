@@ -1,10 +1,10 @@
 # CPU Implementation Blueprints
 
-> **Abbreviation key:** central processing unit (CPU); register-transfer level (RTL).
+[Architecture](../../00_Index.md) · [First chapter](01_Frontend_and_Execution_Core_Implementation_Blueprint.md) · [How the tools work](../../../Tool_Theory.md)
 
 These chapters turn the CPU mechanisms in the preceding subdomains into reviewable implementation specifications. They do not prescribe register-transfer level (RTL) code. Instead, they identify every architectural contract, state owner, interface, resource-sizing rule, policy choice, invariant, verification obligation, and bring-up gate needed to design an original implementation.
 
-> **Prerequisites:** read [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md), [Out-of-Order Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md), [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md), and [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md). The blueprints integrate those explanations rather than replacing them.
+> **Prerequisites** · read [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md), [Out-of-Order Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md), [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md), and [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md). The blueprints integrate those explanations rather than replacing them.
 
 | Order | Blueprint | Deliverable the reader should be able to produce |
 |---:|---|---|
@@ -17,3 +17,10 @@ The completion criterion is not “the concept is familiar.” It is: **could yo
 ---
 
 ← [CPU Architecture](../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CPU | central processing unit |
+| RTL | register-transfer level |

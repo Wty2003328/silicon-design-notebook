@@ -1,5 +1,7 @@
 # NPU Implementation Blueprints
 
+[Architecture](../../00_Index.md) · [First chapter](01_Graph_Compiler_and_Execution_Array_Implementation_Blueprint.md) · [How the tools work](../../../Tool_Theory.md)
+
 A neural processing unit (NPU) is not only a multiply-accumulate array. It is a compiler-visible execution machine whose performance depends on graph legality, tiling, dataflow, local-memory lifetime, direct-memory-access scheduling, and runtime admission. These blueprints define those layers well enough to reconstruct an original design without prescribing source code.
 
 | Order | Blueprint | Reconstruction outcome |

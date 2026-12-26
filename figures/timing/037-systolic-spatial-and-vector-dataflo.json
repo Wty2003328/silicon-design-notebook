@@ -1,0 +1,56 @@
+{
+  "signal": [
+    {
+      "name": "clock",
+      "wave": "p...."
+    },
+    {
+      "name": "A row 0 in",
+      "wave": "==xxx",
+      "data": [
+        "a00",
+        "a01"
+      ]
+    },
+    {
+      "name": "A row 1 in",
+      "wave": "x==xx",
+      "data": [
+        "a10",
+        "a11"
+      ]
+    },
+    {
+      "name": "B col 0 in",
+      "wave": "==xxx",
+      "data": [
+        "b00",
+        "b10"
+      ]
+    },
+    {
+      "name": "B col 1 in",
+      "wave": "x==xx",
+      "data": [
+        "b01",
+        "b11"
+      ]
+    },
+    {
+      "name": "PE00 useful",
+      "wave": "11xxx"
+    },
+    {
+      "name": "PE01 useful",
+      "wave": "x11xx"
+    },
+    {
+      "name": "PE10 useful",
+      "wave": "x11xx"
+    },
+    {
+      "name": "PE11 useful",
+      "wave": "xx11x"
+    }
+  ]
+}

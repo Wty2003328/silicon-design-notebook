@@ -1,17 +1,20 @@
 # Clock Tree Synthesis — manufacturing the timing reference the whole design is measured against
 
-> **Prerequisites:** [Placement_Legalization_and_Optimization](04_Placement_Legalization_and_Optimization.md) (the legalized flop locations CTS clusters over, and why register clustering decides whether a low-skew tree is buildable), [PLL_DLL_and_Clock_Distribution](../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md) (where the clock comes from, its jitter, and the H-tree/spine/mesh menu), [STA](../06_Signoff/01_STA.md) (setup/hold inequalities, signed skew, uncertainty, CPPR — used here, not re-derived).
-> **Hands off to:** [Routing_and_Parasitic_Extraction](06_Routing_and_Parasitic_Extraction.md) (clock nets route first, with non-default rules and shields, then become extracted RC), [STA](../06_Signoff/01_STA.md) (the propagated clock network and per-path skew signoff measures every path against), [Signoff_Orchestration_ECO_and_Tapeout_Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md) (the hold ECO stream that begins here).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Delaying the capture clock by 30 ps helps one path. Where else must you check?**
+
+> **Prerequisites** · [Placement Legalization and Optimization](04_Placement_Legalization_and_Optimization.md) (the legalized flop locations CTS clusters over, and why register clustering decides whether a low-skew tree is buildable), [PLL DLL and Clock Distribution](../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md) (where the clock comes from, its jitter, and the H-tree/spine/mesh menu), [STA](../06_Signoff/01_STA.md) (setup/hold inequalities, signed skew, uncertainty, CPPR — used here, not re-derived).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Every timing number the flow has produced so far rests on a fiction: the **clock is ideal**. Synthesis, floorplanning, and placement all assume a net reaching a few hundred thousand flip-flop clock pins at the same instant, with zero delay, zero transition time, and zero power. No such net exists — the clock-pin capacitance alone on a 200,000-flop block is a couple of hundred picofarads.
 
 **Clock tree synthesis (CTS)** replaces that fiction with a physical network of buffers, inverters, and wires, then tells static timing analysis (STA) the truth about it. Three things change at once. Skew stops being a lump of guessed margin and becomes an explicit, signed, per-path quantity. **Hold timing becomes real for the first time** — before CTS, hold slack is computed against a skew of zero that nobody believes, so fixing it is guaranteed waste. And a network that did not exist a minute ago becomes the largest single consumer of dynamic power on the die.
 
-Treating CTS as "run the tool, check the skew number" ships three defects downstream: an over-deep tree costing every path 20–40 ps of on-chip-variation pessimism; tens of thousands of hold violations arriving at routing as an area and congestion problem; and a clock burning 45 % of block dynamic power — ten points past the top of the normal 20–35 % band of §11 — because the gating sits at the leaves instead of the trunk. This page owns the *implementation*. Topology selection is derived in [PLL_DLL_and_Clock_Distribution](../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md) §7, the zero-skew merge geometry in [Physical_Design](01_Physical_Design.md) §4.2, the slack algebra and CPPR in [STA](../06_Signoff/01_STA.md) §3–§4.
+Treating CTS as "run the tool, check the skew number" ships three defects downstream: an over-deep tree costing every path 20–40 ps of on-chip-variation pessimism; tens of thousands of hold violations arriving at routing as an area and congestion problem; and a clock burning 45 % of block dynamic power — ten points past the top of the normal 20–35 % band of §11 — because the gating sits at the leaves instead of the trunk. This page owns the *implementation*. Topology selection is derived in [PLL DLL and Clock Distribution](../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md) §7, the zero-skew merge geometry in [Physical Design](01_Physical_Design.md) §4.2, the slack algebra and CPPR in [STA](../06_Signoff/01_STA.md) §3–§4.
 
 ```mermaid
 %%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 45, "htmlLabels": false}}}%%
@@ -35,7 +38,7 @@ The contract: everything before `PROP` operates on a *model* of clock arrival, e
 
 ## 1. Ideal to propagated: exactly what changes in the inequalities
 
-Before CTS the clock is three constraint lines and nothing physical (semantics in [Constraints_SDC](../04_Synthesis/02_Constraints_SDC.md)):
+Before CTS the clock is three constraint lines and nothing physical (semantics in [Constraints SDC](../04_Synthesis/02_Constraints_SDC.md)):
 
 ```tcl
 create_clock -name CLK -period 0.800 [get_ports clk_in]
@@ -80,27 +83,17 @@ set_clock_routing_rules -rule CLK_2W2S -min_routing_layer M5 -max_routing_layer 
 
 **Maximum transition** is bounded far tighter for clocks (5–10 % of period) than for data (15–20 %), for four physical reasons. *Delay sensitivity*: cell delay is a 2-D function of input slew and load with a steep $\partial(\text{delay})/\partial(\text{slew})$ slope in the slow-slew region, so branches with 90 ps and 40 ps input slews track each other badly across corners even when they match nominally — slow clock slews **convert process variation into skew**. *Short-circuit power*: while the clock input sits between $V_{th,n}$ and $V_{DD}-|V_{th,p}|$ both devices of the receiving inverter conduct, and every flop pays that crowbar current every cycle. *Duty-cycle distortion*, which accumulates faster with slow edges — a clock drifted to 44/56 halves the margin of every half-cycle or dual-edge structure. *Noise immunity*: a slow edge lingers where a crosstalk pulse can push it across the switching threshold.
 
-**Why inverters, and why *these* inverters.** A logic inverter is sized for logical effort, not equal $t_{plh}$ and $t_{phl}$; a *clock* inverter has its PMOS/NMOS ratio tuned so rise and fall match within a few percent, because unequal rise/fall stretches the high phase a few ps *per stage* and ten levels of that is tens of ps of duty-cycle error ([Standard_Cell_Libraries_and_Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md)). Inverters beat buffers on three counts: finer delay granularity, tuned per stage rather than per fixed internal pair; **first-order rise/fall cancellation**, since an edge stretched by stage $n$'s slow fall is squeezed by stage $n{+}1$'s slow rise, so an even-length inverter chain self-corrects duty cycle while pre-paired buffers cannot; and less area and delay, since a buffer always pays two stages. The cost is polarity bookkeeping — an even inversion count must reach every sink. Ultra-low-$V_{th}$ (ULVT) cells are excluded, the tree being the one structure instantiated thousands of times and never switched off; high-$V_{th}$ (HVT) clock cells are sometimes allowed deliberately, as slow delay elements for balancing (§4).
+**Why inverters, and why *these* inverters.** A logic inverter is sized for logical effort, not equal $t_{plh}$ and $t_{phl}$; a *clock* inverter has its PMOS/NMOS ratio tuned so rise and fall match within a few percent, because unequal rise/fall stretches the high phase a few ps *per stage* and ten levels of that is tens of ps of duty-cycle error ([Standard Cell Libraries and Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md)). Inverters beat buffers on three counts: finer delay granularity, tuned per stage rather than per fixed internal pair; **first-order rise/fall cancellation**, since an edge stretched by stage $n$'s slow fall is squeezed by stage $n{+}1$'s slow rise, so an even-length inverter chain self-corrects duty cycle while pre-paired buffers cannot; and less area and delay, since a buffer always pays two stages. The cost is polarity bookkeeping — an even inversion count must reach every sink. Ultra-low-$V_{th}$ (ULVT) cells are excluded, the tree being the one structure instantiated thousands of times and never switched off; high-$V_{th}$ (HVT) clock cells are sometimes allowed deliberately, as slow delay elements for balancing (§4).
 
 ### 2.1 Non-default routing rules, quantified
 
 Clock nets get a **non-default rule (NDR)**: double width, double spacing, sometimes grounded **shields**. The object being modeled is a driven distributed-RC line:
 
-```tikz
-\begin{document}
-\begin{circuitikz}[scale=0.9]
-  \node[not port] (inv) at (0,0) {};
-  \draw (inv.in) -- ++(-1.2,0) node[left]{CLK};
-  \draw (inv.out) to[R, l=$rL/2$] (3.4,0) to[R, l=$rL/2$] (6.8,0);
-  \draw (3.4,0) to[C, l_=$cL$] (3.4,-1.8) node[ground]{};
-  \draw (6.8,0) to[C, l_=$C_L$] (6.8,-1.8) node[ground]{};
-\end{circuitikz}
-\end{document}
-```
+![Clock inverter driving a distributed load](../figures/circuits/clock-wire.png)
 
-The contract: the driver's output resistance sits in series with the wire's distributed $rL$ and $cL$, terminated in sink load $C_L$, and wire delay is $\approx\tfrac{1}{2}RC$ (Elmore). Trace a 150 µm M6 branch at a 7 nm-class node, $r = 16\ \Omega/\mu\text{m}$, $c = 0.20\ \text{fF}/\mu\text{m}$ (the 2× intermediate tier of [Routing_and_Parasitic_Extraction](06_Routing_and_Parasitic_Extraction.md) §1.2): $R = 2.4\ \text{k}\Omega$, $C = 30$ fF, $\tau_{1W} = 36$ ps. Double the width and $r$ halves while $c$ rises only to $\approx 0.26\ \text{fF}/\mu\text{m}$ (parallel-plate scales with width, fringe does not): $R = 1.2\ \text{k}\Omega$, $C = 39$ fF, $\tau_{2W} = 23.4$ ps — a 35 % cut, and the ratio $0.5\times1.3 = 0.65$ is width-independent, so 2W always buys exactly this. But the trade-off the figure really illustrates is variance: etch bias and line-edge roughness perturb width by a fixed *absolute* amount, so a $2W$ wire suffers half the fractional width error, and since $r \propto 1/w$, doubling width roughly halves the RC spread between two nominally identical branches.
+The contract: the driver's output resistance sits in series with the wire's distributed $rL$ and $cL$, terminated in sink load $C_L$, and wire delay is $\approx\tfrac{1}{2}RC$ (Elmore). Trace a 150 µm M6 branch at a 7 nm-class node, $r = 16\ \Omega/\mu\text{m}$, $c = 0.20\ \text{fF}/\mu\text{m}$ (the 2× intermediate tier of [Routing and Parasitic Extraction](06_Routing_and_Parasitic_Extraction.md) §1.2): $R = 2.4\ \text{k}\Omega$, $C = 30$ fF, $\tau_{1W} = 36$ ps. Double the width and $r$ halves while $c$ rises only to $\approx 0.26\ \text{fF}/\mu\text{m}$ (parallel-plate scales with width, fringe does not): $R = 1.2\ \text{k}\Omega$, $C = 39$ fF, $\tau_{2W} = 23.4$ ps — a 35 % cut, and the ratio $0.5\times1.3 = 0.65$ is width-independent, so 2W always buys exactly this. But the trade-off the figure really illustrates is variance: etch bias and line-edge roughness perturb width by a fixed *absolute* amount, so a $2W$ wire suffers half the fractional width error, and since $r \propto 1/w$, doubling width roughly halves the RC spread between two nominally identical branches.
 
-**Double spacing** cuts coupling capacitance 45–55 %, which for a clock shows up not as delay but as **induced jitter**, $\Delta t \approx \frac{C_c}{C_c+C_g}\times(\text{aggressor slew})$; **shielding** removes it almost entirely at three tracks per clock wire. Clocks go on intermediate/thick metals (M5–M7), where $r$ per length is five to six times below M1–M2 (16 $\Omega/\mu$m against 90), and off the top ultra-thick layers reserved for the power grid ([Floorplanning_and_Power_Planning](03_Floorplanning_and_Power_Planning.md)). NDR plus shields costs 3–5× the routing resource of an ordinary net — the largest single resource CTS spends, and why clock routing runs *before* signal routing.
+**Double spacing** cuts coupling capacitance 45–55 %, which for a clock shows up not as delay but as **induced jitter**, $\Delta t \approx \frac{C_c}{C_c+C_g}\times(\text{aggressor slew})$; **shielding** removes it almost entirely at three tracks per clock wire. Clocks go on intermediate/thick metals (M5–M7), where $r$ per length is five to six times below M1–M2 (16 $\Omega/\mu$m against 90), and off the top ultra-thick layers reserved for the power grid ([Floorplanning and Power Planning](03_Floorplanning_and_Power_Planning.md)). NDR plus shields costs 3–5× the routing resource of an ordinary net — the largest single resource CTS spends, and why clock routing runs *before* signal routing.
 
 ---
 
@@ -143,9 +136,9 @@ The contract: the mesh is a **short circuit**, not a tree. Trace an edge — it 
 
 ## 4. Clustering and balancing
 
-**Clustering: the constraint is load, not distance.** CTS starts at the sinks and works up, partitioning them into clusters of one leaf buffer each. The objective reads "group nearby flops", but the *binding* constraint is the driver's load budget: with `max_capacitance = 80` fF, flop pin cap 1.2 fF, and ~0.20 fF/µm of leaf wire, a cluster of $n$ flops over $\ell$ µm is legal when $1.2n + 0.20\ell \le 80$ fF. Twenty-four flops in a tight 150 µm cluster use 58.8 fF and pass; the same 24 scattered over 300 µm use 88.8 fF and fail, so the tool splits them — adding a buffer and, worse, a *branch point that must then be balanced*. **Placement quality propagates directly into clock-tree quality**, which is why register clustering is a placement objective ([Placement_Legalization_and_Optimization](04_Placement_Legalization_and_Optimization.md)) and not only a CTS one.
+**Clustering: the constraint is load, not distance.** CTS starts at the sinks and works up, partitioning them into clusters of one leaf buffer each. The objective reads "group nearby flops", but the *binding* constraint is the driver's load budget: with `max_capacitance = 80` fF, flop pin cap 1.2 fF, and ~0.20 fF/µm of leaf wire, a cluster of $n$ flops over $\ell$ µm is legal when $1.2n + 0.20\ell \le 80$ fF. Twenty-four flops in a tight 150 µm cluster use 58.8 fF and pass; the same 24 scattered over 300 µm use 88.8 fF and fail, so the tool splits them — adding a buffer and, worse, a *branch point that must then be balanced*. **Placement quality propagates directly into clock-tree quality**, which is why register clustering is a placement objective ([Placement Legalization and Optimization](04_Placement_Legalization_and_Optimization.md)) and not only a CTS one.
 
-**Construction and the balancing move set.** Each cluster driver becomes a new sink; repeat level by level until one driver covers everything, equalizing children's arrivals at every merge. The optimal geometric construction — **deferred merge embedding (DME)**, placing the merge point at the fraction $\alpha$ along the connecting segment where subtree delays are equal — is derived in [Physical_Design](01_Physical_Design.md) §4.2. When $\alpha$ falls outside $[0,1]$ the loads are too unbalanced for geometry alone, and the tool reaches for one of four moves:
+**Construction and the balancing move set.** Each cluster driver becomes a new sink; repeat level by level until one driver covers everything, equalizing children's arrivals at every merge. The optimal geometric construction — **deferred merge embedding (DME)**, placing the merge point at the fraction $\alpha$ along the connecting segment where subtree delays are equal — is derived in [Physical Design](01_Physical_Design.md) §4.2. When $\alpha$ falls outside $[0,1]$ the loads are too unbalanced for geometry alone, and the tool reaches for one of four moves:
 
 | Move | Delay granularity | Cost | When |
 |---|---|---|---|
@@ -170,13 +163,13 @@ So snaking *works* at the tens-of-picoseconds scale — and that is exactly why 
 - **ICG cells** — the 62 ps CK→GCLK delay is *inside* the tree and cannot be removed, so every ungated sibling must be padded by ~62 ps. Hence: put all ICGs at the **same level**, or every level absorbs a different pad.
 - **Divided and generated clocks** — §6, where the failure is a *reference* problem rather than a balancing one.
 
-A fourth case is **sinks the tree should not reach at all**: a clock arriving at a flop's D pin (a clock sampled as data, [Async_Design_and_CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md)), a test-only port, an output port. These become `ignore` or `exclude` pins (§6), not balance targets.
+A fourth case is **sinks the tree should not reach at all**: a clock arriving at a flop's D pin (a clock sampled as data, [Async Design and CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md)), a test-only port, an output port. These become `ignore` or `exclude` pins (§6), not balance targets.
 
 ---
 
 ## 5. Clock gating in the tree
 
-The power argument for gating and the RTL that infers it belong to [Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) §2. What belongs here is the *placement* of the gate in the tree — a CTS decision with timing consequences the RTL author never sees.
+The power argument for gating and the RTL that infers it belong to [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) §2. What belongs here is the *placement* of the gate in the tree — a CTS decision with timing consequences the RTL author never sees.
 
 A branch serving 4,000 flops at 1.5 GHz, 0.75 V decomposes as 4.8 pF of flop clock pins, 2.3 pF of wire (~9 mm at 0.26 fF/µm), and 1.8 pF of buffers, so $C_{branch} = 8.9$ pF and, with $\alpha = 1$ (the clock toggles every cycle by definition), $P = \alpha C V_{DD}^2 f = 7.5$ mW. At 60 % average idle, **root gating** (one ICG at the branch root) stops everything downstream, $0.60 \times 8.9 = 5.34$ pF → **save 4.5 mW**; **leaf gating** (167 ICGs, one per 24-flop cluster) stops the flop pins and last-level wire but not the trunk, $0.60(4.8+0.9) - 0.67 = 2.75$ pF after subtracting the new ICG clock pins → **save 2.3 mW**. Root gating saves **95 % more**, yet leaf gating is extremely common, because of four costs.
 
@@ -191,7 +184,7 @@ $$
 $$
 
 A **root** ICG has a *small* $t_{ci,ICG}$ — it sits near the source, so its clock arrives early — while the flop generating the enable sits in the logic with a *large* $t_{ci,L}$. The enable's effective budget is $T - (t_{ci,L} - t_{ci,ICG})$; with $t_{ci,L} = 480$ ps and a root ICG at 60 ps it loses **420 ps of a 667 ps cycle** before the first gate, which routinely makes it the block's critical path. Leaf gating has $t_{ci,ICG} \approx t_{ci,L}$ and the term vanishes — but then hold on the enable binds instead.
-4. **Instantaneous $di/dt$.** Turning a 4,000-flop branch on in one cycle steps block current by hundreds of mA, a droop event that must be budgeted ([Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md)); designs stagger multi-branch enables through a shift register to spread it.
+4. **Instantaneous $di/dt$.** Turning a 4,000-flop branch on in one cycle steps block current by hundreds of mA, a droop event that must be budgeted ([Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md)); designs stagger multi-branch enables through a shift register to spread it.
 
 The usual resolution is **two-level gating**: a coarse ICG per functional unit catching the big idle windows and most of the trunk capacitance, plus fine leaf ICGs for per-register idleness, with all coarse ICGs at the same tree level so the §4 pad is uniform.
 
@@ -215,7 +208,7 @@ The `ignore` / `exclude` distinction is the one people get wrong. `ignore` says 
 
 **The classic divided-clock failure.** A divider's output is a new clock declared with `create_generated_clock`; the tree below it is a separate tree, and the question is what it is balanced *to*. A `/2` divider flop's clock pin arrives at 380 ps and its CK→Q delay is 85 ps, so `clk_div2` first exists at 465 ps, while the undivided `clk` sinks are balanced at 480 ps. If CTS balances the `clk_div2` subtree **to its own root** — a normal tree with its own 300 ps of insertion — the div2 sinks land at 765 ps, and any path from a `clk` flop into a `clk_div2` flop has $t_{skew} = 765 - 480 = +285$ ps. Setup gets a 285 ps gift; hold gets a 285 ps bill: on a path with $t_{cq}^{\min}+t_{comb}^{\min} = 115$ ps and $t_h = 30$ ps, $s_{hold} = 115 - 285 - 30 = -200$ ps — **17 delay cells at 12 ps each on a single path**, with the same offset on *every* crossing path.
 
-The fix has two parts. **Put the divider's sinks and the source clock's sinks in the same skew group** so the tool balances the union: it will try to build the div2 subtree with $480 - 465 = 15$ ps of insertion, find that impossible for thousands of sinks, and instead lengthen the `clk` branches toward 765 ps for everyone — correct, but expensive. Therefore, second: **place the divider as close to the clock root as possible.** With its clock pin at 60 ps, `clk_div2` exists at 145 ps and has 335 ps of budget for a real tree, and nothing else moves. So **dividers, clock muxes, and root gates belong at the top of the tree, near the clock entry point** — a floorplan decision made long before CTS runs ([Clock_Division_and_Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md)). Every element *between* root and sinks consumes insertion budget the tree below it no longer has.
+The fix has two parts. **Put the divider's sinks and the source clock's sinks in the same skew group** so the tool balances the union: it will try to build the div2 subtree with $480 - 465 = 15$ ps of insertion, find that impossible for thousands of sinks, and instead lengthen the `clk` branches toward 765 ps for everyone — correct, but expensive. Therefore, second: **place the divider as close to the clock root as possible.** With its clock pin at 60 ps, `clk_div2` exists at 145 ps and has 335 ps of budget for a real tree, and nothing else moves. So **dividers, clock muxes, and root gates belong at the top of the tree, near the clock entry point** — a floorplan decision made long before CTS runs ([Clock Division and Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md)). Every element *between* root and sinks consumes insertion budget the tree below it no longer has.
 
 ---
 
@@ -261,7 +254,7 @@ Moving the divergence point from 24 % to 84 % recovers **24 ps on every path in 
 
 ## 9. Post-CTS optimization: order of operations
 
-§1 showed a path whose hold slack moved 53 ps between ideal and propagated clock, with the *sign* of the change set entirely by a tree that did not yet exist. Fixing hold before CTS therefore means wasted cells (buffering paths the real skew would have fixed, missing paths it breaks), damaged setup (every hold buffer is load and delay on a path that also has a setup check), and doubly consumed placement space. The one exception is *structural* hold fixing at synthesis: lockup latches between scan-chain segments crossing clock domains, correct regardless of skew ([DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md)).
+§1 showed a path whose hold slack moved 53 ps between ideal and propagated clock, with the *sign* of the change set entirely by a tree that did not yet exist. Fixing hold before CTS therefore means wasted cells (buffering paths the real skew would have fixed, missing paths it breaks), damaged setup (every hold buffer is load and delay on a path that also has a setup check), and doubly consumed placement space. The one exception is *structural* hold fixing at synthesis: lockup latches between scan-chain segments crossing clock domains, correct regardless of skew ([DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md)).
 
 1. **Fix clock DRV first.** A clock net violating max-transition or max-capacitance makes every downstream delay number wrong; optimizing against wrong delays is worse than not optimizing.
 2. **Recover setup second** — resize, restructure, re-buffer long data nets — *before* hold, because setup fixes shorten paths and can create new hold violations, whereas the reverse order forces a second hold pass.
@@ -299,7 +292,7 @@ The repair is a balance objective over a corner *set* — minimally the setup an
 
 ## 11. Clock-tree power
 
-The clock is the only net with activity factor $\alpha = 1$ by definition, and its dynamic power is $P = \alpha C_{clk}V_{DD}^2 f$ ([Power_Fundamentals](../02_Power_and_Low_Power/01_Power_Fundamentals.md)). Two numbers are commonly confused: **clock network power** — buffers, clock wire, flop clock-pin capacitance — is **20–35 %** of block dynamic power (mesh designs at the top); **clock-related power**, adding the internal clock inverters inside every flip-flop, is **35–50 %**. For a 180k-flop, 1.5 GHz, 0.75 V block (worked problem 4 computes it end to end):
+The clock is the only net with activity factor $\alpha = 1$ by definition, and its dynamic power is $P = \alpha C_{clk}V_{DD}^2 f$ ([Power Fundamentals](../02_Power_and_Low_Power/01_Power_Fundamentals.md)). Two numbers are commonly confused: **clock network power** — buffers, clock wire, flop clock-pin capacitance — is **20–35 %** of block dynamic power (mesh designs at the top); **clock-related power**, adding the internal clock inverters inside every flip-flop, is **35–50 %**. For a 180k-flop, 1.5 GHz, 0.75 V block (worked problem 4 computes it end to end):
 
 | Component | Capacitance | Share |
 |---|---|---|
@@ -346,39 +339,42 @@ Clock: CLK   (propagated)   Period: 800 ps   Corners: {ss0p675v125c, ff0p825vm40
 
 Read it in this order. **Sinks** — 4,262 excluded pins is a lot, and an unexplained excluded pin is a clock net nobody is checking. **Clock cells 9,840** against 180,004 flops is a leaf fanout of ~24, which is the specified limit: a report showing far *fewer* cells than $N_{flops}/\text{max\_fanout}$ means the fanout constraint is not actually being enforced, usually because part of the tree was traced as data. **Levels 9–13** — a four-level spread means some branch needed four extra stages to balance, ~160 ps of insertion bought to fix one imbalance, and that is a floorplan smell. **Insertion spread** 463–492 ps is 29 ps, which must equal global skew, and does. **Local skew 19 ps** is the number that lands in slack; global 29 ps meets the 30 ps target of §2 and is otherwise decoration unless the groups are wrong. **Common-path fraction 0.71** is §8's metric; below ~0.6 you give away OCV margin. **Power 332 mW** against a 1.1 W block is 30 %, inside the 20–35 % band but near its top — consistent with a tree that is 100 % NDR and a third shielded.
 
-**The CTS quality checklist.** Skew within target *at every CTS corner* (§10). Insertion delay within target and consistent across sibling blocks, since 400 ps and 700 ps blocks cannot talk without 300 ps of interface skew. Zero clock DRV violations — hard gates, because one invalidates all downstream delay. Level-count spread ≤ 2–3. **Only clock cells in the clock path**: a logic buffer means unbalanced rise/fall and an uncharacterized cell in the most delay-sensitive network on the die, and it arrives through ECOs, so check explicitly. ICGs at their intended levels with sane fanouts. NDR at 100 % with shields where specified — partial NDR is a common silent failure when routing resources run out. No long unshielded runs beside aggressors ([Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md)). Skew groups matching the real communication graph. Clock-gating and minimum-pulse-width checks clean at every ICG and divider output (§5). No unexpected sinks. Duty cycle in spec at the leaves if any half-cycle or dual-edge logic exists.
+**Which clocks can you release?** Check the communicating sinks in each active mode and corner. Two branches with 400 ps and 700 ps of insertion from the same reference differ by 300 ps. If the later branch captures, that skew can help setup while hurting hold. Recheck both paths with the actual early and late arrivals.
 
-**Signals that mean "go back and re-floorplan."** *Insertion delay far above target with no DRV violations* — the sinks are far apart, and no CTS setting fixes distance. *Level spread of 4 or more* — a cluster of flops is stranded, usually on the far side of a macro. *Clock DRV unfixable for lack of legal placement sites* — a buffer is needed in a macro channel with no standard-cell rows ([Floorplanning_and_Power_Planning](03_Floorplanning_and_Power_Planning.md)). *Clock buffer density above ~15–20 % in a region* — cells that switch every cycle, a guaranteed IR-drop and thermal hotspot. *Common-path fraction below ~0.6* — communicating registers are not clustered; fix it in placement. *A divider, mux, or root ICG deep in the tree* (§6) — move it up by hand. *Two skew groups that must be balanced but sit at opposite corners of the die* — unbuildable at low skew, so budget the skew explicitly or move the blocks.
+Audit the sink list, clock cells, gated branches, slew, load and fanout. Check minimum pulse widths, clock-gating checks and duty cycle at the endpoints that use both edges. Verify the specified routing widths, spacing and shielding against the routed geometry. Follow exposed parallel runs into [signal integrity analysis](02_Signal_Integrity_Reliability.md).
+
+**When should you revisit placement?** For each symptom, test a hypothesis before changing the floorplan.
+
+| Report symptom | What to inspect | Experiment |
+|---|---|---|
+| Long insertion with clean slew | Trace the longest route and the stages that balance it. | Compare a closer root or a different sink cluster. |
+| A branch has four extra levels | Overlay that branch on macros, blockages and legal buffer sites. | Reserve a legal site in the [macro channel](03_Floorplanning_and_Power_Planning.md) and rebuild. |
+| A dense patch of clock buffers | Check switching current against the local grid and thermal model. | Spread the buffers and compare drop, insertion and skew. |
+| Early divergence between related sinks | Find the last common cell and the variation penalty on each unique branch. | Regroup communicating sinks, then compare slack after common-path pessimism removal. |
+| A late divider, mux or gate | Check generated clocks, enables and test modes. | Try another legal location and rerun gating, pulse-width and timing checks. |
+
+The level count and common-path fraction are diagnostic clues. A violation requires a failed constraint or an electrical limit.
 
 ### 12.1 What the tree delivers, cycle by cycle
 
-```wavedrom
-{ "signal": [
-  { "name": "clk_root",    "wave": "1.......0.......1.......0......." },
-  { "name": "clk_launch",  "wave": "0........1.......0.......1......",
-                           "node":  ".........a...............c......" },
-  { "name": "clk_capture", "wave": "0..........1.......0.......1....",
-                           "node":  "...........b...............d...." },
-  {},
-  { "name": "D long path", "wave": "2....................3..........",
-                           "data": ["previous value", "new value"],
-                           "node":  ".....................e.........." },
-  { "name": "setup/hold aperture", "wave": "0.........................1..0.." },
-  {},
-  { "name": "D short path", "wave": "4..........5....................",
-                            "data": ["previous value", "new value"] },
-  { "name": "hold window, 1st edge", "wave": "0.........1.0..................." }
- ],
- "edge": ["a~>b skew +100 ps", "e~>d setup margin"],
- "head": {"text": "one grid step = 50 ps; T = 800 ps; launch insertion 450 ps, capture insertion 550 ps"}
-}
-```
+![one grid step = 50 ps; T = 800 ps; launch insertion 450 ps, capture insertion 550 ps](../figures/timing/095-clock-tree-synthesis.svg)
+
+one grid step = 50 ps; T = 800 ps; launch insertion 450 ps, capture insertion 550 ps
+
+- `a~>b` skew +100 ps
+- `e~>d` setup margin
 
 The contract: `clk_root` is the reference the SDC declares, while `clk_launch` and `clk_capture` are what the *built tree* delivers to two flop clock pins — every gap between those rows is skew. Trace the long path: the launch edge fires at grid 9 (450 ps), data settles at grid 21 (1050 ps), and its capture edge is `clk_capture`'s second rise at grid 27 with the aperture opening one step earlier, leaving 250 ps of setup margin — 100 ps of which exists *only because* the capture clock is 100 ps later. Now the short path: the same launch edge drives a path with almost no logic whose new value appears at grid 11, but `clk_capture`'s *first* rise is also at grid 11 and its hold window extends past it, so the new value lands inside the window of the edge meant to capture the *previous* value. Aligned clocks would have put that edge at grid 9, giving two steps of margin. The trade-off: sliding `clk_capture` right buys setup on the long path and spends hold on the short path, one picosecond for one, and §7's feasible interval is exactly where both rows stay legal.
 
 ---
 
-## Numbers to memorize
+## How a clock-tree builder selects branches
+
+Group nearby sinks subject to load and separation limits. Estimate wire and buffer delay for candidate branches, then balance arrival times while respecting slew. The routed network must be timed again with extracted parasitics.
+
+**Try it.** Two sink latencies are 180 and 235 ps. Adding 40 ps to the early branch reduces nominal skew from 55 to 15 ps. Recheck data paths in both directions and inspect insertion delay. [OpenROAD clock tree synthesis](https://openroad.readthedocs.io/en/latest/main/openroad/cts/README.html)
+
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -446,12 +442,22 @@ which is **30.2 %** of a 1.1 W block, consistent with the 20–35 % rule. Gating
 
 ---
 
+## Design check
+
+For the same path, setup gains 30 ps and hold loses 30 ps with other terms fixed. Inspect the paths launched by the delayed register too.
+
+**Read next**
+
+- [Routing and Parasitic Extraction](06_Routing_and_Parasitic_Extraction.md) (clock nets route first, with non-default rules and shields, then become extracted RC)
+- [STA](../06_Signoff/01_STA.md) (the propagated clock network and per-path skew signoff measures every path against)
+- [Signoff Orchestration ECO and Tapeout Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md) (the hold ECO stream that begins here)
+
 ## Cross-references
 
-- **Down the stack (what this consumes):** [Placement_Legalization_and_Optimization](04_Placement_Legalization_and_Optimization.md) (flop locations and register clustering, §4, §8), [Floorplanning_and_Power_Planning](03_Floorplanning_and_Power_Planning.md) (macro placement, buffer channels, NDR layer budget), [Standard_Cell_Libraries_and_Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (clock-cell characterization, §2), [Constraints_SDC](../04_Synthesis/02_Constraints_SDC.md) (clock, generated-clock, latency/uncertainty semantics, §1, §6), [PLL_DLL_and_Clock_Distribution](../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md) (source, jitter, topology menu, §3), [Physical_Design](01_Physical_Design.md) (the DME merge, §4).
-- **Up the stack (what consumes this):** [Routing_and_Parasitic_Extraction](06_Routing_and_Parasitic_Extraction.md) (clock nets route first; extraction replaces the model with measured RC), [STA](../06_Signoff/01_STA.md) (propagated-clock analysis, per-path skew, CPPR, gating checks), [Signoff_Orchestration_ECO_and_Tapeout_Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md) (the §9 hold ECO stream), [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (§11 power and §5 gating $di/dt$ as IR-drop inputs).
-- **Adjacent:** [Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (§5), [Clock_Division_and_Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md) (§6), [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md) (§9), [Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md) (§2.1), [Power_Fundamentals](../02_Power_and_Low_Power/01_Power_Fundamentals.md) (§11), [Async_Design_and_CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (§4), [Glossary](../Glossary.md).
-- **Section index:** [00_Index](00_Index.md).
+- **Down the stack (what this consumes):** [Placement Legalization and Optimization](04_Placement_Legalization_and_Optimization.md) (flop locations and register clustering, §4, §8), [Floorplanning and Power Planning](03_Floorplanning_and_Power_Planning.md) (macro placement, buffer channels, NDR layer budget), [Standard Cell Libraries and Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (clock-cell characterization, §2), [Constraints SDC](../04_Synthesis/02_Constraints_SDC.md) (clock, generated-clock, latency/uncertainty semantics, §1, §6), [PLL DLL and Clock Distribution](../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md) (source, jitter, topology menu, §3), [Physical Design](01_Physical_Design.md) (the DME merge, §4).
+- **Up the stack (what consumes this):** [Routing and Parasitic Extraction](06_Routing_and_Parasitic_Extraction.md) (clock nets route first; extraction replaces the model with measured RC), [STA](../06_Signoff/01_STA.md) (propagated-clock analysis, per-path skew, CPPR, gating checks), [Signoff Orchestration ECO and Tapeout Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md) (the §9 hold ECO stream), [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (§11 power and §5 gating $di/dt$ as IR-drop inputs).
+- **Adjacent:** [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (§5), [Clock Division and Switching](../03_Frontend_RTL_and_Verification/04_Clock_Division_and_Switching.md) (§6), [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) (§9), [Signal Integrity Reliability](02_Signal_Integrity_Reliability.md) (§2.1), [Power Fundamentals](../02_Power_and_Low_Power/01_Power_Fundamentals.md) (§11), [Async Design and CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (§4), [Glossary](../Glossary.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

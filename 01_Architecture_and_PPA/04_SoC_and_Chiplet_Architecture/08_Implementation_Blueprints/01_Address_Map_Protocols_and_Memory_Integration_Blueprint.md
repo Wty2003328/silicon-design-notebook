@@ -1,6 +1,8 @@
 # SoC Address-Map, Protocol, and Memory-Integration Blueprint
 
-> **Abbreviation key:** system on chip (SoC); central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); intellectual property (IP); Advanced eXtensible Interface (AXI); Advanced High-performance Bus (AHB); Advanced Peripheral Bus (APB); double data rate (DDR); dynamic random-access memory (DRAM); error-correcting code (ECC); physical interface (PHY); first-in, first-out queue (FIFO); input-output memory management unit (IOMMU); input/output (I/O).
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**Two peripherals decode adjacent address ranges. Which four accesses expose an off-by-one error?**
 
 ```mermaid
 flowchart TD
@@ -15,7 +17,7 @@ flowchart TD
     RESP --> I
 ```
 
-## 0. Purpose and design ideology
+## 0. Design goals and constraints
 
 This blueprint turns a collection of CPU, GPU, NPU, memory, and peripheral blocks into one addressable and ordered machine. The design ideology is **contract first, adapters second**: decide global meaning once, then make each endpoint or bridge implement that meaning. A protocol converter that translates signal names but loses ordering, errors, or backpressure is not correct integration.
 
@@ -518,6 +520,30 @@ Integrate in this order:
 8. full concurrent-use-case traffic.
 
 The design is reconstructable when every address has one meaning, every transaction byte/ID has an owner, every ordering point is named, buffer dependencies are proven safe, DDR scheduling is executable, and reset/power cannot strand old identities.
+
+## Design check
+
+Probe the last address of the first range, the first of the second and the two outer boundaries. Include a transfer spanning the boundary and check its specified disposition.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AHB | Advanced High-performance Bus |
+| APB | Advanced Peripheral Bus |
+| AXI | Advanced eXtensible Interface |
+| CPU | central processing unit |
+| DDR | double data rate |
+| DRAM | dynamic random-access memory |
+| ECC | error-correcting code |
+| FIFO | first-in, first-out queue |
+| GPU | graphics processing unit |
+| I/O | input/output |
+| IOMMU | input-output memory management unit |
+| IP | intellectual property |
+| NPU | neural processing unit |
+| PHY | physical interface |
+| SoC | system on chip |
 
 ## References
 

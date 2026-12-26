@@ -1,11 +1,14 @@
 # Block Activity and Power — Estimating the One Term You Can't Read Off the Schematic
 
-> **Prerequisites:** [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) §4 (the $\tfrac12 CV^2$ dissipated per transition, the three powers), [Power_Fundamentals](01_Power_Fundamentals.md) (the total-power equation and the system budget these estimates feed), [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (gate-level structure and the notion of a logic cone that §3 propagates statistics through).
-> **Hands off to:** [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (using per-mode activity/residency to choose domain boundaries), [Power Reduction Techniques](04_Power_Reduction_Techniques.md) (what to do about a high-activity net, and the *mitigation* of the glitch this page measures), [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (the signoff coverage criteria and the peak-activity vectors of §10 that drive dynamic IR-drop analysis), [Runtime Power Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (consumes the on-die power proxy of §11 as its control-loop input), [Full-Chip Modeling](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) (composing block power into a chip).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A block draws 1 W for 2 ms and 0.1 W for 8 ms. What is its average power?**
+
+> **Prerequisites** · [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) §4 (the $\tfrac12 CV^2$ dissipated per transition, the three powers), [Power Fundamentals](01_Power_Fundamentals.md) (the total-power equation and the system budget these estimates feed), [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (gate-level structure and the notion of a logic cone that §3 propagates statistics through).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Dynamic power is $P_{dyn} = \alpha\, C\, V^2 f$, and three of its four factors are already sitting in the design database. The capacitance $C$ comes from the netlist plus parasitic extraction; the voltage $V$ and frequency $f$ come from the operating point you chose. The fourth factor — $\alpha$, how often each node actually toggles — is a property of the **data flowing through the logic**, not of the logic itself. You cannot read it off the schematic. The identical multiplier burns an order of magnitude more power at 50 % activity than at 5 %, and nothing in its gate-level structure tells you which it will be.
 
@@ -16,7 +19,7 @@ So block-power estimation is, almost in its entirety, **activity estimation**: p
 
 Everything below is either a point on that vectored↔vectorless axis or a reason the estimate is hard: the probability algebra of propagation (§3), the correlation that breaks it (§4), glitch power that a zero-delay model cannot even see (§5), and the fidelity ladder from architectural models to gate-level signoff (§7). Sections §8–§11 then walk that ladder rung by rung and answer, for each one, *where the activity physically comes from*: the occupancy-to-$\alpha$ conversion that feeds the architectural rung (§8), the switching-activity file formats and the annotation-coverage metric that feed the RTL and gate rungs (§9), the adversarial power-virus vector that feeds the peak-power rung (§10), and the on-die event-weighted proxy that measures activity in silicon and re-calibrates everything above it (§11).
 
-This page owns *how $\alpha$ is obtained and turned into watts* — including glitch **measurement** and the annotation mechanics. The physics of the $CV^2$ per transition lives in [CMOS_Fundamentals §4](../00_Fundamentals/01_CMOS_Fundamentals.md); the chip-level budget these watts feed lives in [Power_Fundamentals](01_Power_Fundamentals.md); everything you *do* about a bad number — clock gating, operand isolation, path balancing — lives in [Power_Reduction_Techniques](04_Power_Reduction_Techniques.md).
+This page owns *how $\alpha$ is obtained and turned into watts* — including glitch **measurement** and the annotation mechanics. The physics of the $CV^2$ per transition lives in [CMOS_Fundamentals §4](../00_Fundamentals/01_CMOS_Fundamentals.md); the chip-level budget these watts feed lives in [Power Fundamentals](01_Power_Fundamentals.md); everything you *do* about a bad number — clock gating, operand isolation, path balancing — lives in [Power Reduction Techniques](04_Power_Reduction_Techniques.md).
 
 ```mermaid
 %%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
@@ -305,7 +308,7 @@ The size of the effect depends entirely on what kind of logic you are looking at
 | Typical mixed control-plus-datapath logic | **5–15 %** |
 | After path balancing and operand isolation | **under 10 %** |
 
-Two things follow immediately. First, glitch is a *block* property, not a net property — an individual unbalanced adder output bit can easily be 50–60 % glitch (Worked problem 1) while the block containing it sits at 25 %, and quoting the net number as if it were the block number is the most common way this figure gets inflated. Second, the top of the range is not a fact of nature: it is a fact about *unbalanced arrival times*, and §5.4 shows the arithmetic that carries an arrival profile to each of those three rows. This page owns **measuring** the number; [Power_Reduction_Techniques](04_Power_Reduction_Techniques.md) owns moving it (§5.6).
+Two things follow immediately. First, glitch is a *block* property, not a net property — an individual unbalanced adder output bit can easily be 50–60 % glitch (Worked problem 1) while the block containing it sits at 25 %, and quoting the net number as if it were the block number is the most common way this figure gets inflated. Second, the top of the range is not a fact of nature: it is a fact about *unbalanced arrival times*, and §5.4 shows the arithmetic that carries an arrival profile to each of those three rows. This page owns **measuring** the number; [Power Reduction Techniques](04_Power_Reduction_Techniques.md) owns moving it (§5.6).
 
 ### 5.1 The mechanism, in picoseconds
 
@@ -318,20 +321,12 @@ A gate whose inputs derive from a common source receives them with a time spread
 | $\Delta t$ from one stage of unbalanced logic | 20–60 ps | comparable to $\tau$ — the whole question is marginal, per node |
 | $\Delta t$ across a 32-stage ripple carry | 500–1000 ps | vastly greater than $\tau$ — every front resolves |
 
-```wavedrom
-{ "signal": [
-  {"name": "a (early)",        "wave": "01........"},
-  {"name": "b (late, +80 ps)", "wave": "0....1...."},
-  {"name": "y = a XOR b",      "wave": "0.1...0...", "node": "..p...q..."},
-  {},
-  {"name": "b2 (late, +20 ps)","wave": "0.1......."},
-  {"name": "y2 = a XOR b2",    "wave": "0.10......", "node": "..rs......"}
- ],
- "edge": ["p<->q 80 ps full-swing glitch", "r<->s 20 ps, below tau, attenuated"],
- "head": {"text": "one XOR, two skews: the inertial-delay threshold decides whether a glitch is paid in full"},
- "foot": {"text": "one character = 20 ps; cell inertial delay tau = 30 ps"}
-}
-```
+![one XOR, two skews: the inertial-delay threshold decides whether a glitch is paid in full](../figures/timing/072-block-activity-and-power.svg)
+
+one XOR, two skews: the inertial-delay threshold decides whether a glitch is paid in full one character = 20 ps; cell inertial delay tau = 30 ps
+
+- `p<->q` 80 ps full-swing glitch
+- `r<->s` 20 ps, below tau, attenuated
 
 **The contract of this figure.** Both halves show the identical gate driven by the identical logical change — $a$ and $b$ both rise, so $y$ must end where it started — and differ only in the *arrival skew*. In the top half the 80 ps skew is far wider than $\tau=30$ ps, the output reaches the rail, and the supply delivers a full charge and then throws it away. In the bottom half the 20 ps skew is below $\tau$, and this is the part that is usually stated wrongly: **the pulse is not free, it is discounted.** Charging a node from 0 to some peak $V_x$ and letting it fall back draws $Q = C V_x$ from the supply at potential $V_{DD}$, so the energy is
 
@@ -365,25 +360,13 @@ It also explains the scaling trend that surprises people: glitch power's share h
 
 Take a 4-bit ripple-carry adder with a carry-stage delay of 40 ps and a 2-input XOR delay of 25 ps, and change the operands from $0000+0000$ to $1111+0001$. The result is $10000_2$: every sum bit ends at 0 and the carry-out ends at 1.
 
-```wavedrom
-{ "signal": [
-  {"name": "operands A+B", "wave": "34...........", "data": ["0+0", "15+1"]},
-  {},
-  {"name": "c1", "wave": "0..1........."},
-  {"name": "c2", "wave": "0....1......."},
-  {"name": "c3", "wave": "0......1....."},
-  {"name": "c4 = cout", "wave": "0........1..."},
-  {},
-  {"name": "s0", "wave": "0............"},
-  {"name": "s1", "wave": "0.1.0........", "node": "..a.b"},
-  {"name": "s2", "wave": "0.1...0......", "node": "..c..d"},
-  {"name": "s3", "wave": "0.1.....0....", "node": "..e...f"}
- ],
- "edge": ["a<->b 40 ps", "c<->d 80 ps", "e<->f 120 ps"],
- "head": {"text": "4-bit ripple carry, 0000+0000 to 1111+0001: carry stage 40 ps, XOR 25 ps"},
- "foot": {"text": "one character = 20 ps; s1, s2, s3 each rise and fall and end where they started"}
-}
-```
+![4-bit ripple carry, 0000+0000 to 1111+0001: carry stage 40 ps, XOR 25 ps](../figures/timing/073-block-activity-and-power.svg)
+
+4-bit ripple carry, 0000+0000 to 1111+0001: carry stage 40 ps, XOR 25 ps one character = 20 ps; s1, s2, s3 each rise and fall and end where they started
+
+- `a<->b` 40 ps
+- `c<->d` 80 ps
+- `e<->f` 120 ps
 
 **The contract of this figure.** Every waveform is the real value of a real net; nothing is idealized except that the operand bits are drawn as arriving together. Trace $s_1$. Its operands are $a_1 = 1$, $b_1 = 0$, so $a_1 \oplus b_1$ becomes 1 at 25 ps and $s_1$ rises — correctly, given what $s_1$ knows so far, because the carry into it is still the *previous cycle's* 0. At 40 ps the real carry $c_1$ arrives as a 1, and 25 ps later $s_1$ falls back to 0, which is its correct final value. $s_1$ made two transitions and moved nowhere. $s_2$ and $s_3$ do the same thing with progressively later corrections, because their carries arrive at 80 ps and 120 ps.
 
@@ -423,14 +406,14 @@ RTL simulation is not merely *inaccurate* about glitches — it is structurally 
 This is why an RTL power number is a **glitch-free lower bound** and why the gap between the RTL and gate-level estimates on a datapath block is not "tool noise" — it is a physical term that the RTL model does not contain. Three ways to get a real number, in increasing cost:
 
 - **Unit-delay simulation** gives every gate the same delay. It produces *some* glitches, and it produces the wrong ones: uniform delay is the definition of a balanced path, so it systematically under-counts exactly the imbalance that causes glitch. Useful for finding hazard *bugs*, useless for power.
-- **SDF-back-annotated gate-level simulation** reads per-instance, per-arc delays from a standard delay format file produced by timing analysis, so each gate's inputs arrive at the times the silicon will produce. This is the only path that sees glitch fully, and it is slow: gate-level simulation runs $10^2$–$10^4\times$ slower than RTL and the traces are enormous ([Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md)). Its pulse handling is a *setting*, not a physical law: simulators expose pulse-rejection and pulse-to-X thresholds — typically expressed as percentages of the arc delay — that decide whether a sub-$\tau$ pulse is dropped, propagated, or turned into an X. Set them wrong and your glitch power moves by tens of percent without any change to the design. Record them alongside the result.
+- **SDF-back-annotated gate-level simulation** reads per-instance, per-arc delays from a standard delay format file produced by timing analysis, so each gate's inputs arrive at the times the silicon will produce. This is the only path that sees glitch fully, and it is slow: gate-level simulation runs $10^2$–$10^4\times$ slower than RTL and the traces are enormous ([Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md)). Its pulse handling is a *setting*, not a physical law: simulators expose pulse-rejection and pulse-to-X thresholds — typically expressed as percentages of the arc delay — that decide whether a sub-$\tau$ pulse is dropped, propagated, or turned into an X. Set them wrong and your glitch power moves by tens of percent without any change to the design. Record them alongside the result.
 - **Vectorless with timing.** Propagate arrival-time *windows* statistically through the timing graph and estimate the expected number of resolvable fronts per node from §5.2's bound, with no vectors at all. This is the "glitch mode" in RTL and gate power tools. It inherits the timing analyzer's window widths, which already include OCV (on-chip variation) derating, so it tends to *over*-state $W$ and therefore glitch — a useful direction to err for signoff, a misleading one for optimization.
 
 Because the whole effect is timing, glitch power is fundamentally a **post-layout** number: before routing, $W$ is a guess. This is the mechanical reason the §7 ladder's biggest single accuracy step is the last one.
 
 ### 5.6 Who owns the repair
 
-This page owns *measuring* glitch: the front-counting bound (§5.2), the $G$ arithmetic (§5.4), the simulation setup that makes it visible (§5.5), and the $\alpha > 0.25$ screen and the SAIF `IG` field that flag it in a real report (§9.3). **Mitigation belongs to [Power_Reduction_Techniques](04_Power_Reduction_Techniques.md)** — §2.4 there develops operand isolation (including its timing cost and the width-versus-activity break-even), and its treatment of path balancing and retiming covers the restructuring that lowers $G_a$. The topology choice that lowers $G_a$ most — replacing a ripple carry with a logarithmic-depth adder — is developed in [Adders_and_Multipliers](../00_Fundamentals/03_Adders_and_Multipliers.md), and Worked problem 3 prices it. The device-level view of a single switching event, including the short-circuit current that flows while both transistors conduct, is in [Power_Fundamentals §2.4](01_Power_Fundamentals.md).
+This page owns *measuring* glitch: the front-counting bound (§5.2), the $G$ arithmetic (§5.4), the simulation setup that makes it visible (§5.5), and the $\alpha > 0.25$ screen and the SAIF `IG` field that flag it in a real report (§9.3). **Mitigation belongs to [Power Reduction Techniques](04_Power_Reduction_Techniques.md)** — §2.4 there develops operand isolation (including its timing cost and the width-versus-activity break-even), and its treatment of path balancing and retiming covers the restructuring that lowers $G_a$. The topology choice that lowers $G_a$ most — replacing a ripple carry with a logarithmic-depth adder — is developed in [Adders and Multipliers](../00_Fundamentals/03_Adders_and_Multipliers.md), and Worked problem 3 prices it. The device-level view of a single switching event, including the short-circuit current that flows while both transistors conduct, is in [Power_Fundamentals §2.4](01_Power_Fundamentals.md).
 
 ---
 
@@ -454,7 +437,7 @@ where $C_{\text{eff}}$ = effective switched capacitance (gate + wire), $E_{\text
 
 Two primitives concentrate the power, and both are structural rather than workload-driven — which is why they are the first levers:
 
-- **The clock tree is the headline, and it must be quoted as two numbers.** Its net toggles every cycle by construction ($\alpha=1$) and it carries the largest fanout and total capacitance on the die — CTS (clock tree synthesis) buffers, the H-tree wiring, and every flip-flop clock pin. Two different quantities circulate under the same name, and the distinction is the whole point: the **clock tree proper** (buffers plus clock wire, *not* counting the load inside each flop) is **20–35 % of dynamic power**, while **clock-related power including each flop's internal clock inverters** is **35–50 % of dynamic power**. Both are higher in flop-dense, low-logic-depth blocks. Say which one you mean every time; most disagreements about "how big is the clock" are this distinction going unstated ([Power_Fundamentals §2.3](01_Power_Fundamentals.md) owns the derivation, [Clock_Tree_Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) owns the structure). This is the whole reason clock gating is the first-line dynamic-power lever ([Power_Reduction_Techniques §2](04_Power_Reduction_Techniques.md)): killing one node's clock removes its single biggest per-cycle energy term, guaranteed, independent of data.
+- **The clock tree is the headline, and it must be quoted as two numbers.** Its net toggles every cycle by construction ($\alpha=1$) and it carries the largest fanout and total capacitance on the die — CTS (clock tree synthesis) buffers, the H-tree wiring, and every flip-flop clock pin. Two different quantities circulate under the same name, and the distinction is the whole point: the **clock tree proper** (buffers plus clock wire, *not* counting the load inside each flop) is **20–35 % of dynamic power**, while **clock-related power including each flop's internal clock inverters** is **35–50 % of dynamic power**. Both are higher in flop-dense, low-logic-depth blocks. Say which one you mean every time; most disagreements about "how big is the clock" are this distinction going unstated ([Power_Fundamentals §2.3](01_Power_Fundamentals.md) owns the derivation, [Clock Tree Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) owns the structure). This is the whole reason clock gating is the first-line dynamic-power lever ([Power_Reduction_Techniques §2](04_Power_Reduction_Techniques.md)): killing one node's clock removes its single biggest per-cycle energy term, guaranteed, independent of data.
 - **Memory arrays concentrate the rest.** [CACTI](https://en.wikipedia.org/wiki/CACTI) is the standard analytical model for array access energy — given (capacity, ports, banks, node) it sums decoder, wordline, **bitline** (the dominant term: precharge and discharge of long bitlines), sense-amp, and H-tree energy. In large arrays *leakage* and, in retention modes, retention power often exceed dynamic, which is why last-level caches are aggressively power-gated or held at low $V$ when idle.
 
 Everything else in the block is combinational logic and wires, whose power the earlier sections were about estimating.
@@ -486,7 +469,7 @@ Attaching the usual tools and activity sources to those stages:
 | **Post-layout signoff** | the same tools, with extracted parasitics | hours–days | SDF plus extracted $C$: real arrival times *and* real capacitance |
 | *(reference)* **SPICE** | HSPICE, Spectre | impractical above small blocks | actual transient waveforms; characterizes the library the rungs above consume |
 
-The ladder describes increasing available evidence, not guaranteed accuracy. Matched vectorless and vectored runs can isolate the effect of the activity input; different synthesis/emulation flows may also change mapping and timing assumptions. Routed extraction improves wire capacitance and delay estimates; whether this closes the dominant error depends on the workload, annotation, timing model, corners, libraries and reference boundary. And SPICE is not the top of a ladder you climb during a project; it is the *characterization* of the cell library that every rung above consumes ([Standard_Cell_Libraries_and_Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md)).
+The ladder describes increasing available evidence, not guaranteed accuracy. Matched vectorless and vectored runs can isolate the effect of the activity input; different synthesis/emulation flows may also change mapping and timing assumptions. Routed extraction improves wire capacitance and delay estimates; whether this closes the dominant error depends on the workload, annotation, timing model, corners, libraries and reference boundary. And SPICE is not the top of a ladder you climb during a project; it is the *characterization* of the cell library that every rung above consumes ([Standard Cell Libraries and Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md)).
 
 The ladder runs *both* directions, and that is the whole point: you **descend** it as the design firms up — more structure, more real activity, more runtime per data point — while each rung is **calibrated upward** by the one below it.
 
@@ -521,7 +504,7 @@ Two things about this ladder carry the design decisions:
 
 **The calibration chain.** Each rung is anchored by the one below it. SPICE characterizes the `.lib` energy and leakage tables; those feed gate-level signoff; gate-level results calibrate the RTL-power models; RTL and silicon results calibrate the architectural coefficients. An uncalibrated analytical model such as McPAT is a stack of circuit, technology, configuration and workload assumptions. Its errors can be substantial and need validation on the target implementation. The chain continues past tape-out: in silicon the same weighted-activity idea reappears as an on-die **power proxy** ($\hat P = w_0 + \sum_i w_i\,\text{event}_i$, weights fit against measured power), closing the loop by feeding real activity back to re-anchor the models. **§11 builds that proxy** — event selection, weight fitting, accuracy, and the handoff to the runtime governor.
 
-The mechanics of the activity files themselves — the SAIF field structure, forward versus backward annotation, VCD and FSDB capture, and the annotation-coverage metric that gates the credibility of the watts — are **§9 of this page**. The signoff *criteria* built on top of them (the coverage threshold, per-hierarchy reading, test-mode power) are [Power_Analysis_and_Signoff §2.2](06_Power_Analysis_and_Signoff.md). Composing these per-block estimates into a full chip, with the contention and DVFS (dynamic voltage and frequency scaling) budget layers that make it more than a sum, is [Full_Chip_Modeling](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md).
+The mechanics of the activity files themselves — the SAIF field structure, forward versus backward annotation, VCD and FSDB capture, and the annotation-coverage metric that gates the credibility of the watts — are **§9 of this page**. The signoff *criteria* built on top of them (the coverage threshold, per-hierarchy reading, test-mode power) are [Power_Analysis_and_Signoff §2.2](06_Power_Analysis_and_Signoff.md). Composing these per-block estimates into a full chip, with the contention and DVFS (dynamic voltage and frequency scaling) budget layers that make it more than a sum, is [Full Chip Modeling](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md).
 
 ---
 
@@ -941,7 +924,13 @@ The other thing to know about the proxy is that it is a **side channel**: fine-g
 
 ---
 
-## Numbers to memorize
+## How an activity engine propagates probability
+
+For independent inputs, an AND has high probability $p_Ap_B$. If adjacent samples are independent too, its 0→1 rate per sample is $(1-p_Y)p_Y$. These are separate assumptions. Reconvergent logic breaks the first and a held enable breaks the second.
+
+**Try it.** Let B be the inverse of A. Each input is high half the time. The independent estimate predicts $p_Y=0.25$ but the ideal settled output is always zero. Compare a logic trace and a delay-aware trace to distinguish correlation error from glitches.
+
+## Estimates and design rules
 
 | Quantity | Value | Why (section) |
 |---|---|---|
@@ -1064,11 +1053,23 @@ against a true $0.74(0.11)+0.26(0.0995) = 0.1073$, so the new estimate is $119\t
 
 ---
 
+## Design check
+
+Total energy is 2.8 mJ over 10 ms, giving 280 mW. Keep the 1 W interval for transient supply analysis.
+
+**Read next**
+
+- [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (using per-mode activity/residency to choose domain boundaries)
+- [Power Reduction Techniques](04_Power_Reduction_Techniques.md) (what to do about a high-activity net, and the *mitigation* of the glitch this page measures)
+- [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (the signoff coverage criteria and the peak-activity vectors of §10 that drive dynamic IR-drop analysis)
+- [Runtime Power Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (consumes the on-die power proxy of §11 as its control-loop input)
+- [Full-Chip Modeling](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) (composing block power into a chip)
+
 ## Cross-references
 
-- **Down the stack (the physics these estimates rest on):** [CMOS_Fundamentals §4](../00_Fundamentals/01_CMOS_Fundamentals.md) (the $\tfrac12 CV^2$ dissipated per transition and the leakage that sets the static term), [Power_Fundamentals](01_Power_Fundamentals.md) (the switching-power derivation §2, the short-circuit derivation §2.4, the clock-tree budget §2.3, and the total-power equation this page supplies the $\alpha$ for), [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) and [Adders_and_Multipliers](../00_Fundamentals/03_Adders_and_Multipliers.md) (the structures whose depth and path imbalance set the glitch amplification of §5), [Standard_Cell_Libraries_and_Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (the `.lib` internal-power and leakage tables the activity is multiplied against, and the state- and path-dependent arcs forward annotation resolves).
+- **Down the stack (the physics these estimates rest on):** [CMOS_Fundamentals §4](../00_Fundamentals/01_CMOS_Fundamentals.md) (the $\tfrac12 CV^2$ dissipated per transition and the leakage that sets the static term), [Power Fundamentals](01_Power_Fundamentals.md) (the switching-power derivation §2, the short-circuit derivation §2.4, the clock-tree budget §2.3, and the total-power equation this page supplies the $\alpha$ for), [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) and [Adders and Multipliers](../00_Fundamentals/03_Adders_and_Multipliers.md) (the structures whose depth and path imbalance set the glitch amplification of §5), [Standard Cell Libraries and Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (the `.lib` internal-power and leakage tables the activity is multiplied against, and the state- and path-dependent arcs forward annotation resolves).
 - **Up the stack (what consumes the estimate):** [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (uses mode residency and activity correlation to justify power, voltage, and clock partitions), [Power Reduction Techniques](04_Power_Reduction_Techniques.md) (clock gating, operand isolation, and path balancing — the *mitigation* of the high-$\alpha$ nets and the glitch this page measures), [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (the signoff coverage criteria built on §9, and the peak-activity vectors of §10 that drive dynamic IR-drop analysis), [Power Gating and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) (uses per-mode activity and idle residency to justify a switch and its rush-current budget), [Runtime Power Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (consumes the §11 power proxy as its control-loop input and returns field telemetry that re-calibrates it), [Full-Chip Modeling](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) (composes per-block $\alpha C V^2 f$ into a chip with contention and dynamic voltage and frequency scaling layers).
-- **Adjacent:** [Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) (the SDF-annotated simulation and the emulation capacity that §5.5 and §9 depend on), [Clock_Tree_Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) (the structure behind the clock term of §6), [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md) (scan-shift activity, which is a separate power number with separate vectors), [SoC/chiplet simulation methodology](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md) (the fidelity ladder and evidence chain whose event counts and utilization §8 turns into $\alpha$).
+- **Adjacent:** [Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) (the SDF-annotated simulation and the emulation capacity that §5.5 and §9 depend on), [Clock Tree Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) (the structure behind the clock term of §6), [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) (scan-shift activity, which is a separate power number with separate vectors), [SoC/chiplet simulation methodology](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md) (the fidelity ladder and evidence chain whose event counts and utilization §8 turns into $\alpha$).
 
 ---
 

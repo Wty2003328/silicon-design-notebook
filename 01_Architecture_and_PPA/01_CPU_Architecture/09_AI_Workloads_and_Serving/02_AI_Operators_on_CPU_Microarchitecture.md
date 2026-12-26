@@ -1,11 +1,12 @@
 # Artificial Intelligence Operators on Central Processing Unit Microarchitecture
 
-> **First-time reader orientation:** A model graph is eventually executed as loops over arrays. Performance depends on how those loops reuse data in registers and caches, how they feed vector or matrix units, and how they cross page and socket boundaries. This chapter starts from operator mathematics, derives loop shapes, and maps them onto CPU resources.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); artificial intelligence (AI); general matrix multiplication (GEMM); general matrix-vector multiplication (GEMV); fused multiply-add (FMA); single instruction, multiple data (SIMD); Advanced Vector Extensions (AVX); Vector Neural Network Instructions (VNNI); Advanced Matrix Extensions (AMX); tile matrix multiply unit (TMUL); Scalable Vector Extension (SVE); Scalable Matrix Extension (SME); instruction set architecture (ISA); bfloat16 (BF16); floating point 16-bit (FP16); integer 8-bit (INT8); non-uniform memory access (NUMA); translation lookaside buffer (TLB); level-one/level-two cache (L1/L2); dynamic random-access memory (DRAM); input/output (I/O); key-value (KV); query/key/value attention tensors (Q/K/V); mixture of experts (MoE); Gaussian error linear unit (GELU); sigmoid linear unit (SiLU); array of structures (AoS); structure of arrays (SoA); channels-first image layout (NCHW); channels-last image layout (NHWC); image-to-column transformation (`im2col`); arithmetic logic unit (ALU); operations per second (OPS).
+**A matrix tile fits the last-level cache but repeatedly misses L1. Which dimension would you shrink?**
 
-> **Prerequisites:** [SMT, SIMD, and Vector Execution](../01_Core_Foundations/03_SMT_SIMD_and_Vector_Execution.md), [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md), and [Load-Store Unit](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md).
-> **Hands off to:** [Performance Analysis](03_Performance_Analysis_Profiling_and_Research_Frontiers.md) for service-level bounds and profiling.
+A model graph is eventually executed as loops over arrays. Performance depends on how those loops reuse data in registers and caches, how they feed vector or matrix units, and how they cross page and socket boundaries. This chapter starts from operator mathematics, derives loop shapes, and maps them onto CPU resources.
+
+> **Prerequisites** · [SMT, SIMD, and Vector Execution](../01_Core_Foundations/03_SMT_SIMD_and_Vector_Execution.md), [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md), and [Load-Store Unit](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md).
 
 ---
 
@@ -467,6 +468,50 @@ Suppose 256 tokens choose two of eight experts, producing 512 assignments. Unifo
 - Can the result be explained from counters, generated code, and an operator-level model?
 - Where does the model fail: insufficient independent misses, cache-capacity transitions, dynamic sparsity, packing amortization, or queueing outside the operator?
 - Which result depends on one vendor's instruction contract, and which mechanism generalizes to other vector or matrix machines?
+
+## Design check
+
+Count live input panels and output accumulators per inner-loop iteration. Shrink a dimension that reduces that footprint, then recheck misses and vector utilization.
+
+**Read next** · [Performance Analysis](03_Performance_Analysis_Profiling_and_Research_Frontiers.md) for service-level bounds and profiling.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| `im2col` | image-to-column transformation |
+| AI | artificial intelligence |
+| ALU | arithmetic logic unit |
+| AMX | Advanced Matrix Extensions |
+| AoS | array of structures |
+| AVX | Advanced Vector Extensions |
+| BF16 | bfloat16 |
+| CPU | central processing unit |
+| DRAM | dynamic random-access memory |
+| FMA | fused multiply-add |
+| FP16 | floating point 16-bit |
+| GELU | Gaussian error linear unit |
+| GEMM | general matrix multiplication |
+| GEMV | general matrix-vector multiplication |
+| I/O | input/output |
+| INT8 | integer 8-bit |
+| ISA | instruction set architecture |
+| KV | key-value |
+| L1/L2 | level-one/level-two cache |
+| MoE | mixture of experts |
+| NCHW | channels-first image layout |
+| NHWC | channels-last image layout |
+| NUMA | non-uniform memory access |
+| OPS | operations per second |
+| Q/K/V | query/key/value attention tensors |
+| SiLU | sigmoid linear unit |
+| SIMD | single instruction, multiple data |
+| SME | Scalable Matrix Extension |
+| SoA | structure of arrays |
+| SVE | Scalable Vector Extension |
+| TLB | translation lookaside buffer |
+| TMUL | tile matrix multiply unit |
+| VNNI | Vector Neural Network Instructions |
 
 ## References
 

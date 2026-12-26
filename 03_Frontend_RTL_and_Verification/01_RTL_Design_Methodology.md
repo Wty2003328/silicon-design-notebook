@@ -1,12 +1,15 @@
 # RTL Design Methodology — RTL as a Contract with the Synthesis Tool
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**What should hardware do if reset, flush and an input transfer coincide?**
+
 > **Stage:** 03 · Frontend RTL (register-transfer level). The *principles* that turn a microarchitecture spec into synthesizable, verifiable, timing-clean RTL — the *why* behind the rules, not the language mechanics.
-> **Prerequisites:** [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the flip-flop, latch, and mux this page *infers*), an architecture-specific performance and PPA contract ([architecture index](../01_Architecture_and_PPA/00_Index.md)), and SystemVerilog basics ([Data_Types_and_Basics](02_Data_Types_and_Basics.md), [Procedural_Processes_and_IPC](03_Procedural_Processes_and_IPC.md)).
-> **Hands off to:** [Synthesis_and_Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md), [Async_Design_and_CDC](06_Async_Design_and_CDC.md), [Lint_CDC_RDC_Signoff](07_Lint_CDC_RDC_Signoff.md).
+> **Prerequisites** · [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the flip-flop, latch, and mux this page *infers*), an architecture-specific performance and PPA contract ([architecture index](../01_Architecture_and_PPA/00_Index.md)), and SystemVerilog basics ([Data Types and Basics](02_Data_Types_and_Basics.md), [Procedural Processes and IPC](03_Procedural_Processes_and_IPC.md)).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 RTL is not a program. It is a **contract with the synthesis tool**: you describe behavior at the register-transfer level, and a *synthesizable subset* of that description is **deterministically mapped to gates and flip-flops**. Everything a methodology tells you to do — default every combinational output, put `<=` in the clocked block, synchronize reset de-assertion, never drive a net from two places — is a *consequence* of that contract. Each rule exists because breaking it makes the tool infer hardware you did not mean, or makes the hardware disagree with the simulation that "passed."
 
@@ -31,7 +34,7 @@ where $S$ = register state (the flip-flops), $I$ = inputs sampled this cycle, $O
 
 What RTL **abstracts away** is everything that is not in $(S,\delta,\lambda)$: continuous time collapses to the tick of the clock, gate structure and transistor counts are left for synthesis to choose, and physical delays are deferred to timing analysis. What it **does not** abstract away is the value at every register boundary on every cycle — that is the specification the silicon must reproduce.
 
-This is why the mapping to gates is **deterministic in behavior but free in structure**: synthesis may emit *any* gate netlist that realizes the same $(\delta,\lambda)$ — balance the mux tree, factor the logic, retime across flops — and formal equivalence checking (LEC) proves the netlist still computes the same functions ([Synthesis_and_Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md)). The *behavior* is contractually fixed; the *implementation* is the tool's to optimize. That single distinction explains most classes of RTL bug, because each is a way the contract stops being well-formed:
+This is why the mapping to gates is **deterministic in behavior but free in structure**: synthesis may emit *any* gate netlist that realizes the same $(\delta,\lambda)$ — balance the mux tree, factor the logic, retime across flops — and formal equivalence checking (LEC) proves the netlist still computes the same functions ([Synthesis and Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md)). The *behavior* is contractually fixed; the *implementation* is the tool's to optimize. That single distinction explains most classes of RTL bug, because each is a way the contract stops being well-formed:
 
 - An **accidental latch** = $\delta$ or $\lambda$ references a value of $S$ you never declared — extra, unintended state (§2).
 - A **multiply-driven net** = $\delta$ is not single-valued — not a function at all (§7).
@@ -46,7 +49,7 @@ Hold the transducer picture and the rest of the page is bookkeeping about keepin
 Silicon between reset and the next reset is only ever two kinds of thing: **state** (flip-flops that sample on an edge) and **function** (combinational cones that settle before the edge). RTL mirrors that split with two process idioms, and the split is not stylistic — it is how you tell the tool *which kind of hardware to build*.
 
 - A **clocked process** (`always_ff @(posedge clk)`) is the register $S$. Any variable assigned inside it that must survive to the next edge becomes a **D flip-flop**: the edge in the sensitivity list is literally the clock pin, and a reset term becomes the clear.
-- A **combinational process** (`always_comb`) is $\delta$ and $\lambda$. An `if`/`case` that fully specifies its output becomes a **mux**: a `case` maps to a balanced mux tree, a nested `if` maps to a *priority* mux chain (why `unique`/`priority` matter — they promise mutual exclusivity so the tool builds the cheaper, faster balanced tree). The circuits themselves live in [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md); here we only care *which* gets inferred and *why*.
+- A **combinational process** (`always_comb`) is $\delta$ and $\lambda$. An `if`/`case` that fully specifies its output becomes a **mux**: a `case` maps to a balanced mux tree, a nested `if` maps to a *priority* mux chain (why `unique`/`priority` matter — they promise mutual exclusivity so the tool builds the cheaper, faster balanced tree). The circuits themselves live in [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md); here we only care *which* gets inferred and *why*.
 
 ```verilog
 // Clocked process -> flip-flops. The reset FORM decides the reset hardware:
@@ -100,7 +103,7 @@ A construct is **synthesizable** iff it denotes a *bounded, static* pile of gate
 | `#delay`, `wait(time)`, event timing | Continuous time is abstracted away; a delay names no gate. Simulation-only. |
 | `initial` blocks for state | Silicon powers up **unknown (X)**; there is no "initial." *Reset* is the only defined start (§5). (FPGAs are the exception — the bitstream loads flop init values.) |
 | Unbounded loops / recursion / dynamic allocation | Hardware is a *fixed* gate count; only statically-bounded, unrollable structure maps. |
-| Dynamic types, classes, mailboxes, strings | Testbench machinery ([OOP_and_Randomization](08_OOP_and_Randomization.md)), no structural meaning. |
+| Dynamic types, classes, mailboxes, strings | Testbench machinery ([OOP and Randomization](08_OOP_and_Randomization.md)), no structural meaning. |
 | `real`, most system tasks | Model or diagnostic constructs, not gates. |
 
 So the synthesizable subset is the **intersection** of "the language" and "things that are a static pile of gates + flops." Methodology is, at bottom, the set of habits that keep you inside that intersection — which is why so many rules read as prohibitions ("no `#delay` in RTL," "no `initial` for reset," "no unbounded loops"). They are not taste; they are the boundary of what the contract can even express.
@@ -111,7 +114,7 @@ So the synthesizable subset is the **intersection** of "the language" and "thing
 
 Here is the subtlety that makes RTL hard: **two tools read the same text under two different semantics.**
 
-- The **simulator** runs the *event/scheduler* semantics of the language — regions, blocking vs non-blocking updates, sensitivity ([Procedural_Processes_and_IPC](03_Procedural_Processes_and_IPC.md) has the actual scheduler). It is faithful to the LRM, delays and X-propagation and all.
+- The **simulator** runs the *event/scheduler* semantics of the language — regions, blocking vs non-blocking updates, sensitivity ([Procedural Processes and IPC](03_Procedural_Processes_and_IPC.md) has the actual scheduler). It is faithful to the LRM, delays and X-propagation and all.
 - The **synthesizer** runs a *structural* interpretation — it extracts $(S,\delta,\lambda)$ and *ignores* everything with no structural meaning (delays, initial values, the exact way X propagates).
 
 The **gap** is the set of programs where these two disagree. It has two directions, and every classic methodology rule exists to close one of them.
@@ -128,7 +131,7 @@ The **gap** is the set of programs where these two disagree. It has two directio
 - *X-pessimism.* Conversely a mux model can smear X across an output the *gate* would have resolved to a definite value, flagging a "bug" that is not real.
 - *Init-by-accident.* A signal that got a defined value from a 2-state type or an `initial` in sim starts at **X** in silicon; code that "worked" only because of that phantom initial value fails at power-on.
 
-This is why gate-level simulation (§8) exists at all: it re-checks the design under the *structural* semantics with real X-handling and timing, catching exactly the second class ([Gate_Level_Sim_and_Emulation](13_Gate_Level_Sim_and_Emulation.md)). And it is why the coding rules are not arbitrary: `always_comb`, `<=` in clocked blocks and `=` in combinational blocks (mechanics in [Procedural_Processes_and_IPC](03_Procedural_Processes_and_IPC.md)), no `initial` for reset, `unique`/`priority` over `full_case` — **each rule forces the two semantics to agree**, so that a passing simulation actually predicts the silicon.
+This is why gate-level simulation (§8) exists at all: it re-checks the design under the *structural* semantics with real X-handling and timing, catching exactly the second class ([Gate Level Sim and Emulation](13_Gate_Level_Sim_and_Emulation.md)). And it is why the coding rules are not arbitrary: `always_comb`, `<=` in clocked blocks and `=` in combinational blocks (mechanics in [Procedural Processes and IPC](03_Procedural_Processes_and_IPC.md)), no `initial` for reset, `unique`/`priority` over `full_case` — **each rule forces the two semantics to agree**, so that a passing simulation actually predicts the silicon.
 
 ```mermaid
 %%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
@@ -163,7 +166,7 @@ $$
 t_\text{recovery} \le t_{\text{rst\_release}\,\to\,\text{clk\_edge}}, \qquad t_\text{removal} \le t_{\text{clk\_edge}\,\to\,\text{rst\_release}}
 $$
 
-Violate it and the flop can go metastable on the way *out* of reset — which is why the de-assertion must be synchronized while the assertion, being unconditional, need not be. The synchronizer mechanics and the MTBF math live in [Async_Design_and_CDC](06_Async_Design_and_CDC.md); here the point is *why* the standard scheme is the standard: it is the only one that is simultaneously power-on-safe (async assert), metastability-safe (sync release), and DFT-friendly. Crossing a **reset domain** demands the same discipline as a clock-domain crossing — plan it, don't let it happen. Scan and ATPG add the final constraint (hold reset inactive during shift, make async resets test-controllable), which is why many test methodologies lean toward synchronous or explicitly testable async reset ([DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md)).
+Violate it and the flop can go metastable on the way *out* of reset — which is why the de-assertion must be synchronized while the assertion, being unconditional, need not be. The synchronizer mechanics and the MTBF math live in [Async Design and CDC](06_Async_Design_and_CDC.md); here the point is *why* the standard scheme is the standard: it is the only one that is simultaneously power-on-safe (async assert), metastability-safe (sync release), and DFT-friendly. Crossing a **reset domain** demands the same discipline as a clock-domain crossing — plan it, don't let it happen. Scan and ATPG add the final constraint (hold reset inactive during shift, make async resets test-controllable), which is why many test methodologies lean toward synchronous or explicitly testable async reset ([DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md)).
 
 ### 5.1 The three reset styles as RTL, side by side
 
@@ -376,7 +379,7 @@ All three compile together and, driven by shared stimulus, produce identical `bu
 
 Every remaining "rule" is one more reading of "what hardware does this text infer?" None needs memorizing once you see the inference.
 
-- **One clock per register; nothing combinational on the clock net.** The clock is STA's sampling reference. Put an AND-gate on it (crude gating) or derive a clock from data, and you create a *second, untimed* timing reference whose glitches look like edges → flops sample garbage. Consequence: gate clocks **only through an ICG cell** (glitch-free, latch-based enable), or better, use a **clock enable** — `if (en) q <= d;` — which is one clock with the enable in the *data* path, trivially timed. The trade is power vs simplicity: true clock gating kills the toggle and saves dynamic power ([Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md)) but must go through the ICG; enables are STA-trivial but leave the clock tree toggling. Minimize clock domains for the same reason — every asynchronous clock is a CDC metastability liability ([Async_Design_and_CDC](06_Async_Design_and_CDC.md)); generated/divided clocks belong in one small reviewed block ([Clock_Division_and_Switching](04_Clock_Division_and_Switching.md)).
+- **One clock per register; nothing combinational on the clock net.** The clock is STA's sampling reference. Put an AND-gate on it (crude gating) or derive a clock from data, and you create a *second, untimed* timing reference whose glitches look like edges → flops sample garbage. Consequence: gate clocks **only through an ICG cell** (glitch-free, latch-based enable), or better, use a **clock enable** — `if (en) q <= d;` — which is one clock with the enable in the *data* path, trivially timed. The trade is power vs simplicity: true clock gating kills the toggle and saves dynamic power ([Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md)) but must go through the ICG; enables are STA-trivial but leave the clock tree toggling. Minimize clock domains for the same reason — every asynchronous clock is a CDC metastability liability ([Async Design and CDC](06_Async_Design_and_CDC.md)); generated/divided clocks belong in one small reviewed block ([Clock Division and Switching](04_Clock_Division_and_Switching.md)).
 - **No combinational loops.** A comb cone that feeds itself has no fixed point in the timing graph — $\delta$ is ill-defined (§1) and the hardware either oscillates or latches. Feedback must pass **through a flop**, which is precisely why state exists: the clock breaks the loop into well-defined per-cycle steps.
 - **No multiply-driven nets.** A net is the output of *exactly one* gate. Two processes assigning the same signal wires two gate outputs together — a short (bus contention), not a value — so $\delta$ stops being single-valued and synthesis cannot pick a driver. Rule: **one signal, one owning `always` block** (true tri-state buses are the sole, explicit exception).
 - **Datapath / control separation.** Not aesthetics — *verifiability* and *inference quality*. The **datapath** (registers, ALUs, muxes, FIFOs) is wide, regular, arithmetic; written with operators the synthesizer maps to library [adders/multipliers](../00_Fundamentals/03_Adders_and_Multipliers.md), it should be exercised with directed/random *data*. The **control** (the FSMs) is a small state space you can cover exhaustively or formally. Tangle them and you get RTL that is *neither*: the control space explodes past exhaustive coverage and the arithmetic stops synthesizing as clean regular structure. Separation lets each half be checked by the method that fits it.
@@ -445,7 +448,7 @@ endmodule
 
 That is the idea in miniature. The fuller treatment — retiming, back-pressure, and skid buffers — belongs in a dedicated pipelining-patterns page; the reflex to keep here is *long path → insert a flop, and never let the data outrun its `valid`.*
 
-**What "done" means.** RTL is not finished when it simulates — under §4 a passing sim does not even guarantee the *gates* match. It is done when it is provably inside the contract: **lint-clean** (no inferred latches, no incomplete sensitivity, no multiple drivers), **CDC/RDC-clean**, **coverage-closed** ([Verification_Planning_and_Coverage_Closure](11_Verification_Planning_and_Coverage_Closure.md)), and **synthesizable within the timing/area budget** ([Lint_CDC_RDC_Signoff](07_Lint_CDC_RDC_Signoff.md)). That bundle is the handoff to [synthesis](../04_Synthesis/01_Synthesis_and_Optimization.md).
+**What "done" means.** RTL is not finished when it simulates — under §4 a passing sim does not even guarantee the *gates* match. It is done when it is provably inside the contract: **lint-clean** (no inferred latches, no incomplete sensitivity, no multiple drivers), **CDC/RDC-clean**, **coverage-closed** ([Verification Planning and Coverage Closure](11_Verification_Planning_and_Coverage_Closure.md)), and **synthesizable within the timing/area budget** ([Lint CDC RDC Signoff](07_Lint_CDC_RDC_Signoff.md)). That bundle is the handoff to [synthesis](../04_Synthesis/01_Synthesis_and_Optimization.md).
 
 ---
 
@@ -459,7 +462,7 @@ RTL is one rung on a ladder of modeling detail, and the choice of rung is a trad
 | **RTL** | Cycle-by-cycle register transfers $(S,\delta,\lambda)$ | **Yes — deterministically** | Fast (whole-SoC feasible) | **Cycle-accurate at register boundaries** |
 | **Gate netlist** | Real library cells; post-layout, real delays | It *is* the synthesis output | ~10–100× slower than RTL | Highest — true X-resolution + setup/hold |
 
-Each rung down multiplies detail and divides simulation throughput by roughly an order of magnitude, while raising fidelity by about the same (behavioral → RTL → gate → SPICE spans many decades of both). That is why you *live* at RTL: **behavioral** models are for testbenches, reference models, and architectural exploration (each [architecture book](../01_Architecture_and_PPA/00_Index.md) owns its modeling method) but are not buildable; **gate-level** is the truth but is *generated*, not written, and simulates far too slowly to run application-scale workloads ([Gate_Level_Sim_and_Emulation](13_Gate_Level_Sim_and_Emulation.md) covers GLS and the emulation/FPGA escape hatch for that speed wall). RTL is the unique level that is simultaneously fast enough to simulate a full chip, precise enough to be the golden specification, and structured enough to map to gates *deterministically*—which is exactly the set of properties the "contract" framing of §0 requires.
+Each rung down multiplies detail and divides simulation throughput by roughly an order of magnitude, while raising fidelity by about the same (behavioral → RTL → gate → SPICE spans many decades of both). That is why you *live* at RTL: **behavioral** models are for testbenches, reference models, and architectural exploration (each [architecture book](../01_Architecture_and_PPA/00_Index.md) owns its modeling method) but are not buildable; **gate-level** is the truth but is *generated*, not written, and simulates far too slowly to run application-scale workloads ([Gate Level Sim and Emulation](13_Gate_Level_Sim_and_Emulation.md) covers GLS and the emulation/FPGA escape hatch for that speed wall). RTL is the unique level that is simultaneously fast enough to simulate a full chip, precise enough to be the golden specification, and structured enough to map to gates *deterministically*—which is exactly the set of properties the "contract" framing of §0 requires.
 
 ---
 
@@ -484,13 +487,23 @@ Each rule is a one-line consequence of the inference model — the "why" column 
 
 ---
 
+## Design check
+
+Write the priority before coding. A reset-first design discards state and must specify whether the producer may count that edge. Test every pair of simultaneous controls.
+
+**Read next**
+
+- [Synthesis and Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md)
+- [Async Design and CDC](06_Async_Design_and_CDC.md)
+- [Lint CDC RDC Signoff](07_Lint_CDC_RDC_Signoff.md)
+
 ## Cross-references
 
-- **Down the stack (what this infers):** [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the flip-flop, latch, mux, and setup/hold this page turns RTL into), [Adders_and_Multipliers](../00_Fundamentals/03_Adders_and_Multipliers.md) (the datapath arithmetic operators map to), [STA](../06_Signoff/01_STA.md) (the setup/hold and recovery/removal signoff the synchronous contract promises).
-- **Language mechanics (siblings):** [Data_Types_and_Basics](02_Data_Types_and_Basics.md) (2- vs 4-state, X/Z — the substrate of the §4 gap), [Procedural_Processes_and_IPC](03_Procedural_Processes_and_IPC.md) (the scheduler, blocking vs non-blocking — the *sim* half of §4), [OOP_and_Randomization](08_OOP_and_Randomization.md) (the non-synthesizable testbench side of §3).
-- **Up / adjacent gates:** [Async_Design_and_CDC](06_Async_Design_and_CDC.md) (reset synchronizer + MTBF for §5, clock-domain crossings), [Lint_CDC_RDC_Signoff](07_Lint_CDC_RDC_Signoff.md) & [Verification_Planning_and_Coverage_Closure](11_Verification_Planning_and_Coverage_Closure.md) (the §7 "done" gates), [Clock_Division_and_Switching](04_Clock_Division_and_Switching.md) (generated/divided clocks).
-- **Downstream:** [Synthesis_and_Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) (what the tool does with the contract — LEC, optimization, retiming), [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md) (the scan/reset constraint of §5), [Gate_Level_Sim_and_Emulation](13_Gate_Level_Sim_and_Emulation.md) (the gate rung of §8), low-power [UPF/CPF Power Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) and [Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (clock-gating power side of §7).
-- **Drills:** [RTL_Coding_Questions](../interview_prep/08_RTL_Coding_Questions.md).
+- **Down the stack (what this infers):** [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the flip-flop, latch, mux, and setup/hold this page turns RTL into), [Adders and Multipliers](../00_Fundamentals/03_Adders_and_Multipliers.md) (the datapath arithmetic operators map to), [STA](../06_Signoff/01_STA.md) (the setup/hold and recovery/removal signoff the synchronous contract promises).
+- **Language mechanics (siblings):** [Data Types and Basics](02_Data_Types_and_Basics.md) (2- vs 4-state, X/Z — the substrate of the §4 gap), [Procedural Processes and IPC](03_Procedural_Processes_and_IPC.md) (the scheduler, blocking vs non-blocking — the *sim* half of §4), [OOP and Randomization](08_OOP_and_Randomization.md) (the non-synthesizable testbench side of §3).
+- **Up / adjacent gates:** [Async Design and CDC](06_Async_Design_and_CDC.md) (reset synchronizer + MTBF for §5, clock-domain crossings), [Lint CDC RDC Signoff](07_Lint_CDC_RDC_Signoff.md) & [Verification Planning and Coverage Closure](11_Verification_Planning_and_Coverage_Closure.md) (the §7 "done" gates), [Clock Division and Switching](04_Clock_Division_and_Switching.md) (generated/divided clocks).
+- **Downstream:** [Synthesis and Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) (what the tool does with the contract — LEC, optimization, retiming), [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) (the scan/reset constraint of §5), [Gate Level Sim and Emulation](13_Gate_Level_Sim_and_Emulation.md) (the gate rung of §8), low-power [UPF/CPF Power Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) and [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (clock-gating power side of §7).
+- **Drills:** [RTL Coding Questions](../interview_prep/08_RTL_Coding_Questions.md).
 
 ---
 

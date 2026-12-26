@@ -1,15 +1,16 @@
 # Memory Scheduling and Address Mapping — the controller's policy, where most of the bandwidth is won or lost
 
-> **First-time reader orientation:** The previous two pages built the *machine*: a bank state machine, a set of Joint Electron Device Engineering Council (JEDEC) timing guards, and a pin-level protocol. This page is about the *policy* that drives that machine — which of the legal commands to issue, and which physical-address bit goes to which bank. Two systems with identical dynamic random-access memory (DRAM) parts and identical peak bandwidth routinely differ by 2x in delivered bandwidth and by 10x in worst-case latency, and the difference is entirely here.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** dynamic random-access memory (DRAM); double data rate (DDR); low-power DDR (LPDDR); high-bandwidth memory (HBM); Joint Electron Device Engineering Council (JEDEC); central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); system on chip (SoC); image signal processor (ISP); direct memory access (DMA); first come, first served (FCFS); first-ready first-come-first-served (FR-FCFS); stall-time fair memory scheduling (STFM); parallelism-aware batch scheduling (PAR-BS); adaptive per-thread least-attained-service (ATLAS); thread cluster memory scheduling (TCM); blacklisting memory scheduler (BLISS); staged memory scheduling (SMS); least-attained service (LAS); misses per kilo-instruction (MPKI); instructions per cycle (IPC); memory-level parallelism (MLP); quality of service (QoS); subarray-level parallelism (SALP); tiered-latency DRAM (TL-DRAM); adaptive-latency DRAM (AL-DRAM); retention-aware intelligent DRAM refresh (RAIDR); target row refresh (TRR); refresh management (RFM); rolling accumulated activation count (RAA); per-row activation counting (PRAC); probabilistic adjacent row activation (PARA); error-correcting code (ECC); single-error correction, double-error detection (SECDED); processing in memory (PIM); exclusive OR (XOR); non-uniform memory access (NUMA); variable retention time (VRT); data-pattern dependence (DPD); partial-array self-refresh (PASR); Advanced eXtensible Interface (AXI); register-transfer level (RTL); kilobyte (KB); megabyte (MB); gigabyte (GB); gigabit (Gb); picojoule (pJ); nanojoule (nJ).
+**A row-hit policy improves bandwidth but delays one request indefinitely. How would you expose the problem?**
 
-> **Prerequisites:** [01 · DDR Controller](01_DDR_Controller.md) (the bank state machine and its row hit/empty/conflict cost model, the JEDEC timing guards read as physics, open-vs-closed page as a locality bet, the baseline FR-FCFS derivation, refresh as a background tax, and the achieved-bandwidth loss product — this page extends its §5 and assumes its §§1–4 without repeating them), [02 · DRAM Device Protocol and Training](02_DRAM_Device_Protocol_and_Training.md) (the command set, bank groups and $t_{CCD\_S}$ vs $t_{CCD\_L}$, burst arithmetic, on-die termination, and command-level refresh — the source for any command-level rule quoted here).
-> **Hands off to:** [DRAM Simulators](../06_Simulation/01_DRAM_Simulators.md) (the executable form: the policies on this page are what its scheduler plugin slot holds, and its energy model is what §9 here reasons about), [QoS, Ordering, and I/O Coherence](../05_IO_and_Chiplets/01_QoS_Ordering_and_IO_Coherence.md) (the interconnect-level service contract that §6 here must actually deliver on), [Hardware Security Architecture](../../../08_Cross_Cutting_Engineering/01_Hardware_Security_Architecture.md) (the adversary model that turns §10's RowHammer from a reliability curiosity into a threat).
+The previous two pages built the *machine*: a bank state machine, a set of Joint Electron Device Engineering Council (JEDEC) timing guards, and a pin-level protocol. This page is about the *policy* that drives that machine — which of the legal commands to issue, and which physical-address bit goes to which bank. Two systems with identical dynamic random-access memory (DRAM) parts and identical peak bandwidth routinely differ by 2x in delivered bandwidth and by 10x in worst-case latency, and the difference is entirely here.
+
+> **Prerequisites** · [01 · DDR Controller](01_DDR_Controller.md) (the bank state machine and its row hit/empty/conflict cost model, the JEDEC timing guards read as physics, open-vs-closed page as a locality bet, the baseline FR-FCFS derivation, refresh as a background tax, and the achieved-bandwidth loss product — this page extends its §5 and assumes its §§1–4 without repeating them), [02 · DRAM Device Protocol and Training](02_DRAM_Device_Protocol_and_Training.md) (the command set, bank groups and $t_{CCD\_S}$ vs $t_{CCD\_L}$, burst arithmetic, on-die termination, and command-level refresh — the source for any command-level rule quoted here).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 The [DDR Controller](01_DDR_Controller.md) page ends with a loss product: achieved bandwidth is peak multiplied by a row-buffer efficiency, a refresh term, a turnaround term, and a bank-parallelism term, and real systems land at 40–60% of peak. That page derives the *structures* — the bank state machine, the timing checker, the refresh engine — and shows that the largest single loss is the row-hit rate. What it does not do, because it is a page about hardware, is derive the *policies* that set those terms. Every one of the four efficiency factors is a decision, not a property of the DRAM: the row-hit rate is set by the scheduler's ordering and by the address map; the turnaround loss is set by the write-drain watermarks; the bank-parallelism factor is set by which address bits select a bank; the refresh loss is set by when the controller chooses to spend its deferral credit. A DDR5 channel with an incompetent address map and no write batching delivers under 15% of peak. The same silicon with a good map and a 48-entry write watermark delivers 55%. Nothing physical changed.
 
@@ -212,27 +213,15 @@ $$
 
 against a payload burst of only $4\,t_{CK}=2.5$ ns. **One direction change costs seven cache lines' worth of bus time.** (DDR5 rescales but does not change the shape: at DDR5-6400 the BL16 burst on a 32-bit subchannel is $8\,t_{CK}=2.5$ ns, $CL\approx46\,t_{CK}$, and $t_{WTR\_L}\approx 30\,t_{CK}$, so $t_{W\to R}\approx76\,t_{CK}\approx 24$ ns — about ten times the burst.)
 
-```wavedrom
-{ "signal": [
-  { "name": "CK",     "wave": "p..............." },
-  { "name": "DQ bus", "wave": "x.=x=x.....=x=x.", "data": ["rd0","wr0","rd1","wr1"] },
-  { "name": "driver", "wave": "x.3x4x.....3x4x.", "data": ["DRAM","CTRL","DRAM","CTRL"] }
- ],
- "head": {"text": "unbatched interleave, one division about 5 tCK: the short gap is the R-to-W guard, the long gap is tWTR plus CL"}
-}
-```
+![unbatched interleave, one division about 5 tCK: the short gap is the R-to-W guard, the long gap is tWTR plus CL](../../../figures/timing/045-memory-scheduling-and-address-mappi.svg)
+
+unbatched interleave, one division about 5 tCK: the short gap is the R-to-W guard, the long gap is tWTR plus CL
 
 **Contract.** The `driver` row names who owns DQ; the `x` regions are the bus in high impedance with nobody driving — pure loss. **Trace:** `rd0` completes, the controller waits one guard division, drives `wr0`, and then must wait five divisions before `rd1`'s data can appear, because the read pipeline restarts from empty. **The failure it illustrates:** the loss is *not* proportional to the number of writes, it is proportional to the number of *direction changes*, which is what makes the fix a batching problem rather than a bandwidth problem.
 
-```wavedrom
-{ "signal": [
-  { "name": "CK",     "wave": "p..............." },
-  { "name": "DQ bus", "wave": "x.=....x=....x.=", "data": ["read phase, B times 2 bursts","write drain, B bursts","read phase"] },
-  { "name": "driver", "wave": "x.3....x4....x.3", "data": ["DRAM","CTRL","DRAM"] }
- ],
- "head": {"text": "watermark-drained: the same two turnarounds now amortize over a whole batch"}
-}
-```
+![watermark-drained: the same two turnarounds now amortize over a whole batch](../../../figures/timing/046-memory-scheduling-and-address-mappi.svg)
+
+watermark-drained: the same two turnarounds now amortize over a whole batch
 
 **Contract and trace.** Identical turnaround cost, identical total payload, one difference: the direction changes twice per *batch* instead of twice per *write*. **The trade-off:** every read that arrives during the write drain waits for the drain to finish, so batch size converts directly into read tail latency — quantified in §3.4.
 
@@ -374,17 +363,9 @@ Three concrete behaviors, each a departure from textbook FR-FCFS:
 
 **Bank-group round-robin.** Within a bank group, column commands are spaced $t_{CCD\_L}$; across groups, $t_{CCD\_S}$ ([02 · DRAM Device Protocol §3.2](02_DRAM_Device_Protocol_and_Training.md)). At DDR4-3200 the burst is $4\,t_{CK}$ and $t_{CCD\_S}=4\,t_{CK}$, so cross-group commands are seamless, while $t_{CCD\_L}=8\,t_{CK}$ leaves the bus idle half the time.
 
-```wavedrom
-{ "signal": [
-  { "name": "CK",          "wave": "p..............." },
-  { "name": "CMD same BG", "wave": "x3x3x3x3x.......", "data": ["RD","RD","RD","RD"] },
-  { "name": "DQ same BG",  "wave": "x=x=x=x=x.......", "data": ["d","d","d","d"] },
-  { "name": "CMD alt BG",  "wave": "x3333x..........", "data": ["RD0","RD1","RD2","RD3"] },
-  { "name": "DQ alt BG",   "wave": "x====x..........", "data": ["d","d","d","d"] }
- ],
- "head": {"text": "one division = tCCD_S: staying inside one bank group idles the bus every other slot"}
-}
-```
+![one division = tCCD_S: staying inside one bank group idles the bus every other slot](../../../figures/timing/047-memory-scheduling-and-address-mappi.svg)
+
+one division = tCCD_S: staying inside one bank group idles the bus every other slot
 
 **Contract.** The top pair is four column reads confined to one bank group; the bottom pair is the same four reads spread over four groups. **Trace:** four 64 B lines take $4\times t_{CCD\_L}=8\times 4\,t_{CK}$ = 20 ns confined, versus $4\times t_{CCD\_S}=10$ ns spread — 50% versus 100% bus occupancy for identical work. **The trade-off:** the spread version needs four *different* rows open, so it consumes four activations against the $t_{FAW}$ budget where the confined version consumed one. Bank-group interleaving buys bus occupancy with activation budget, which is exactly the resource §4.1 showed is scarce; the resolution is that the address map (§7) should place *consecutive lines within a row* in the same bank group and *consecutive rows* in different ones, so that streams get $t_{CCD\_S}$ spacing from bank-group-striped columns rather than from extra activations.
 
@@ -856,17 +837,9 @@ JEDEC permits the controller to postpone up to 8 refresh commands (accumulating 
 
 The policy that exploits it is **elastic refresh** (Stuecheli et al., MICRO 2010). Its logic is pure queueing intuition: refresh is a fixed-cost background task with a deadline, so schedule it in a service gap. Concretely, defer a refresh while the request queue is non-empty; issue it when the queue drains. The refinement that makes it work is *urgency ramping*: with $n$ refreshes already deferred out of a maximum $N$, the idle period required to trigger a refresh shrinks as $n$ grows, so the controller becomes progressively less picky and never gets cornered into repaying the whole debt at once. Reported gains are on the order of 10% for memory-intensive workloads.
 
-```wavedrom
-{ "signal": [
-  { "name": "CK",           "wave": "p..............." },
-  { "name": "queue busy",   "wave": "0.1......0......" },
-  { "name": "REF on time",  "wave": "0..10..10..10..1" },
-  { "name": "REF elastic",  "wave": "0........1110..1" },
-  { "name": "debt",         "wave": "=..=...=.==.....", "data": ["0","1","2","1","0"] }
- ],
- "head": {"text": "elastic refresh: spend deferral credit while the queue is busy, repay it in the first idle window"}
-}
-```
+![elastic refresh: spend deferral credit while the queue is busy, repay it in the first idle window](../../../figures/timing/048-memory-scheduling-and-address-mappi.svg)
+
+elastic refresh: spend deferral credit while the queue is busy, repay it in the first idle window
 
 **Contract.** `REF on time` is the fixed $t_{REFI}$ cadence; `REF elastic` is what the controller actually issues; `debt` is the credit counter, which must return to zero before the retention window closes. **Trace:** the queue goes busy at division 2, so the two scheduled refreshes at divisions 3 and 7 are skipped and the debt rises to 2; at division 9 the queue drains and both are repaid back to back, running straight into the on-time refresh at division 11. **The failure it illustrates:** if the queue had *not* drained, the debt would have reached the cap and three refreshes would have been forced back to back *into* peak traffic — the same cost, now paid at the worst possible time, and with a burst that blocks the channel for $3\times t_{RFC}$.
 
@@ -908,7 +881,7 @@ The caveats are the reason this is a research direction and not a product, and t
 
 What *has* shipped is the coarse, safe subset: **temperature-compensated refresh**, where the device reports its temperature (LPDDR mode register 4, or a DDR5 on-die sensor) and the controller adjusts $t_{REFI}$ — capturing the 2x from the 85 °C threshold without needing any per-row knowledge; **partial-array self-refresh**, where software declares which banks or segments hold live data and the rest are not refreshed at all, which is a large win in mobile idle; and **fine-granularity refresh modes**, which bound $t_{RFC}$ without changing the aggregate.
 
-One honest complication: DDR5's on-die ECC already masks a small number of weak cells, and vendors use that margin in their own retention binning. Some of RAIDR's headroom has therefore already been spent, invisibly, inside the device.
+One honest complication: DDR5's on-die ECC already masks a few weak cells, and vendors use that margin in their own retention binning. Some of RAIDR's headroom has therefore already been spent, invisibly, inside the device.
 
 ---
 
@@ -1229,7 +1202,7 @@ The through-line: every phase validates one term of a model derived earlier on t
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1343,12 +1316,76 @@ Per-bank halves the loss even though it issues 8 commands instead of 1, because 
 
 ---
 
+## Design check
+
+Stream hits to one row while a conflicting request waits. Log its age and compare an age cap against the unmodified policy.
+
+**Read next**
+
+- [DRAM Simulators](../06_Simulation/01_DRAM_Simulators.md) (the executable form: the policies on this page are what its scheduler plugin slot holds, and its energy model is what §9 here reasons about)
+- [QoS, Ordering, and I/O Coherence](../05_IO_and_Chiplets/01_QoS_Ordering_and_IO_Coherence.md) (the interconnect-level service contract that §6 here must actually deliver on)
+- [Hardware Security Architecture](../../../08_Cross_Cutting_Engineering/01_Hardware_Security_Architecture.md) (the adversary model that turns §10's RowHammer from a reliability curiosity into a threat)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AL-DRAM | adaptive-latency DRAM |
+| ATLAS | adaptive per-thread least-attained-service |
+| AXI | Advanced eXtensible Interface |
+| BLISS | blacklisting memory scheduler |
+| CPU | central processing unit |
+| DDR | double data rate |
+| DMA | direct memory access |
+| DPD | data-pattern dependence |
+| DRAM | dynamic random-access memory |
+| ECC | error-correcting code |
+| FCFS | first come, first served |
+| FR-FCFS | first-ready first-come-first-served |
+| GB | gigabyte |
+| Gb | gigabit |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| IPC | instructions per cycle |
+| ISP | image signal processor |
+| JEDEC | Joint Electron Device Engineering Council |
+| KB | kilobyte |
+| LAS | least-attained service |
+| LPDDR | low-power DDR |
+| MB | megabyte |
+| MLP | memory-level parallelism |
+| MPKI | misses per kilo-instruction |
+| nJ | nanojoule |
+| NPU | neural processing unit |
+| NUMA | non-uniform memory access |
+| PAR-BS | parallelism-aware batch scheduling |
+| PARA | probabilistic adjacent row activation |
+| PASR | partial-array self-refresh |
+| PIM | processing in memory |
+| pJ | picojoule |
+| PRAC | per-row activation counting |
+| QoS | quality of service |
+| RAA | rolling accumulated activation count |
+| RAIDR | retention-aware intelligent DRAM refresh |
+| RFM | refresh management |
+| RTL | register-transfer level |
+| SALP | subarray-level parallelism |
+| SECDED | single-error correction, double-error detection |
+| SMS | staged memory scheduling |
+| SoC | system on chip |
+| STFM | stall-time fair memory scheduling |
+| TCM | thread cluster memory scheduling |
+| TL-DRAM | tiered-latency DRAM |
+| TRR | target row refresh |
+| VRT | variable retention time |
+| XOR | exclusive OR |
+
 ## Cross-references
 
 - **Down the stack (what this page consumes):** [01 · DDR Controller](01_DDR_Controller.md) — the bank state machine, the row hit/empty/conflict cost model, the JEDEC guards, the baseline FR-FCFS derivation, the refresh tax, and the achieved-bandwidth loss product that this page's policies set the terms of; [02 · DRAM Device Protocol and Training](02_DRAM_Device_Protocol_and_Training.md) — the command set, bank groups, $t_{CCD}$, on-die termination, and the refresh and RFM commands whose scheduling is decided here; [Memory Circuits and Technologies §10](../../../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) — the 1T1C cell, charge sharing, and the retention physics behind §8.3 and §10.1.
 - **Up the stack (what consumes this):** [DRAM Simulators](../06_Simulation/01_DRAM_Simulators.md) — the executable form of every policy here, and the tool that must be used to evaluate them (§13 states the methodological contract, that page owns the mechanics); [QoS, Ordering, and I/O Coherence](../05_IO_and_Chiplets/01_QoS_Ordering_and_IO_Coherence.md) — the service contracts and regulators §6 must deliver on, and the end-to-end latency bound this stage either supplies or breaks; [Hardware Security Architecture](../../../08_Cross_Cutting_Engineering/01_Hardware_Security_Architecture.md) — the threat model that makes §10 a security requirement rather than a reliability curiosity.
 - **Adjacent:** [Prefetching, Replacement, and QoS](../../01_CPU_Architecture/04_Cache_Hierarchy/02_Prefetching_Replacement_and_QoS.md) — the upstream fairness mechanisms §5.4 says the scheduler cannot substitute for; [HBM and Advanced Memory Systems](../../02_GPU_Architecture/02_Memory_System/02_HBM_and_Advanced_Memory_Systems.md) — the same scheduling and mapping problems at HBM width, where §4.3 and §11 mechanisms are actually deployable; [OoO Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) — the memory-level parallelism that §5.1 shows is the real source of scheduling unfairness; [Network on Chip](../04_On_Chip_Networks/01_Network_on_Chip.md) — the same hashing and arbitration ideas one level up; [SoC and Chiplet Workloads, Performance, and DSE](../00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md) — where §14's provisioning gate is actually decided; [Low-Power Architecture and Domain Partitioning](../../../02_Power_and_Low_Power/03_Low_Power_Architecture_and_Domain_Partitioning.md) — the power-down and channel-idling policies §9.2 feeds.
-- **Section index:** [00_Index](00_Index.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

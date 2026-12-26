@@ -1,8 +1,10 @@
 # Heterogeneous AI Platform and Control-Plane Implementation Blueprint
 
-> **Abbreviation key:** artificial intelligence (AI); central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); system on chip (SoC); high-bandwidth memory (HBM); input-output memory management unit (IOMMU); network interface controller (NIC); service-level objective (SLO); application programming interface (API).
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-## 0. Purpose and design ideology
+**A controller restarts while an accelerator still runs old commands. What stops stale completions updating new work?**
+
+## 0. Design goals and constraints
 
 This chapter reconstructs the platform that makes CPU, GPU, NPU, memory, storage, and fabric usable as one AI system. The control plane discovers resources, validates and places model artifacts, creates execution groups, configures memory/network/security, routes requests, and manages lifecycle. The design ideology is **separate desired state from observed state, and make placement a constraint proof rather than a label**.
 
@@ -135,5 +137,24 @@ Trace deployment generation → placement decision → reservation → artifact 
 ← [AI Serving Performance/Research](03_AI_Serving_Performance_Analysis_and_Research_Methodology.md) · next → [Distributed AI Serving Data Plane and State](05_Distributed_AI_Serving_Data_Plane_and_State_Implementation_Blueprint.md)
 
 ---
+
+## Design check
+
+Use generation-qualified command identities or drain outstanding work before reusing IDs. Inject an old completion immediately after restart.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| API | application programming interface |
+| CPU | central processing unit |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| IOMMU | input-output memory management unit |
+| NIC | network interface controller |
+| NPU | neural processing unit |
+| SLO | service-level objective |
+| SoC | system on chip |
 
 ⬅ prev [Artificial Intelligence Serving Performance Analysis and Research Methodology](03_AI_Serving_Performance_Analysis_and_Research_Methodology.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md) · next ➡ [Distributed AI Serving Data-Plane and State Implementation Blueprint](05_Distributed_AI_Serving_Data_Plane_and_State_Implementation_Blueprint.md)

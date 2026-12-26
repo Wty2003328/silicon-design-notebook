@@ -1,11 +1,14 @@
 # UVM Methodology — Standardizing the Reusable Testbench
 
-> **Prerequisites:** [OOP_and_Randomization](08_OOP_and_Randomization.md) (classes, polymorphism, constraints, and the *reuse-under-change* argument UVM operationalizes), [Procedural_Processes_and_IPC](03_Procedural_Processes_and_IPC.md) (fork/join, mailboxes, events — the raw IPC UVM's TLM and phasing wrap and hide), [Assertions_and_Coverage](09_Assertions_and_Coverage.md) (the checking and completeness layer UVM orchestrates).
-> **Hands off to:** [Verification_Planning_and_Coverage_Closure](11_Verification_Planning_and_Coverage_Closure.md) (where the coverage these components collect drives closure and sign-off).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A monitor counts more packets than the scoreboard. Where can transactions disappear?**
+
+> **Prerequisites** · [OOP and Randomization](08_OOP_and_Randomization.md) (classes, polymorphism, constraints, and the *reuse-under-change* argument UVM operationalizes), [Procedural Processes and IPC](03_Procedural_Processes_and_IPC.md) (fork/join, mailboxes, events — the raw IPC UVM's TLM and phasing wrap and hide), [Assertions and Coverage](09_Assertions_and_Coverage.md) (the checking and completeness layer UVM orchestrates).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 UVM (Universal Verification Methodology, IEEE 1800.2) is not an algorithm — it is a **standard architecture**. Once verification became constrained-random and coverage-driven ([08](08_OOP_and_Randomization.md), [09](09_Assertions_and_Coverage.md)), every team discovered it was building the *same testbench every time*: something to generate abstract stimulus, something to turn that stimulus into pin wiggles, something to watch the pins and reconstruct what happened, something to check, something to measure coverage, and a way to configure and wire it all together. Build that skeleton ad hoc and it is a throwaway welded to one project; build it to a shared standard and it becomes verification IP that moves between blocks, projects, and companies.
 
@@ -234,7 +237,7 @@ req = axi_item::type_id::create("req");        // registered + built by name, ne
 axi_item::type_id::set_type_override(bad_parity_axi_item::get_type());
 ```
 
-This is **test-controlled polymorphic substitution**: a derived transaction, driver, or scoreboard swaps in by configuration. It is precisely the OOP "reuse under change" lever from [OOP_and_Randomization](08_OOP_and_Randomization.md) — polymorphism — with the *choice of subtype* lifted out of the code and into the test. Two rules follow directly from the mechanism: anything `new()`ed directly is invisible to overrides (hence *factory-create everything that might ever be extended*), and an override must be set **before** the `create` it targets executes — in practice in the test's `build_phase`, which the top-down ordering of §4 guarantees runs before any child builds.
+This is **test-controlled polymorphic substitution**: a derived transaction, driver, or scoreboard swaps in by configuration. It is precisely the OOP "reuse under change" lever from [OOP and Randomization](08_OOP_and_Randomization.md) — polymorphism — with the *choice of subtype* lifted out of the code and into the test. Two rules follow directly from the mechanism: anything `new()`ed directly is invisible to overrides (hence *factory-create everything that might ever be extended*), and an override must be set **before** the `create` it targets executes — in practice in the test's `build_phase`, which the top-down ordering of §4 guarantees runs before any child builds.
 
 ### 5.2 The config DB — set high, get deep, without threading constructors
 
@@ -267,7 +270,7 @@ If components named each other directly, none would be replaceable. TLM (transac
 | **`uvm_analysis_port`** (`write()`) | **1:N, N ≥ 0** | no | monitor → scoreboard + coverage + … |
 | `uvm_tlm_analysis_fifo` | port→fifo | get blocks | rate-decouple a fast monitor from a slow checker |
 
-The **analysis port** is the load-bearing one, and its 1:N-with-N-possibly-zero shape falls straight out of separation of concerns: the monitor must not know who consumes what it sees (§2), so it *broadcasts* with a non-blocking `write()` and lets scoreboard, coverage, and anyone else subscribe. **Zero subscribers is legal** — exactly what lets a passive monitor drop into a system where nothing is checking that interface. A consumer either implements `write()` through a `uvm_analysis_imp` (or `` `uvm_analysis_imp_decl `` when one component needs several distinct imps), or buffers through a `uvm_tlm_analysis_fifo` and `get()`s at its own pace. Connecting *interfaces* rather than *signals* is what lets a scoreboard written against "a stream of `axi_item`" work regardless of how those items were produced or observed. (Scoreboards come in two shapes — an in-order queue-per-stream compare when the DUT preserves order, an associative array keyed by ID/address with an end-of-test empty check when it does not — but that is a checking concern, [Assertions_and_Coverage](09_Assertions_and_Coverage.md).)
+The **analysis port** is the load-bearing one, and its 1:N-with-N-possibly-zero shape falls straight out of separation of concerns: the monitor must not know who consumes what it sees (§2), so it *broadcasts* with a non-blocking `write()` and lets scoreboard, coverage, and anyone else subscribe. **Zero subscribers is legal** — exactly what lets a passive monitor drop into a system where nothing is checking that interface. A consumer either implements `write()` through a `uvm_analysis_imp` (or `` `uvm_analysis_imp_decl `` when one component needs several distinct imps), or buffers through a `uvm_tlm_analysis_fifo` and `get()`s at its own pace. Connecting *interfaces* rather than *signals* is what lets a scoreboard written against "a stream of `axi_item`" work regardless of how those items were produced or observed. (Scoreboards come in two shapes — an in-order queue-per-stream compare when the DUT preserves order, an associative array keyed by ID/address with an end-of-test empty check when it does not — but that is a checking concern, [Assertions and Coverage](09_Assertions_and_Coverage.md).)
 
 ---
 
@@ -318,7 +321,7 @@ A register test wants to say "set the enable bit," not "AXI-write `0x4` = `0x1`.
 - **Backdoor:** `reg.poke/peek` via `hdl_path` — zero simulation time, no bus; for setup, and for checking the frontdoor independently.
 - **Mirror + predict:** the model tracks what the register *should* hold. An **explicit predictor** subscribed to the bus monitor keeps that mirror honest even when firmware-style raw accesses (not model-initiated) change the register; `mirror(UVM_CHECK)` reads HW and compares against the mirror — the workhorse register check.
 
-The payoff is the decoupling seen everywhere else on this page: *which register* is stable, *which bus* is swappable, so the identical register test runs on APB today and AXI tomorrow by changing only the adapter ([AHB_AXI_APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md)). Built-in sequences (`uvm_reg_hw_reset_seq`, bit-bash, access) give day-one coverage of RO/RW/W1C policies from the model alone — reuse of *checks*, not just structure.
+The payoff is the decoupling seen everywhere else on this page: *which register* is stable, *which bus* is swappable, so the identical register test runs on APB today and AXI tomorrow by changing only the adapter ([AHB AXI APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md)). Built-in sequences (`uvm_reg_hw_reset_seq`, bit-bash, access) give day-one coverage of RO/RW/W1C policies from the model alone — reuse of *checks*, not just structure.
 
 ---
 
@@ -461,7 +464,7 @@ Trace one transaction and every seam on this page shows up exactly once: the **s
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Fact / knob | Value | Why it is this way (section) |
 |---|---|---|
@@ -485,11 +488,17 @@ Trace one transaction and every seam on this page shows up exactly once: the **s
 
 ---
 
+## Design check
+
+Compare accepted interface edges with published objects. Check for reused mutable handles, reset filtering and a scoreboard that drops simultaneous events.
+
+**Read next** · [Verification Planning and Coverage Closure](11_Verification_Planning_and_Coverage_Closure.md) (where the coverage these components collect drives closure and sign-off).
+
 ## Cross-references
 
-- **Down the stack (what UVM is built from):** [OOP_and_Randomization](08_OOP_and_Randomization.md) (classes and polymorphism = the factory's substitution; constraints = sequence randomization; the reuse-under-change argument UVM operationalizes), [Procedural_Processes_and_IPC](03_Procedural_Processes_and_IPC.md) (fork/join, mailboxes, events — the raw IPC that TLM and phasing wrap and hide).
-- **Up the stack (what builds on it):** [Verification_Planning_and_Coverage_Closure](11_Verification_Planning_and_Coverage_Closure.md) (the coverage these subscribers collect feeds the closure and sign-off loop), [Assertions_and_Coverage](09_Assertions_and_Coverage.md) (SVA in interfaces and covergroups in subscribers — the checking UVM orchestrates).
-- **Adjacent / applied:** [AHB_AXI_APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) & [ACE_and_CHI](../01_Architecture_and_PPA/01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (the bus protocols agents and RAL adapters target), [Formal_Verification](12_Formal_Verification.md) (the complement — what constrained-random UVM is *not* the right tool for).
+- **Down the stack (what UVM is built from):** [OOP and Randomization](08_OOP_and_Randomization.md) (classes and polymorphism = the factory's substitution; constraints = sequence randomization; the reuse-under-change argument UVM operationalizes), [Procedural Processes and IPC](03_Procedural_Processes_and_IPC.md) (fork/join, mailboxes, events — the raw IPC that TLM and phasing wrap and hide).
+- **Up the stack (what builds on it):** [Verification Planning and Coverage Closure](11_Verification_Planning_and_Coverage_Closure.md) (the coverage these subscribers collect feeds the closure and sign-off loop), [Assertions and Coverage](09_Assertions_and_Coverage.md) (SVA in interfaces and covergroups in subscribers — the checking UVM orchestrates).
+- **Adjacent / applied:** [AHB AXI APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) & [ACE and CHI](../01_Architecture_and_PPA/01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (the bus protocols agents and RAL adapters target), [Formal Verification](12_Formal_Verification.md) (the complement — what constrained-random UVM is *not* the right tool for).
 
 ---
 

@@ -1,11 +1,14 @@
 # High-Speed I/O and Peripheral Protocols — how a chip talks to everything outside it
 
-> **Prerequisites:** [AHB, AXI, APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) — you need the idea of a transaction split into address and data phases, of a handshake with backpressure, and of a low-speed peripheral bus hanging off a bridge; §10 hangs every peripheral in this page off exactly that bridge. [CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) — you need the CMOS inverter, the $RC$ charging of a capacitive load, and the fact that a driver's strength trades against its $di/dt$; §9 and §11 turn those into pull-up sizing and ground bounce.
-> **Hands off to:** [Chiplets, CXL, and Die-to-Die](02_Chiplets_CXL_and_Die_to_Die.md) — it takes the SerDes and layered-stack machinery derived here and applies it to links that stay *inside* the package, where the channel is short enough to change every trade-off. [QoS, Ordering, and I/O Coherence](01_QoS_Ordering_and_IO_Coherence.md) — it owns what happens to a device transaction once it is *on* the fabric: service classes, coherence, IOMMU, and interrupt routing.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**A peripheral passes reset tests but fails under sustained traffic. Which boundary do you inspect first?**
+
+> **Prerequisites** · [AHB, AXI, APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) — you need the idea of a transaction split into address and data phases, of a handshake with backpressure, and of a low-speed peripheral bus hanging off a bridge; §10 hangs every peripheral in this page off exactly that bridge. [CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) — you need the CMOS inverter, the $RC$ charging of a capacitive load, and the fact that a driver's strength trades against its $di/dt$; §9 and §11 turn those into pull-up sizing and ground bounce.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Every other page in this notebook describes wires that stay on the die. Advanced eXtensible Interface (AXI) channels, Coherent Hub Interface (CHI) flits, and network-on-chip (NoC) links all live in an environment where a wire is a few hundred micrometers of metal, the two endpoints share a clock tree, the loss is negligible, and a "channel" is a lumped $RC$. Almost nothing in that environment survives the trip across the package.
 
@@ -654,18 +657,11 @@ $$R_{p,\min} = \frac{3.3 - 0.4}{3\ \text{mA}} = 967\ \Omega, \qquad R_{p,\max} =
 
 so 1.5 kΩ, and the window is only 1.8:1 wide. Add two more devices and 100 pF of extra trace and $R_{p,\max}$ falls to 1180 Ω, nearly closing the window — which is why "add another sensor and I2C stops working" is a real and common failure, and why Fast-mode Plus tightened $t_r$ to 120 ns and pushed designs toward buffers or toward I3C.
 
-```wavedrom
-{ "signal": [
-  {"name": "SCL (bus)",       "wave": "1.01010.101.", "node": "......a.b..."},
-  {"name": "SDA (bus)",       "wave": "10=.=.0..0.1", "data": ["A6","A5"]},
-  {},
-  {"name": "target drives SCL","wave": "z.....0.z..."},
-  {"name": "target drives SDA","wave": "z.....0..z.."}
- ],
- "edge": ["a<->b target holds SCL low: clock stretching"],
- "head": {"text": "I2C: START, two address bits, target ACK with clock stretching, STOP"}
-}
-```
+![I2C: START, two address bits, target ACK with clock stretching, STOP](../../../figures/timing/066-high-speed-io-and-peripheral-protoc.svg)
+
+I2C: START, two address bits, target ACK with clock stretching, STOP
+
+- `a<->b` target holds SCL low: clock stretching
 
 Read the figure left to right. SDA falls while SCL is high — that combination is illegal for data and is therefore the **START** condition. Address bits are then changed while SCL is low and are stable while SCL is high, which is the entire data rule of the protocol. After the eighth bit the controller releases SDA so the target can pull it low for **ACK**. At the same moment the target also holds **SCL** low: that is **clock stretching**, the target telling the controller "I am not ready." Finally SDA rises while SCL is high — again illegal for data — which is the **STOP** condition.
 
@@ -699,19 +695,9 @@ Two bits, four combinations, four modes. The invariant behind all of them is one
 
 Note that modes 0 and 3 both sample on the rising edge; they differ only in idle level, which is why many devices accept either.
 
-```wavedrom
-{ "signal": [
-  {"name": "CS_n",            "wave": "10........1."},
-  {},
-  {"name": "SCLK, CPOL=0",    "wave": "0.10101010.."},
-  {"name": "SCLK, CPOL=1",    "wave": "1.01010101.."},
-  {},
-  {"name": "data, CPHA=0",    "wave": "x=.=.=.=.x..", "data": ["b7","b6","b5","b4"]},
-  {"name": "data, CPHA=1",    "wave": "x.=.=.=.=.x.", "data": ["b7","b6","b5","b4"]}
- ],
- "head": {"text": "SPI: CPOL relabels the edges, CPHA chooses which edge samples"}
-}
-```
+![SPI: CPOL relabels the edges, CPHA chooses which edge samples](../../../figures/timing/067-high-speed-io-and-peripheral-protoc.svg)
+
+SPI: CPOL relabels the edges, CPHA chooses which edge samples
 
 Trace it. With **CPHA = 0** the data line already carries b7 before the first clock edge arrives, so the first edge can sample it; the bit then changes on the second edge of that period. With **CPHA = 1** the first edge *launches* b7 and the second edge samples it. The consequence that catches people is visible in the figure: a CPHA = 0 device has no clock edge available to launch its first bit, so **the first bit must be launched by the falling edge of CS_n**. That is why CPHA = 0 peripherals often cannot have CS_n tied permanently low, and why an SPI controller's start sequence must drive MOSI at chip-select time rather than at the first clock (see the `if (!cpha)` branch in the code below).
 
@@ -1042,27 +1028,7 @@ The cost is stated plainly: a 32-bit register read across an AXI-to-APB bridge c
 
 ### 11.1 The I/O cell
 
-```tikz
-\begin{document}
-\begin{circuitikz}[scale=1.0]
-  \draw (0,4) node[left]{VDDIO} -- (6.5,4);
-  \draw (0,0) node[left]{VSS} -- (6.5,0);
-  \draw (2,3) node[pmos](P){};
-  \draw (2,1) node[nmos](N){};
-  \draw (P.source) -- (2,4);
-  \draw (P.drain) -- (2,2);
-  \draw (N.drain) -- (2,2);
-  \draw (N.source) -- (2,0);
-  \draw (P.gate) -- (0.6,3) node[left]{pu\_n};
-  \draw (N.gate) -- (0.6,1) node[left]{pd};
-  \draw (2,2) -- (4,2);
-  \draw (4,2) node[circ]{} node[above]{PAD};
-  \draw (4,2) to[D] (4,4);
-  \draw (4,0) to[D] (4,2);
-  \draw (4,2) -- (6.5,2) node[right]{to receiver};
-\end{circuitikz}
-\end{document}
-```
+![Complementary output devices and pad clamps](../../../figures/circuits/pad-driver.png)
 
 The contract of this cell: it converts an internal logic level into a controlled voltage and current at the package ball, and back, while surviving events that would destroy core logic instantly. `pu_n` and `pd` are driven from separate gates rather than one shared input so that both can be deasserted, putting the pad in a high-impedance state — that is how the same cell serves as an output, an input, and a bidirectional pin. The two diodes to VDDIO and VSS are the primary electrostatic-discharge (ESD) path: any pad voltage outside the rails is clamped by conducting one of them into the supply network, where a **rail clamp** — a large NMOS with an $RC$ trigger that turns it on for the duration of a fast transient and stays off in normal operation — dumps the charge.
 
@@ -1223,7 +1189,7 @@ Two heuristics compress most of the table. **Energy per bit rises by roughly an 
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1398,12 +1364,18 @@ The generalizable statement: **FEC strength is chosen against the latency budget
 
 ---
 
+## Design check
+
+Capture link state, negotiated rate and error counters alongside transaction timeouts. Separate retries on the wire from a stalled device queue.
+
+**Read next** · [Chiplets, CXL, and Die-to-Die](02_Chiplets_CXL_and_Die_to_Die.md) — it takes the SerDes and layered-stack machinery derived here and applies it to links that stay *inside* the package, where the channel is short enough to change every trade-off. [QoS, Ordering, and I/O Coherence](01_QoS_Ordering_and_IO_Coherence.md) — it owns what happens to a device transaction once it is *on* the fabric: service classes, coherence, IOMMU, and interrupt routing.
+
 ## Cross-references
 
 - **Down the stack (what this consumes):** [CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) — the driver, the $RC$ load, and the drive-versus-$di/dt$ trade behind §9.1, §11.1, and §11.3. [AHB, AXI, APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) — the transaction model and the APB peripheral bus that §10.4 hangs everything off. [PLL, DLL and Clock Distribution](../../../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md) — the loop dynamics, jitter, and multiphase generation that the CDR of §2.2 is a special case of. [Async Design and CDC](../../../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) — the synchronizer discipline §9.4 states and the MTBF argument behind it. [Flow Control and FIFOs](../../../03_Frontend_RTL_and_Verification/15_Flow_Control_and_FIFOs.md) — the elastic buffer of §2.2 and the replay buffer of §4.1 are both asynchronous FIFOs with a sizing rule. [DSP and Fixed-Point Hardware](../../../00_Fundamentals/07_DSP_and_Fixed_Point_Hardware.md) — the FIR structure that the TX FFE of §3.2 is, and the fixed-point questions its coefficients raise.
 - **Up the stack (what consumes this):** [Chiplets, CXL, and Die-to-Die](02_Chiplets_CXL_and_Die_to_Die.md) — takes the SerDes, the layered stack, and the credit model into the package, where the shorter channel reverses several of §1's conclusions; it also owns CXL entirely. [QoS, Ordering, and I/O Coherence](01_QoS_Ordering_and_IO_Coherence.md) — owns what a device transaction does after it reaches the fabric: service classes, coherent versus non-coherent DMA, IOMMU, and interrupt routing. [DDR Controller](../02_Shared_Memory/01_DDR_Controller.md) — consumes the trained PHY of §8 and owns the scheduling above it. [Network on Chip](../04_On_Chip_Networks/01_Network_on_Chip.md) and [Routing, Flow Control and Deadlock](../04_On_Chip_Networks/02_Routing_Flow_Control_and_Deadlock.md) — the on-chip counterpart of the credit and virtual-channel arguments of §5.5. [Full-Chip Modeling](../01_System_Modeling/01_Full_Chip_Modeling.md) — where an I/O interface's bandwidth and latency become parameters of a system model. [Address Map, Protocols and Memory Integration Blueprint](../08_Implementation_Blueprints/01_Address_Map_Protocols_and_Memory_Integration_Blueprint.md) and [NoC, QoS, I/O and Chiplet Integration Blueprint](../08_Implementation_Blueprints/02_NoC_QoS_IO_and_Chiplet_Integration_Blueprint.md) — the DMA engines and integration checklists §10.3 defers to.
 - **Adjacent (where these interfaces land in someone else's flow):** [Constraints and SDC](../../../04_Synthesis/02_Constraints_SDC.md) — the source-synchronous versus system-synchronous distinction of §11.5, written as constraints. [STA](../../../06_Signoff/01_STA.md) — where those constraints are checked. [Signal Integrity and Reliability](../../../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) — crosstalk, the power-delivery network, and the SSO currents of §11.3. [Physical Design](../../../05_Backend_Physical_Design/01_Physical_Design.md) — pad-ring construction and the pad-limited versus core-limited decision. [IC Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md) — the parasitics that separate the die pad from the ball. [Tapeout and Post-Silicon Bringup](../../../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) — where §12.5's ladder is actually walked. [DFT and ATPG](../../../06_Signoff/02_DFT_and_ATPG.md) — I/O loopback and boundary scan as manufacturing test, not just debug. [Hardware Security Architecture](../../../08_Cross_Cutting_Engineering/01_Hardware_Security_Architecture.md) — every external interface is attack surface, and debug interfaces most of all. [Low-Power Architecture and Domain Partitioning](../../../02_Power_and_Low_Power/03_Low_Power_Architecture_and_Domain_Partitioning.md) — I/O domains, isolation, and level shifting from §11.4. [UVM Methodology](../../../03_Frontend_RTL_and_Verification/10_UVM_Methodology.md) and [Assertions and Coverage](../../../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md) — how §12.2's VIP is built and wrapped. [Architecture and PPA interview questions](../../../interview_prep/01_Architecture_and_PPA_Questions.md) and the [Glossary](../../../Glossary.md).
-- **Section index:** [00_Index](00_Index.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

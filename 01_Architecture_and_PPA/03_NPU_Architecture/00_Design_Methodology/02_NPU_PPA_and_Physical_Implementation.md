@@ -1,5 +1,9 @@
 # NPU Power, Performance, Area, and Physical Implementation
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**An array doubles its multipliers but keeps the same SRAM ports. What can limit utilization?**
+
 ```mermaid
 flowchart TD
     CFG["NPU architecture + mapping"] --> ARR["MAC/tensor arrays + accumulator"]
@@ -13,9 +17,7 @@ flowchart TD
     COST -. "compiler and architecture feedback" .-> CFG
 ```
 
-> **First-time reader orientation:** NPU arithmetic arrays are regular, but their physical efficiency is controlled by operand movement, SRAM banking, interconnect, accumulator/reduction width, precision support, clocking, and utilization. Data movement often costs more energy than the MAC itself; unused peak TOPS still consumes area and leakage.
-
-> **Abbreviation key — skim now and return as needed:** neural processing unit (NPU); processing element (PE); multiply-accumulate (MAC); static random-access memory (SRAM); high-bandwidth memory (HBM); dynamic random-access memory (DRAM); direct memory access (DMA); network on chip (NoC); register file (RF); compute-in-memory (CIM); non-volatile memory (NVM); error-correcting code (ECC); power, performance, and area (PPA); process, voltage, and temperature (PVT); dynamic voltage and frequency scaling (DVFS).
+NPU arithmetic arrays are regular, but their physical efficiency is controlled by operand movement, SRAM banking, interconnect, accumulator/reduction width, precision support, clocking, and utilization. Data movement often costs more energy than the MAC itself; unused peak TOPS still consumes area and leakage.
 
 ---
 
@@ -279,6 +281,30 @@ The SRAM option may still lose if macro area/leakage or access latency forces a 
 - Price sparsity/CIM peripherals and graph coverage.
 - Use macro/synthesis/PVT ranges and sustained thermal operating points.
 - Report uncertainty and configuration points that can reverse ranking.
+
+## Design check
+
+For one scheduled cycle count distinct operands after broadcast and reuse. Compare reads and result writes per bank against the physical ports.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CIM | compute-in-memory |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| DVFS | dynamic voltage and frequency scaling |
+| ECC | error-correcting code |
+| HBM | high-bandwidth memory |
+| MAC | multiply-accumulate |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| NVM | non-volatile memory |
+| PE | processing element |
+| PPA | power, performance, and area |
+| PVT | process, voltage, and temperature |
+| RF | register file |
+| SRAM | static random-access memory |
 
 ## Cross-references
 

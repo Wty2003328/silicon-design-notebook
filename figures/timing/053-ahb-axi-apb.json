@@ -1,0 +1,45 @@
+{
+  "signal": [
+    {
+      "name": "PCLK",
+      "wave": "p....."
+    },
+    {
+      "name": "PSEL",
+      "wave": "01.0.."
+    },
+    {
+      "name": "PENABLE",
+      "wave": "0.10.."
+    },
+    {
+      "name": "PADDR",
+      "wave": "x3.x..",
+      "data": [
+        "0x20"
+      ]
+    },
+    {
+      "name": "PWRITE",
+      "wave": "x0.x.."
+    },
+    {
+      "name": "PREADY",
+      "wave": "1....."
+    },
+    {
+      "name": "PRDATA",
+      "wave": "x.4x..",
+      "data": [
+        "status"
+      ]
+    },
+    {
+      "name": "complete",
+      "wave": "0.10.."
+    }
+  ],
+  "head": {
+    "text": "SETUP is followed by one ACCESS cycle; completion is PSEL & PENABLE & PREADY"
+  }
+}

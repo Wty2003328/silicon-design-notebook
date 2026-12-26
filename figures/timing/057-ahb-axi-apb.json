@@ -1,0 +1,41 @@
+{
+  "signal": [
+    {
+      "name": "HCLK",
+      "wave": "p......"
+    },
+    {
+      "name": "HADDR",
+      "wave": "x34x...",
+      "data": [
+        "WA",
+        "RA"
+      ]
+    },
+    {
+      "name": "HWRITE",
+      "wave": "x10x..."
+    },
+    {
+      "name": "HWDATA",
+      "wave": "x.5x...",
+      "data": [
+        "WD"
+      ]
+    },
+    {
+      "name": "HRDATA",
+      "wave": "x..6x..",
+      "data": [
+        "RD"
+      ]
+    },
+    {
+      "name": "HREADY",
+      "wave": "1......"
+    }
+  ],
+  "head": {
+    "text": "Write data follows its write address by one accepted pipeline phase"
+  }
+}

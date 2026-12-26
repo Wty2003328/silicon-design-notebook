@@ -1,14 +1,17 @@
 # SystemC and TLM-2.0 — A Discrete-Event Kernel and an Interoperable Transaction Layer, Built in C++
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A SystemC process writes a new signal value and reads it immediately. Which value does it see?**
+
 > **Stage:** 00 · Fundamentals — the modeling *substrate* the architecture pages use. This is the language and event kernel underneath the virtual platforms and transaction-level models that [SoC/chiplet simulation methodology](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md) commissions and composes.
-> **Prerequisites:** [Procedural_Processes_and_IPC](../03_Frontend_RTL_and_Verification/03_Procedural_Processes_and_IPC.md) (the SystemVerilog event scheduler / delta-cycle / NBA-region model — SystemC's evaluate–update is the same idea in a C++ library), [SoC/chiplet simulation methodology](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md) (the discrete-event engine and its time-ordered invariant), C++ (templates, virtual dispatch, RAII).
-> **Hands off to:** [SoC/chiplet simulation methodology](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md) (LT/AT virtual platforms in the fidelity ladder), [gem5](../01_Architecture_and_PPA/01_CPU_Architecture/08_Simulation/01_gem5.md) (the SystemC-TLM co-simulation bridge), [AHB_AXI_APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) & [DDR_Controller](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) (the memory-mapped protocols the generic payload abstracts).
+> **Prerequisites** · [Procedural Processes and IPC](../03_Frontend_RTL_and_Verification/03_Procedural_Processes_and_IPC.md) (the SystemVerilog event scheduler / delta-cycle / NBA-region model — SystemC's evaluate–update is the same idea in a C++ library), [SoC/chiplet simulation methodology](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md) (the discrete-event engine and its time-ordered invariant), C++ (templates, virtual dispatch, RAII).
 
 **First-use vocabulary.** **SystemC** is a C++ library plus a discrete-event simulation kernel. **Electronic-system-level (ESL)** means modeling a system above register-transfer level. **Register-transfer level (RTL)** models clocked registers and combinational transfers precisely enough for logic synthesis. **Transaction-level modeling (TLM)** replaces pin toggles with operations such as “read 8 bytes at address X.” An **instruction-set simulator (ISS)** executes target-machine instructions on the host. **Direct Memory Interface (DMI)** lets a model use a validated host pointer instead of transporting every memory access. **Loosely timed (LT)** prioritizes software execution speed; **approximately timed (AT)** exposes enough phases to model arbitration and contention. **RAII** is C++ resource acquisition is initialization: object lifetime owns resource lifetime.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 You cannot boot Linux on a chip that does not exist, and you cannot afford to boot it on the chip's RTL (register-transfer level): a full-SoC RTL simulation runs at ~10²–10⁴ effective Hz ([SoC/chiplet simulation methodology](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md)), so a 30-second Linux boot — a few tens of billions of target cycles — would take **weeks to months** of wall-clock. Yet firmware, drivers, the BSP (board-support package), and the OS bring-up must be *working* the day silicon returns, or the schedule slips by that same year. The only way out is to model the machine at a coarser rung: throw away the per-cycle, per-net detail and model only the thing software can observe — **memory-mapped transactions** (a CPU reads/writes an address; a device responds). That buys the **100–1000×** over RTL the [SoC/chiplet simulation methodology](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md) ladder quotes for transaction-level modeling (TLM), and with direct-memory and temporal-decoupling tricks (§6) far more — enough to boot an OS in seconds and run software regressions overnight.
 
@@ -87,20 +90,13 @@ flowchart TD
     classDef se fill:#fbcfe8,stroke:#9d174d,color:#000
 ```
 
-This is **exactly** the SystemVerilog region model of [Procedural_Processes_and_IPC](../03_Frontend_RTL_and_Verification/03_Procedural_Processes_and_IPC.md): SystemC's *evaluate* = SV's *Active* region (blocking reads/writes, RHS evaluation), SystemC's *update* = SV's *NBA* region (non-blocking `<=` commit), and the delta-cycle loop is SV's "iterate zero-delay updates to a fixed point within the time slot." An `sc_signal` write *is* a non-blocking assignment; a plain C++ member write *is* a blocking assignment. If you already know why RTL puts `<=` in the clocked block, you already know why `sc_signal` uses request-update — it is the same theorem.
+This is **exactly** the SystemVerilog region model of [Procedural Processes and IPC](../03_Frontend_RTL_and_Verification/03_Procedural_Processes_and_IPC.md): SystemC's *evaluate* = SV's *Active* region (blocking reads/writes, RHS evaluation), SystemC's *update* = SV's *NBA* region (non-blocking `<=` commit), and the delta-cycle loop is SV's "iterate zero-delay updates to a fixed point within the time slot." An `sc_signal` write *is* a non-blocking assignment; a plain C++ member write *is* a blocking assignment. If you already know why RTL puts `<=` in the clocked block, you already know why `sc_signal` uses request-update — it is the same theorem.
 
 The smallest concrete trace is two processes, `producer` and `consumer`, joined by `sc_signal<int> x`. At time 10 ns and delta 0, `producer` reads old `x=0` and requests `x.write(1)`. The write does **not** mutate the readable value. At the update boundary the channel commits `x=1`; `value_changed_event()` then makes `consumer` runnable in delta 1 at the same 10 ns. The consumer can now read 1. No target clock tick occurred between the write and observation:
 
-```wavedrom
-{ "signal": [
-  { "name": "kernel phase", "wave": "345345.", "data": ["eval d0", "update d0", "notify d0", "eval d1", "update d1", "notify d1"] },
-  { "name": "simulated time", "wave": "3.....4", "data": ["10 ns", "next timed event"] },
-  { "name": "producer runnable", "wave": "10....." },
-  { "name": "x.read()", "wave": "34.....", "data": ["0 old", "1 committed"] },
-  { "name": "pending x", "wave": "30.....", "data": ["1"] },
-  { "name": "consumer runnable", "wave": "0..10.." }
-], "head": { "text": "One sc_signal write: request in evaluate, commit in update, observer wakes next delta at the same time" } }
-```
+![One sc_signal write: request in evaluate, commit in update, observer wakes next delta at the same time](../figures/timing/018-systemc-and-tlm.svg)
+
+One sc_signal write: request in evaluate, commit in update, observer wakes next delta at the same time
 
 The “pending x” row is simulator-owned state, not an extra hardware register. If the producer had assigned an ordinary shared C++ integer instead, the consumer might see 0 or 1 depending on process order; the request/update split is precisely the mechanism that removes that ambiguity.
 
@@ -212,7 +208,7 @@ Because `y`'s new value commits in update and only then wakes whatever is sensit
 2. **Shared plain variables** — if process $A$ writes a plain `int` member and process $B$ reads it in the *same* evaluate phase, the answer depends on run order (no request-update deferral protects it). The fix is to communicate through an `sc_signal`/`sc_fifo`.
 3. **Explicit arbitration** (`sc_mutex`, `sc_semaphore`) where the grant order among simultaneously-waiting processes is unspecified.
 
-The teachable boundary: **the kernel makes *channel* communication deterministic; it makes *nothing else* deterministic.** Every reproducibility bug in a SystemC model is a value that escaped the channel discipline — the direct analog of an RTL race that survives "correct-looking" code because it crossed regions incorrectly ([Procedural_Processes_and_IPC](../03_Frontend_RTL_and_Verification/03_Procedural_Processes_and_IPC.md)).
+The teachable boundary: **the kernel makes *channel* communication deterministic; it makes *nothing else* deterministic.** Every reproducibility bug in a SystemC model is a value that escaped the channel discipline — the direct analog of an RTL race that survives "correct-looking" code because it crossed regions incorrectly ([Procedural Processes and IPC](../03_Frontend_RTL_and_Verification/03_Procedural_Processes_and_IPC.md)).
 
 ---
 
@@ -228,7 +224,7 @@ Native C++ has `int` (32-bit) and `long`/`int64_t` (64-bit) and nothing between 
 | `sc_lv<W>` | buses, tri-state, uninitialized | **4-state** (0/1/X/Z) | ~10–100× (2 bits/logic-bit + per-bit tables) |
 | `sc_fixed<W,I>` / `sc_ufixed` | DSP/ML fixed-point | $W$ bits, $I$ integer + rounding/overflow modes | high (quantization + saturation logic per op) |
 
-**Why they exist — the accuracy each recovers.** `sc_uint<12>` **wraps at $2^{12}=4096$**; a native `unsigned` does not, so a 12-bit counter or an address-truncation bug is only faithful with the sized type. `sc_lv` carries **X** (unknown) and **Z** (high-impedance), which native types cannot represent — needed to detect uninitialized reads and to model tri-state buses. `sc_fixed<W,I>` carries the exact quantization (rounding mode) and overflow (saturate vs wrap) behavior a DSP or ML datapath will have in silicon, so a bit-exact reference can be validated against RTL. (The RTL side of this — 2-state vs 4-state, packed widths — is [Data_Types_and_Basics](../03_Frontend_RTL_and_Verification/02_Data_Types_and_Basics.md).)
+**Why they exist — the accuracy each recovers.** `sc_uint<12>` **wraps at $2^{12}=4096$**; a native `unsigned` does not, so a 12-bit counter or an address-truncation bug is only faithful with the sized type. `sc_lv` carries **X** (unknown) and **Z** (high-impedance), which native types cannot represent — needed to detect uninitialized reads and to model tri-state buses. `sc_fixed<W,I>` carries the exact quantization (rounding mode) and overflow (saturate vs wrap) behavior a DSP or ML datapath will have in silicon, so a bit-exact reference can be validated against RTL. (The RTL side of this — 2-state vs 4-state, packed widths — is [Data Types and Basics](../03_Frontend_RTL_and_Verification/02_Data_Types_and_Basics.md).)
 
 **Why the cost matters — the work-per-event lever.** A native `int32` add is *one* host instruction. An `sc_int<W>` add is that plus a mask-and-sign-extend to $W$ bits (a few instructions); an `sc_bigint<256>` add loops over four 64-bit words; an `sc_lv<W>` add walks per-bit 4-state logic tables. In the [slowdown identity $S\approx i_{\text{ev}}\,n_{\text{ev}}$](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md), these types inflate $i_{\text{ev}}$ — the host instructions per modeled operation — directly. A datapath modeled entirely in `sc_lv` can run **10–100× slower** than the same model in native types with a few sized types at the boundaries. The senior rule: **model in native C++ (`uint32_t`, `uint64_t`) by default, and reach for `sc_` types only on the specific signals whose exact width, 4-state, or fixed-point behavior the study actually needs** — the same "pay for fidelity only where a decision depends on it" discipline as the whole [fidelity ladder](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md).
 
@@ -375,15 +371,9 @@ sequenceDiagram
 
 The same protocol viewed as time rather than call stack makes the two exclusion rules visible:
 
-```wavedrom
-{ "signal": [
-  { "name": "time",        "wave": "p..........." },
-  { "name": "txn A phase", "wave": "034..56.....", "data": ["BEGIN_REQ", "END_REQ", "BEGIN_RESP", "END_RESP"] },
-  { "name": "request busy", "wave": "01.0........" },
-  { "name": "response busy","wave": "0....1.0...." },
-  { "name": "txn B phase", "wave": "x..34....56.", "data": ["BEGIN_REQ", "END_REQ", "BEGIN_RESP", "END_RESP"] }
-], "head": { "text": "AT base protocol: B may begin after A's END_REQ even while A still waits for and occupies the response path" } }
-```
+![AT base protocol: B may begin after A's END_REQ even while A still waits for and occupies the response path](../figures/timing/019-systemc-and-tlm.svg)
+
+AT base protocol: B may begin after A's END_REQ even while A still waits for and occupies the response path
 
 For a base-protocol socket, do not issue a second `BEGIN_REQ` while the request exclusion rule is active, and do not begin a second response while the response exclusion rule is active. `END_REQ` releases the request channel; `END_RESP` releases the response channel. An implementation may pipeline A and B because these are separate channels, but it must retain per-payload state until that payload completes. A common design is a transaction table keyed by payload address, storing current phase, target route, timestamps, and reference count.
 
@@ -433,7 +423,7 @@ In the non-blocking flow a single payload **outlives the call**: it is passed by
 TLM-2.0 names two coding styles, and the choice is the same accuracy↔speed decision as the whole [fidelity ladder](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md), specialized to bus modeling:
 
 - **Loosely-timed (LT):** `b_transport`, **two** timing points per transaction, **temporal decoupling** (§6.2) and **DMI** for speed. Timing is functional-grade — enough to run software correctly, not to resolve bus contention. Target: **software bring-up on a virtual platform** (boot the OS, run firmware/drivers, regression). Deliverable = *time-to-software*.
-- **Approximately-timed (AT):** `nb_transport_fw/bw`, **four** phases, per-phase latency, and modeled **arbitration/contention**. Slower, but it produces the bus/memory *timing* — latency-vs-load, bandwidth, buffer occupancy — that LT cannot. Target: **architecture/performance study** of the interconnect and memory system ([AHB_AXI_APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md), [DDR_Controller](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md)).
+- **Approximately-timed (AT):** `nb_transport_fw/bw`, **four** phases, per-phase latency, and modeled **arbitration/contention**. Slower, but it produces the bus/memory *timing* — latency-vs-load, bandwidth, buffer occupancy — that LT cannot. Target: **architecture/performance study** of the interconnect and memory system ([AHB AXI APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md), [DDR Controller](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md)).
 
 The speed gap is structural: AT does ~2× the timing points, models contention (more events per transaction, larger $n_{\text{ev}}$), forgoes DMI (every access is a transport call, larger $i_{\text{ev}}$), and cannot temporally decouple as aggressively. Each factor multiplies, which is why AT is typically **~1 MIPS** while LT is **tens to hundreds of MIPS** (§6.3).
 
@@ -549,15 +539,21 @@ $$
 Every rung answers a different question; the discipline (as everywhere on the [fidelity ladder](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md)) is **use the fastest model whose fidelity still exceeds the decision you are making.**
 
 - **LT virtual platform — pre-silicon software.** Boot Linux/RTOS, develop firmware/drivers/BSP, run software regressions, do HW/SW co-design "shift-left." The timing is functional-grade, so *do not* quote LT cycle counts as performance — its deliverable is *working software months early*, not an accurate MIPS. This is the rung that pays for the whole SystemC investment.
-- **AT — architecture study of the uncore.** Bus arbitration, QoS, interconnect and memory-controller latency-vs-load, buffer/queue sizing — anything set by **contention**, which LT discards. Use AT when the *decision* is about the shared fabric ([AHB_AXI_APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md), [ACE_and_CHI](../01_Architecture_and_PPA/01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md), [Network_on_Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md), [DDR_Controller](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md)).
+- **AT — architecture study of the uncore.** Bus arbitration, QoS, interconnect and memory-controller latency-vs-load, buffer/queue sizing — anything set by **contention**, which LT discards. Use AT when the *decision* is about the shared fabric ([AHB AXI APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md), [ACE and CHI](../01_Architecture_and_PPA/01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md), [Network on Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md), [DDR Controller](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md)).
 - **SystemC-TLM vs gem5.** For CPU-**microarchitecture** performance (IPC, ROB/LSQ pressure), gem5's detailed O3 model is the right tool ([gem5](../01_Architecture_and_PPA/01_CPU_Architecture/08_Simulation/01_gem5.md), [CPU simulation methodology](../01_Architecture_and_PPA/01_CPU_Architecture/00_Design_Methodology/03_CPU_Simulation_Methodology_and_Evidence.md))—SystemC-TLM abstracts the pipeline away. But gem5 ships a **SystemC/TLM bridge**, so you can co-simulate gem5's validated CPU/memory models with existing SystemC-TLM IP (a vendor's peripheral or memory model)—reusing IP that has no gem5 equivalent, at the cost of inheriting gem5's slower detailed models for the parts it owns.
-- **vs RTL co-simulation.** When *one* block must be exact (the one under design) inside an otherwise-fast system, wrap its RTL (via Verilator or a SystemVerilog DPI) into the SystemC simulation with a **transactor** — an adapter that converts TLM transactions ↔ pin-level activity. The transactor re-introduces per-cycle activity for that block (it is the bottleneck), so the system runs fast *except* through the RTL island. This mixed-abstraction rung — fast TLM everywhere, cycle-exact RTL where it counts — is validated against real workloads in [Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md).
+- **vs RTL co-simulation.** When *one* block must be exact (the one under design) inside an otherwise-fast system, wrap its RTL (via Verilator or a SystemVerilog DPI) into the SystemC simulation with a **transactor** — an adapter that converts TLM transactions ↔ pin-level activity. The transactor re-introduces per-cycle activity for that block (it is the bottleneck), so the system runs fast *except* through the RTL island. This mixed-abstraction rung — fast TLM everywhere, cycle-exact RTL where it counts — is validated against real workloads in [Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md).
 
 The through-line: SystemC gives you a **dial**, not a point. LT for reach and software, AT for uncore timing, transactor-coupled RTL for one block's exactness, gem5 for CPU µarch — and the whole reason it is one framework is that a single generic-payload transaction can flow across all of them.
 
 ---
 
-## Numbers to memorize
+## What a discrete-event kernel schedules
+
+The simulator keeps runnable processes and pending channel updates. It evaluates runnable processes, commits updates and wakes sensitive processes. If more work becomes runnable at the same simulation time, another delta cycle runs before time advances.
+
+**Try it.** Connect a writer to two signal-sensitive stages. Log time, delta count and value at each stage. Equal timestamps can conceal several causally ordered updates. If time never advances, look for a zero-delay feedback loop.
+
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -583,12 +579,22 @@ The through-line: SystemC gives you a **dial**, not a point. LT for reach and so
 
 ---
 
+## Design check
+
+For an ordinary sc_signal it sees the old value until the update phase. Log the simulation time and delta count to distinguish a deferred update from a clock delay.
+
+**Read next**
+
+- [SoC/chiplet simulation methodology](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md) (LT/AT virtual platforms in the fidelity ladder)
+- [gem5](../01_Architecture_and_PPA/01_CPU_Architecture/08_Simulation/01_gem5.md) (the SystemC-TLM co-simulation bridge)
+- [AHB AXI APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) & [DDR Controller](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) (the memory-mapped protocols the generic payload abstracts)
+
 ## Cross-references
 
-- **Up the stack (what commissions this):** [SoC/chiplet simulation methodology](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md) — LT/AT virtual platforms on the coverage/time-to-software axis of the fidelity ladder; this page is the substrate that makes those rungs real. [Full_Chip_Modeling](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) — composing leaf models into a chip.
+- **Up the stack (what commissions this):** [SoC/chiplet simulation methodology](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md) — LT/AT virtual platforms on the coverage/time-to-software axis of the fidelity ladder; this page is the substrate that makes those rungs real. [Full Chip Modeling](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) — composing leaf models into a chip.
 - **Sideways (the engine and its formalization):** [SoC/chiplet simulation methodology](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md) defines the discrete-event queue, causality/delta ordering, work-per-event slowdown, and contention-as-output that this page realizes in SystemC. [gem5](../01_Architecture_and_PPA/01_CPU_Architecture/08_Simulation/01_gem5.md) provides the CPU-microarchitecture rung and the SystemC-TLM co-simulation bridge.
-- **Down / lateral (the RTL analog):** [Procedural_Processes_and_IPC](../03_Frontend_RTL_and_Verification/03_Procedural_Processes_and_IPC.md) — the SystemVerilog event scheduler, delta cycle, and NBA region that SystemC's evaluate–update mirrors one-to-one (§1.2–§1.3, §3). [RTL_Design_Methodology](../03_Frontend_RTL_and_Verification/01_RTL_Design_Methodology.md) and [Data_Types_and_Basics](../03_Frontend_RTL_and_Verification/02_Data_Types_and_Basics.md) — the synthesizable target and its 2/4-state data model (§4). [Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) — RTL-in-the-loop co-simulation via transactors (§7).
-- **What the payload abstracts:** [AHB_AXI_APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) · [ACE_and_CHI](../01_Architecture_and_PPA/01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) · [Network_on_Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) · [DDR_Controller](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) · [Memory](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) — the memory-mapped protocols and devices AT models time and LT models functionally.
+- **Down / lateral (the RTL analog):** [Procedural Processes and IPC](../03_Frontend_RTL_and_Verification/03_Procedural_Processes_and_IPC.md) — the SystemVerilog event scheduler, delta cycle, and NBA region that SystemC's evaluate–update mirrors one-to-one (§1.2–§1.3, §3). [RTL Design Methodology](../03_Frontend_RTL_and_Verification/01_RTL_Design_Methodology.md) and [Data Types and Basics](../03_Frontend_RTL_and_Verification/02_Data_Types_and_Basics.md) — the synthesizable target and its 2/4-state data model (§4). [Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) — RTL-in-the-loop co-simulation via transactors (§7).
+- **What the payload abstracts:** [AHB AXI APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) · [ACE and CHI](../01_Architecture_and_PPA/01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) · [Network on Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) · [DDR Controller](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) · [Memory](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) — the memory-mapped protocols and devices AT models time and LT models functionally.
 - **Folder:** [00 · Fundamentals index](00_Index.md) · [Root Index](../Index.md) · [Chip Design Flow Overview](../Chip_Design_Flow_Overview.md).
 
 ---

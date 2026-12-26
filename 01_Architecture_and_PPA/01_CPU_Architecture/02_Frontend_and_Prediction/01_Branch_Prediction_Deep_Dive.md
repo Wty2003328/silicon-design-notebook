@@ -1,20 +1,16 @@
 # Branch Prediction — The Speculative Frontend
 
-> **First-time reader orientation:** A branch changes which instruction should execute next. Waiting until every branch finishes would repeatedly empty the pipeline, so the frontend predicts direction and target, follows that path speculatively, and repairs the machine when wrong. A program counter (PC) names an instruction address; a branch target buffer (BTB) remembers likely destinations.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); instruction set architecture (ISA); reduced instruction set computer (RISC); instructions per cycle (IPC);
-> cycles per instruction (CPI); misses per thousand instructions (MPKI); design-space exploration (DSE); out-of-order (OoO); translation lookaside buffer (TLB);
-> reorder buffer (ROB); static random-access memory (SRAM); dynamic random-access memory (DRAM); first in, first out (FIFO); level-one cache (L1);
-> level-two cache (L2); last-level cache (LLC); branch target buffer (BTB); fetch target queue (FTQ); tagged geometric-history-length predictor (TAGE);
-> reliability, availability, and serviceability (RAS); program counter (PC); complementary metal-oxide-semiconductor (CMOS); fan-out-of-four (FO4); floating point (FP);
-> exclusive OR (XOR); kilobyte (KB).
+**What does a one-point drop in misprediction rate buy when 20% of instructions are branches and recovery costs 15 cycles?**
 
-> **Prerequisites:** [CPU_Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (the pipeline and its fetch stage, hazards), [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) (rename and the ROB), and [Speculative_Execution](03_Speculative_Execution.md) (the full predict–validate–recover lifecycle).
-> **Hands off to:** [Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) & [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (the I-cache the front end drives), [TLB_and_Virtual_Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (the iTLB (instruction TLB) in the fetch path), [Xiangshan_CPU_Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a complete open core built around TAGE-SC-L + ITTAGE).
+A branch changes which instruction should execute next. Waiting until every branch finishes would repeatedly empty the pipeline, so the frontend predicts direction and target, follows that path speculatively, and repairs the machine when wrong. A program counter (PC) names an instruction address; a branch target buffer (BTB) remembers likely destinations.
+
+> **Prerequisites** · [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (the pipeline and its fetch stage, hazards), [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) (rename and the ROB), and [Speculative Execution](03_Speculative_Execution.md) (the full predict–validate–recover lifecycle).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A pipelined machine has to choose the address it fetches **next** before it can possibly know the outcome of the instruction it is fetching **now**. A branch's direction and target are not settled until it executes — many stages downstream of fetch — yet fetch must hand the front end a next-PC *every cycle*. That gap is not an implementation wart; it is structural, and it leaves exactly three options:
 
@@ -26,7 +22,7 @@ Option 3 is the only viable one, which is the whole point: **speculation across 
 
 ### 0.1 The cost model, and why deeper *and* wider makes it dominant
 
-A branch resolves in execute; a mispredict is detected there and the front end is redirected and refilled. The cost of one mispredict is the **penalty** $P$ — cycles from the branch entering the pipe to correct-path instructions reaching the same point — which is essentially the fetch-to-resolve depth. Averaged over the stream, this is the same formula the OoO page uses for the misprediction limiter ([OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §6):
+A branch resolves in execute; a mispredict is detected there and the front end is redirected and refilled. The cost of one mispredict is the **penalty** $P$ — cycles from the branch entering the pipe to correct-path instructions reaching the same point — which is essentially the fetch-to-resolve depth. Averaged over the stream, this is the same formula the OoO page uses for the misprediction limiter ([OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §6):
 
 $$
 \text{CPI} \;=\; \text{CPI}_{ideal} \;+\; \underbrace{\frac{\text{MPKI}}{1000}}_{b\,\cdot\,m}\times P
@@ -760,7 +756,7 @@ A return's target is the one control-transfer target that is **not a function of
 
 **Why those depths, quantitatively.** A $K$-entry RAS predicts every return correctly as long as live call depth $\le K$; a call at depth $>K$ overflows and overwrites the oldest frame, so its eventual return mispredicts. If the depth a return sees has tail $\Pr[\text{depth}>K]$, the RAS return-mispredict rate is essentially that tail. Real call depth is light-tailed — deep recursion is rare, most nesting is a bounded chain of ordinary calls — so the tail falls roughly *geometrically*, each added entry cutting the residual miss by a near-constant factor. That is exactly the shape "16 → >95%, 32 → >99.9%" describes: doubling 16→32 drops the miss tail ~50×, and the next doubling buys a tail already far below the RAS noise floor, so returns *saturate* at 32 and the area is better spent on TAGE. The contribution to total MPKI is $1000\,f_{\text{br}}\,f_{\text{ret}}\,\Pr[\text{depth}>K]$, where $f_{\text{ret}}$ = return fraction of branches; with $f_{\text{br}}=0.2,\,f_{\text{ret}}=0.15$ and a 32-entry tail $<5\times10^{-4}$ that is $<0.015$ MPKI — under 1% of TAGE's ~2.4 (worked in §10, problem 4).
 
-**Speculative repair (the one subtlety).** Because fetch pushes and pops the RAS *speculatively*, a mispredict must restore the top pointer to its value before the wrong path. The cheap, standard fix is to checkpoint the top pointer per in-flight branch — the same per-branch checkpoint machinery the OoO core uses for the rename map ([OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §2.5). The pointer is only $\lceil\log_2 K\rceil$ bits ($=5$ for a 32-entry RAS), so a full set of checkpoints is $\lceil\log_2 K\rceil\times(\text{in-flight branches})$ — a few hundred bits, trivial next to the address payload it protects. Pointer-only repair can leave *stale data* in popped entries ("RAS corruption") in deep speculation; cores that care (Apple, ARM Cortex-X) keep a full shadow-RAS per checkpoint (~4 KB for 16 checkpoints vs ~140 bytes pointer-only), buying corruption-freedom for area. Most cores take the cheap side because the residual corruption rate is already below the RAS's negligible MPKI floor.
+**Speculative repair (the one subtlety).** Because fetch pushes and pops the RAS *speculatively*, a mispredict must restore the top pointer to its value before the wrong path. The cheap, standard fix is to checkpoint the top pointer per in-flight branch — the same per-branch checkpoint machinery the OoO core uses for the rename map ([OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §2.5). The pointer is only $\lceil\log_2 K\rceil$ bits ($=5$ for a 32-entry RAS), so a full set of checkpoints is $\lceil\log_2 K\rceil\times(\text{in-flight branches})$ — a few hundred bits, trivial next to the address payload it protects. Pointer-only repair can leave *stale data* in popped entries ("RAS corruption") in deep speculation; cores that care (Apple, ARM Cortex-X) keep a full shadow-RAS per checkpoint (~4 KB for 16 checkpoints vs ~140 bytes pointer-only), buying corruption-freedom for area. Most cores take the cheap side because the residual corruption rate is already below the RAS's negligible MPKI floor.
 
 ---
 
@@ -796,7 +792,7 @@ $$
 
 where $b$ = branch density ($\approx0.2$), $t$ = taken fraction ($\approx0.6$). The derivation is a geometric waiting time: scanning instructions in fetch order, each is independently a *taken branch* with probability $b\cdot t$ (it must be both a branch and taken), so the count up to and including the first taken branch is geometric with mean $1/(bt)$ — and the block truncates there. That is $\approx 8$ instructions — so a fetch engine wider than ~8 buys nothing on integer code *unless* it can predict past multiple taken branches per cycle (multi-ported BTB, multi-branch direction lookup), which is exactly what Apple's and Golden Cove's front ends do. This is the concrete reason 8-wide fetch does not yield 8 IPC on branchy code, and why fetch width and branch-prediction throughput must scale together.
 
-(The I-cache mechanics the FTQ drives — critical-word-first fill, line-fill buffers, next-line prefetch, the iTLB — belong to [Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md), [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md), and [TLB_and_Virtual_Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md); the front end's job is to feed them a correct, run-ahead address stream.)
+(The I-cache mechanics the FTQ drives — critical-word-first fill, line-fill buffers, next-line prefetch, the iTLB — belong to [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md), [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md), and [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md); the front end's job is to feed them a correct, run-ahead address stream.)
 
 ---
 
@@ -814,7 +810,7 @@ The mainstream high-performance cores make the same bet — a near-perfect predi
 | Front end | decoupled, deep FTQ, multi-branch fetch | decoupled, op-cache fed | decoupled BPU + FTQ |
 | Mispredict penalty | microbenchmark dependent | microbenchmark dependent | 13 cycles in the typical V2 configuration table |
 
-The commercial columns are intentionally cautious because exact predictor composition and accuracy are not contractual product specifications. XiangShan is the one column that can be read module by module: uFTB, FTB, TAGE-SC, ITTAGE, and a persistent RAS feed a decoupled FTQ, with explicit speculative history and redirect recovery ([Xiangshan_CPU_Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md)).
+The commercial columns are intentionally cautious because exact predictor composition and accuracy are not contractual product specifications. XiangShan is the one column that can be read module by module: uFTB, FTB, TAGE-SC, ITTAGE, and a persistent RAS feed a decoupled FTQ, with explicit speculative history and redirect recovery ([Xiangshan CPU Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md)).
 
 ### 8.1 Verification must separate prediction, timing, and recovery
 
@@ -831,7 +827,13 @@ The central recovery invariant is: **after branch `B` redirects, every surviving
 
 ---
 
-## 9. Numbers to memorize
+## How a predictor learns from a trace
+
+A two-bit predictor stores a saturating counter per index. Values 2 and 3 predict taken. Increment after taken and decrement after not-taken. Aliasing occurs when unrelated branches update the same entry.
+
+**Try it.** Starting at 1, replay taken, taken, not-taken, taken. Predictions are not-taken, taken, taken, taken. Two predictions miss. Now interleave an always-not-taken branch at the same index and compare against separate entries.
+
+## 9. Estimates and design rules
 
 | Parameter | Typical | Range | Why this value (section) |
 |---|---|---|---|
@@ -875,10 +877,52 @@ The central recovery invariant is: **after branch `B` redirects, every surviving
 
 ---
 
+## Design check
+
+With no overlap, the saving is 0.20 × 0.01 × 15 = 0.03 cycles per instruction. Compare against any extra prediction latency on correct branches.
+
+**Read next**
+
+- [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) & [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (the I-cache the front end drives)
+- [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (the iTLB (instruction TLB) in the fetch path)
+- [Xiangshan CPU Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a complete open core built around TAGE-SC-L + ITTAGE)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| BTB | branch target buffer |
+| CMOS | complementary metal-oxide-semiconductor |
+| CPI | cycles per instruction |
+| CPU | central processing unit |
+| DRAM | dynamic random-access memory |
+| DSE | design-space exploration |
+| FIFO | first in, first out |
+| FO4 | fan-out-of-four |
+| FP | floating point |
+| FTQ | fetch target queue |
+| GPU | graphics processing unit |
+| IPC | instructions per cycle |
+| ISA | instruction set architecture |
+| KB | kilobyte |
+| L1 | level-one cache |
+| L2 | level-two cache |
+| LLC | last-level cache |
+| MPKI | misses per thousand instructions |
+| OoO | out-of-order |
+| PC | program counter |
+| RAS | reliability, availability, and serviceability |
+| RISC | reduced instruction set computer |
+| ROB | reorder buffer |
+| SRAM | static random-access memory |
+| TAGE | tagged geometric-history-length predictor |
+| TLB | translation lookaside buffer |
+| XOR | exclusive OR |
+
 ## Cross-references
 
-- **Down the stack (what this is built from):** [CPU_Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (the pipeline and fetch stage whose bubble this eliminates; the resolution depth that sets $P$), [CMOS_Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the FO4 unit and SRAM access-time scaling behind §2.2's capacity–latency knee and §4.1's folded-history/tag-select datapath).
-- **Up / adjacent (what builds on it):** [Speculative_Execution](03_Speculative_Execution.md) (history checkpoints, validation, transient state, and recovery beyond the predictor), [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) (the backend this front end feeds), [Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) & [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (the I-cache the FTQ drives and prefetches), [TLB_and_Virtual_Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (the iTLB in the fetch path), [Xiangshan_CPU_Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a current open implementation with TAGE-SC, ITTAGE, persistent RAS, and FTQ), [CPU workload and performance methods](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md) (where CPI/penalty models feed design-space exploration).
+- **Down the stack (what this is built from):** [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (the pipeline and fetch stage whose bubble this eliminates; the resolution depth that sets $P$), [CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the FO4 unit and SRAM access-time scaling behind §2.2's capacity–latency knee and §4.1's folded-history/tag-select datapath).
+- **Up / adjacent (what builds on it):** [Speculative Execution](03_Speculative_Execution.md) (history checkpoints, validation, transient state, and recovery beyond the predictor), [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) (the backend this front end feeds), [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) & [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (the I-cache the FTQ drives and prefetches), [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (the iTLB in the fetch path), [Xiangshan CPU Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a current open implementation with TAGE-SC, ITTAGE, persistent RAS, and FTQ), [CPU workload and performance methods](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md) (where CPI/penalty models feed design-space exploration).
 - **The theory this page leans on:** the §0.1 tax is the branch term of the CPI stack ([CPU workload and performance methods](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md)); the §7.1 FTQ depth is Little's law (occupancy = rate × latency) applied to prefetch distance, the same identity that sizes the OoO window and GPU occupancy ([CPU workload and performance methods](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md)); TAGE's geometric series (§4.2) is a logarithmic covering of correlation distances, while perceptron storage (§5.2) is a linear compression of long-history correlation into signed weights.
 
 ---

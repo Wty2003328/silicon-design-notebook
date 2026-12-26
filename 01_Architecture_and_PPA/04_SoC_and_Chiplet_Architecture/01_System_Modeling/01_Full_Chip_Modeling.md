@@ -1,25 +1,17 @@
 # Full-Chip Power and Performance Modeling
 
-> **First-time reader orientation:** A system on chip (SoC) combines processors, accelerators, memories, interconnect, and devices that share power, bandwidth, area, and temperature limits. Power, performance, and area (PPA) cannot be predicted by adding isolated peak numbers: contention and feedback change block behavior. This chapter builds a hierarchy of calibrated block models and coupling equations.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); system on chip (SoC); register-transfer level (RTL);
-> power, performance, and area (PPA); instructions per cycle (IPC); cycles per instruction (CPI); thread-level parallelism (TLP); misses per thousand instructions (MPKI);
-> design-space exploration (DSE); out-of-order (OoO); reorder buffer (ROB); miss status holding register (MSHR); arithmetic logic unit (ALU);
-> register file (RF); single instruction, multiple threads (SIMT); static random-access memory (SRAM); dynamic random-access memory (DRAM); high-bandwidth memory (HBM);
-> double data rate (DDR); level-one cache (L1); level-two cache (L2); last-level cache (LLC); network on chip (NoC);
-> quality of service (QoS); direct memory access (DMA); AXI Coherency Extensions (ACE); Coherent Hub Interface (CHI); Modified, Exclusive, Shared, Invalid (MESI);
-> Modified, Owned, Exclusive, Shared, Invalid (MOESI); first come, first served (FCFS); dynamic voltage and frequency scaling (DVFS); processing element (PE); multiply-accumulate (MAC);
-> general matrix multiplication (GEMM); general-purpose computing on graphics processing units (GPGPU); Peripheral Component Interconnect Express (PCIe); streaming multiprocessor (SM); thermal design power (TDP);
-> artificial intelligence (AI); tensor processing unit (TPU); tera floating-point operations per second (TFLOP); 8-bit integer (INT8); physical-layer interface (PHY);
-> kilobyte (KB); megabyte (MB); gigabyte (GB); terabyte (TB); gigahertz (GHz).
+**Two blocks each sustain one request per cycle in isolation. What happens behind one shared single-issue port?**
+
+A system on chip (SoC) combines processors, accelerators, memories, interconnect, and devices that share power, bandwidth, area, and temperature limits. Power, performance, and area (PPA) cannot be predicted by adding isolated peak numbers: contention and feedback change block behavior. This chapter builds a hierarchy of calibrated block models and coupling equations.
 
 > **Stage:** 01 · Architecture & PPA (Performance, Power, Area) — the *systematic, hierarchical* model that composes leaf blocks into a **full chip** and answers SoC-level power+performance questions **before RTL (register-transfer level) exists**.
-> **Prerequisites:** [SoC/chiplet workload and performance methods](../00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md) (fidelity ladder, CPI (cycles per instruction) stack, roofline), [Block_Activity_and_Power](../../../02_Power_and_Low_Power/02_Block_Activity_and_Power.md) (per-block $P=\alpha C V^2 f + P_{leak}$, McPAT/CACTI bottom-up, DPM), [CPU_Architecture](../../01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md), [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md).
-> **Hands off to:** [GPU_Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) and [NPU_Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) (the µarch behind §4), [06_Simulators](00_Index.md) (how every tool named here actually models compute, memory, and time), [Power_Analysis_and_Signoff](../../../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (the budgeting/governor mechanics at silicon).
+> **Prerequisites** · [SoC/chiplet workload and performance methods](../00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md) (fidelity ladder, CPI (cycles per instruction) stack, roofline), [Block Activity and Power](../../../02_Power_and_Low_Power/02_Block_Activity_and_Power.md) (per-block $P=\alpha C V^2 f + P_{leak}$, McPAT/CACTI bottom-up, DPM), [CPU Architecture](../../01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md), [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 The shallow instinct is: model the CPU core, model the cache, model the DRAM (dynamic random-access memory), add the Watts, and declare the chip understood. That is wrong, and an auditor will catch it in one question, because **a chip is a system, not a bag of blocks.** The number a leaf model gives you is real; what it cannot give you is what happens when you *put the leaves together and run them at once*.
 
@@ -70,7 +62,7 @@ $$
 P_{chip} \;=\; \sum_i P_{block,i} \;+\; P_{uncore} \;+\; P_{PDN/VRM}
 $$
 
-where $P_{uncore}$ (NoC + MC (memory controller) + PHY (physical-layer interface) + PMU (power-management unit) + I/O) is **not an idle floor you may neglect** — on server parts it is 20–40% of socket power and it *scales with activity* (the PHY and MC burn more under high bandwidth), and $P_{PDN/VRM}$ is the delivery loss $P_{VRM,loss}=P_{load}(1/\eta-1)$ at regulator efficiency $\eta\approx0.85\text{–}0.92$, plus PDN (power-delivery network) $I^2R$ drop ([Signal_Integrity_Reliability](../../../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md)). These sit *outside* the die-power sum and are exactly what shallow models forget.
+where $P_{uncore}$ (NoC + MC (memory controller) + PHY (physical-layer interface) + PMU (power-management unit) + I/O) is **not an idle floor you may neglect** — on server parts it is 20–40% of socket power and it *scales with activity* (the PHY and MC burn more under high bandwidth), and $P_{PDN/VRM}$ is the delivery loss $P_{VRM,loss}=P_{load}(1/\eta-1)$ at regulator efficiency $\eta\approx0.85\text{–}0.92$, plus PDN (power-delivery network) $I^2R$ drop ([Signal Integrity Reliability](../../../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md)). These sit *outside* the die-power sum and are exactly what shallow models forget.
 
 The one rule you cannot violate: **power rolls up additively; performance does not.** Watts sum because dissipation is extensive. Latency and bandwidth compose through the bottleneck — the slowest shared resource caps throughput (roofline), and delays overlap or queue rather than add. Never sum latencies across blocks; route them through the coupling layer of §2.
 
@@ -124,7 +116,7 @@ flowchart TD
 | RTL | PowerArtist / Joules (SAIF/FSDB) | ~10–20% | medium |
 | Architectural | McPAT / Accelergy | ~20–30% *calibrated* (≫ un-cal) | instant |
 
-The ladder is used in **two directions** at opposite ends of a project. **Bottom-up** (pre-silicon) composes energy × activity analytically — this page's mode — for design-space exploration and budgeting before RTL exists. **Top-down** (post-silicon) does the inverse: it takes a *measured* chip power number from RAPL (Running Average Power Limit) / on-die telemetry and decomposes it to blocks via **power proxies** — regressions of block power onto activity counters, fitted to silicon (accuracy ~3–5% per block, far better than bottom-up because it is trained on the real thing). Mature flows run both and reconcile: the proxy is *trained* against the bottom-up model and *validated* against silicon. The mechanics of each tool live in [06_Simulators](00_Index.md); here they are just rungs on the ladder.
+The ladder is used in **two directions** at opposite ends of a project. **Bottom-up** (pre-silicon) composes energy × activity analytically — this page's mode — for design-space exploration and budgeting before RTL exists. **Top-down** (post-silicon) does the inverse: it takes a *measured* chip power number from RAPL (Running Average Power Limit) / on-die telemetry and decomposes it to blocks via **power proxies** — regressions of block power onto activity counters, fitted to silicon (accuracy ~3–5% per block, far better than bottom-up because it is trained on the real thing). Mature flows run both and reconcile: the proxy is *trained* against the bottom-up model and *validated* against silicon. The mechanics of each tool live in [06 Simulators](00_Index.md); here they are just rungs on the ladder.
 
 ### 1.3 What survives summation: the validation theory
 
@@ -314,7 +306,7 @@ A second consequence is the classic **race-to-idle vs pace-to-deadline** split, 
 - **Race-to-idle:** run at max $f$, finish fast, drop to a deep idle state. Wins when idle (leakage-dominated) power is very low and there is a long idle tail to amortize — you pay the high active power only briefly.
 - **Pace-to-deadline:** run at the *lowest* $f$ that still meets the deadline, exploiting $P\sim f^3$ so that stretching the work cuts energy super-linearly. Wins when there is a hard deadline and idle power is *not* negligible (leakage would burn during the idle tail anyway).
 
-Which wins is the dynamic-power-management break-even of [Block_Activity_and_Power](../../../02_Power_and_Low_Power/02_Block_Activity_and_Power.md): race-to-idle pays only when $E_{\text{saved by idling}} > E_{\text{extra to run fast}} + E_{\text{transition}}$. On leaky advanced nodes (high static power) race-to-idle is increasingly favored; on low-leakage or deadline-bound work, pace-to-deadline.
+Which wins is the dynamic-power-management break-even of [Block Activity and Power](../../../02_Power_and_Low_Power/02_Block_Activity_and_Power.md): race-to-idle pays only when $E_{\text{saved by idling}} > E_{\text{extra to run fast}} + E_{\text{transition}}$. On leaky advanced nodes (high static power) race-to-idle is increasingly favored; on low-leakage or deadline-bound work, pace-to-deadline.
 
 > **Auditor's red flag:** quoting throughput at peak $f$ across all cores at once ignores that the budget cannot fund it — the all-core sustained $f$ is the frequency at which $\sum P = \text{TDP}$, always lower.
 
@@ -499,7 +491,7 @@ The speedup is $505/5.5\approx 92\times$; the ceiling as $Q\to\infty$ is $(t_{\t
 
 ## 4. One equation, three architectures
 
-Everything above is architecture-independent, which is the point: CPU, GPU, and NPU are the *same* composition and the *same* five coupling terms with different labels. This section is deliberately compact — it carries the load-bearing numbers and vendor data, not a re-derivation. For the microarchitecture behind each, see [GPU_Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) and [NPU_Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md); for how each is *simulated*, [06_Simulators](00_Index.md).
+Everything above is architecture-independent, which is the point: CPU, GPU, and NPU are the *same* composition and the *same* five coupling terms with different labels. This section is deliberately compact — it carries the load-bearing numbers and vendor data, not a re-derivation. For the microarchitecture behind each, see [GPU Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) and [NPU Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md); for how each is *simulated*, [06 Simulators](00_Index.md).
 
 ### 4.1 The hierarchies line up
 
@@ -514,7 +506,7 @@ The roll-up rule (§1.1), the calibration chain (§1.2), and the loop (§3) are 
 
 ### 4.2 CPU: the DRAM channel is the textbook contention instance
 
-Climb core → cluster → SoC and the coupling appears exactly on schedule. At the **cluster**, a shared LLC means co-runners evict each other's lines, so *effective* per-core miss rate (MPKI, misses per kilo-instruction) rises as capacity splits $N$ ways, and coherence traffic (snoops, invalidations, writebacks under MESI/MOESI, or point-to-point messages under a directory protocol like CHI, [ACE_and_CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md)) adds NoC energy that scales with the miss rate. Sub-linear scaling follows directly — Amdahl *and* contention:
+Climb core → cluster → SoC and the coupling appears exactly on schedule. At the **cluster**, a shared LLC means co-runners evict each other's lines, so *effective* per-core miss rate (MPKI, misses per kilo-instruction) rises as capacity splits $N$ ways, and coherence traffic (snoops, invalidations, writebacks under MESI/MOESI, or point-to-point messages under a directory protocol like CHI, [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md)) adds NoC energy that scales with the miss rate. Sub-linear scaling follows directly — Amdahl *and* contention:
 
 $$
 \text{Speedup}(N) \;=\; \frac{1}{(1-p) + p/N + C(N)}
@@ -538,7 +530,7 @@ $$
 
 Below $N^\star$ the numerator's $N$ outruns the denominator; above it the $\kappa N^2$ coherency cost dominates and **throughput falls as cores are added** — the *retrograde* regime, the quantitative reason a chip has an optimal core count rather than an unbounded one. (Amdahl, $\kappa=0$, has $N^\star\to\infty$: it saturates but never retrogrades, so it cannot even express the observed peak.) *Worked number.* Take $\sigma=0.08$ (8% contention), $\kappa=0.001$ (0.1% coherency). Peak at $N^\star=\sqrt{(1-0.08)/0.001}=\sqrt{920}\approx30$ cores, where $S(30)=\frac{30}{1+0.08\cdot29+0.001\cdot30\cdot29}=\frac{30}{1+2.32+0.87}=\frac{30}{4.19}=7.2\times$. Doubling to $N=64$ *regresses* to $S(64)=\frac{64}{1+0.08\cdot63+0.001\cdot64\cdot63}=\frac{64}{1+5.04+4.03}=\frac{64}{10.07}=6.4\times$ — **more than double the cores, less speedup**, the excess eaten by the $O(N^2)$ coherency term. The "~4–5× on 8 cores" above is the same curve at $N=8$: $S(8)=\frac{8}{1+0.08\cdot7+0.001\cdot8\cdot7}=\frac{8}{1.62}=4.9\times$. Past $N^\star$ the only fixes are lowering $\kappa$ (larger private caches, NUCA, relaxed consistency) or $\sigma$ (less sharing) — attacking the *coefficients*, never $N$.
 
-At the **SoC**, the DRAM channel is the canonical shared resource. Its *performance* and its *energy* are modeled by different tools — a distinction an auditor watches for: performance (achieved BW, latency, scheduling) from a cycle-level channel model (Ramulator / DRAMSim3), energy from a state-integrator (DRAMPower), which computes $\sum_{\text{states}}(\text{time in state}\times \text{IDD}\times V_{DD})$. Two device facts survive from the parameter detail (which lives in [DDR_Controller](../02_Shared_Memory/01_DDR_Controller.md) and [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md)):
+At the **SoC**, the DRAM channel is the canonical shared resource. Its *performance* and its *energy* are modeled by different tools — a distinction an auditor watches for: performance (achieved BW, latency, scheduling) from a cycle-level channel model (Ramulator / DRAMSim3), energy from a state-integrator (DRAMPower), which computes $\sum_{\text{states}}(\text{time in state}\times \text{IDD}\times V_{DD})$. Two device facts survive from the parameter detail (which lives in [DDR Controller](../02_Shared_Memory/01_DDR_Controller.md) and [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md)):
 
 - **Achieved BW is access-pattern-bound, not just peak.** A row-buffer **hit** costs only $t_{CAS}$; a **miss** adds an activate; a **conflict** adds a precharge *and* an activate. FR-FCFS scheduling reorders to favour row-hits, so a streaming, well-interleaved stream reaches ~80–90% of peak while a conflict-heavy random stream falls to ~40–50% — the *same* channel, half the bandwidth, from access pattern alone.
 - **Refresh is an unavoidable off-the-top tax:** $\approx t_{RFC}/t_{REFI}$, so **~4–5% on DDR4** (~350 ns / 7.8 µs) but **~8–10% on DDR5** ($t_{REFI}$ halved to ~3.9 µs while $t_{RFC}$ held), worsening at higher density.
@@ -585,7 +577,7 @@ where $N$ = chips in the ring, $S$ = payload bytes, $B_{link}$ = per-link ICI (i
 
 ---
 
-## 5. Numbers to remember
+## 5. Estimates and design rules
 
 Order-of-magnitude anchors for back-of-envelope full-chip sanity checks. **State the basis; these are public-literature ballparks, not any specific silicon — use vendor/tool numbers for a real quote.**
 
@@ -594,7 +586,7 @@ Order-of-magnitude anchors for back-of-envelope full-chip sanity checks. **State
 | Uncore share of socket power | **~20–40%** | server RAPL package/uncore split; scales with BW, not a floor (§1.1, §4.2) |
 | VRM efficiency $\eta$ | **~0.85–0.92** | delivery loss $P(1/\eta-1)$ ⇒ ~9–18% lost in regulator (§1.1) |
 | DRAM refresh BW loss | **~4–5% DDR4, ~8–10% DDR5** | $t_{RFC}/t_{REFI}$ (~350 ns / 7.8 µs; ~295–410 ns / 3.9 µs); worse at high density (§4.2) |
-| Clock-tree share of core dynamic | **~30–40%** | McPAT / [Block_Activity](../../../02_Power_and_Low_Power/02_Block_Activity_and_Power.md) (§1.1) |
+| Clock-tree share of core dynamic | **~30–40%** | McPAT / [Block Activity](../../../02_Power_and_Low_Power/02_Block_Activity_and_Power.md) (§1.1) |
 | Calibrated arch-model accuracy | **±20–30%** abs, tighter relative | inherits CACTI/cell energies; relative error is common-mode (§1.2–1.3) |
 | Random vs systematic block error | **$\sigma/\sqrt{N}$ cancels; systematic stays** | why relative $\gg$ absolute trust (§1.3) |
 | HBM3 interface energy | **~0.29 pJ/bit** | NVIDIA/WikiChip class; order-of-mag (§4.3) |
@@ -625,7 +617,7 @@ Order-of-magnitude anchors for back-of-envelope full-chip sanity checks. **State
 
 ## 6. The tool map
 
-A full-chip model is a *pipeline of tools*: a performance/timing tool emits activity, a power tool turns activity into a per-block power map, and a thermal tool turns the power map + floorplan into temperatures — which feed the governor (§3). Read a row as "at this layer, use these three." The **mechanics of each tool** — how it models compute, memory, and time, and where its error comes from — live in [06_Simulators](00_Index.md); this table is only the *which-tool-where* index.
+A full-chip model is a *pipeline of tools*: a performance/timing tool emits activity, a power tool turns activity into a per-block power map, and a thermal tool turns the power map + floorplan into temperatures — which feed the governor (§3). Read a row as "at this layer, use these three." The **mechanics of each tool** — how it models compute, memory, and time, and where its error comes from — live in [06 Simulators](00_Index.md); this table is only the *which-tool-where* index.
 
 | Modeling layer | Performance / timing | Power / energy | Thermal |
 |---|---|---|---|
@@ -733,11 +725,76 @@ flowchart LR
 
 ---
 
+## Design check
+
+Aggregate service is at most one per cycle. With equal continuous demand and fair alternation each gets half. Model queueing before claiming end-to-end throughput.
+
+**Read next**
+
+- [GPU Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) and [NPU Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) (the µarch behind §4)
+- [06 Simulators](00_Index.md) (how every tool named here actually models compute, memory, and time)
+- [Power Analysis and Signoff](../../../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (the budgeting/governor mechanics at silicon)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ACE | AXI Coherency Extensions |
+| AI | artificial intelligence |
+| ALU | arithmetic logic unit |
+| CHI | Coherent Hub Interface |
+| CPI | cycles per instruction |
+| CPU | central processing unit |
+| DDR | double data rate |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| DSE | design-space exploration |
+| DVFS | dynamic voltage and frequency scaling |
+| FCFS | first come, first served |
+| GB | gigabyte |
+| GEMM | general matrix multiplication |
+| GHz | gigahertz |
+| GPGPU | general-purpose computing on graphics processing units |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| INT8 | 8-bit integer |
+| IPC | instructions per cycle |
+| KB | kilobyte |
+| L1 | level-one cache |
+| L2 | level-two cache |
+| LLC | last-level cache |
+| MAC | multiply-accumulate |
+| MB | megabyte |
+| MESI | Modified, Exclusive, Shared, Invalid |
+| MOESI | Modified, Owned, Exclusive, Shared, Invalid |
+| MPKI | misses per thousand instructions |
+| MSHR | miss status holding register |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| OoO | out-of-order |
+| PCIe | Peripheral Component Interconnect Express |
+| PE | processing element |
+| PHY | physical-layer interface |
+| PPA | power, performance, and area |
+| QoS | quality of service |
+| RF | register file |
+| ROB | reorder buffer |
+| RTL | register-transfer level |
+| SIMT | single instruction, multiple threads |
+| SM | streaming multiprocessor |
+| SoC | system on chip |
+| SRAM | static random-access memory |
+| TB | terabyte |
+| TDP | thermal design power |
+| TFLOP | tera floating-point operations per second |
+| TLP | thread-level parallelism |
+| TPU | tensor processing unit |
+
 ## Cross-references
 
-- **Down the stack (what this composes):** [Block_Activity_and_Power](../../../02_Power_and_Low_Power/02_Block_Activity_and_Power.md) (the leaf energies, McPAT/CACTI bottom-up, DPM/gating, clock-tree share), [Power_Fundamentals](../../../02_Power_and_Low_Power/01_Power_Fundamentals.md) (the $\alpha CV^2f$ charge-accounting, the alpha-power delay law, and the DVFS energy/op $\propto V^2$ derivation behind §2.4), [SoC/chiplet workload and performance methods](../00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md) (the CPI stack and roofline that supply activity and the bottleneck), [06_Simulators](00_Index.md) (how every tool in §6 actually models time, memory, and energy — [SoC/chiplet analytical models](../00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md) for the M/M/1–M/D/1 queueing, Little's-law, roofline, and USL duals of §2 and §4.2), [Signal_Integrity_Reliability](../../../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (the PDN/IR-drop delivery loss of §1.1).
-- **Up the stack (what builds on this):** [GPU_Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) and [NPU_Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) (the µarch behind §4's power/perf roll-ups), [Power_Analysis_and_Signoff](../../../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) and [Power_Reduction_Techniques](../../../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (the budgeting/DVFS/gating mechanics at silicon).
-- **Adjacent / device detail:** [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) & [DDR_Controller](../02_Shared_Memory/01_DDR_Controller.md) (the DRAM timing/IDD parameters §4.2 abstracts), [Network_on_Chip](../04_On_Chip_Networks/01_Network_on_Chip.md) & [ACE_and_CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (the NoC/coherence fabric of §4.2), [Cache_Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (the LLC whose sharing drives cluster contention), [Cache_Coherence](../../01_CPU_Architecture/06_Coherence_and_Consistency/01_Cache_Coherence.md) (the invalidation, ownership-transfer, directory, and false-sharing costs behind that contention).
+- **Down the stack (what this composes):** [Block Activity and Power](../../../02_Power_and_Low_Power/02_Block_Activity_and_Power.md) (the leaf energies, McPAT/CACTI bottom-up, DPM/gating, clock-tree share), [Power Fundamentals](../../../02_Power_and_Low_Power/01_Power_Fundamentals.md) (the $\alpha CV^2f$ charge-accounting, the alpha-power delay law, and the DVFS energy/op $\propto V^2$ derivation behind §2.4), [SoC/chiplet workload and performance methods](../00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md) (the CPI stack and roofline that supply activity and the bottleneck), [06 Simulators](00_Index.md) (how every tool in §6 actually models time, memory, and energy — [SoC/chiplet analytical models](../00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md) for the M/M/1–M/D/1 queueing, Little's-law, roofline, and USL duals of §2 and §4.2), [Signal Integrity Reliability](../../../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (the PDN/IR-drop delivery loss of §1.1).
+- **Up the stack (what builds on this):** [GPU Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) and [NPU Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) (the µarch behind §4's power/perf roll-ups), [Power Analysis and Signoff](../../../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) and [Power Reduction Techniques](../../../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (the budgeting/DVFS/gating mechanics at silicon).
+- **Adjacent / device detail:** [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) & [DDR Controller](../02_Shared_Memory/01_DDR_Controller.md) (the DRAM timing/IDD parameters §4.2 abstracts), [Network on Chip](../04_On_Chip_Networks/01_Network_on_Chip.md) & [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (the NoC/coherence fabric of §4.2), [Cache Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (the LLC whose sharing drives cluster contention), [Cache Coherence](../../01_CPU_Architecture/06_Coherence_and_Consistency/01_Cache_Coherence.md) (the invalidation, ownership-transfer, directory, and false-sharing costs behind that contention).
 - **Boot, address map & protection (§7–§8):** [Clock, reset & power-state architecture](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) (the PLL lock and async-assert/sync-deassert reset release the boot sequence drives — §7.6–§7.8), [Full-Chip Integration, Verification, and Bring-up Blueprint](../08_Implementation_Blueprints/03_Full_Chip_Integration_Verification_and_Bringup_Blueprint.md) (the boot dependency graph and first-silicon gates), [Address Map, Protocols, and Memory Integration Blueprint](../08_Implementation_Blueprints/01_Address_Map_Protocols_and_Memory_Integration_Blueprint.md) (the per-region table and its checks), [AHB/AXI/APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) (secure/QoS policy sidebands and the default-slave/decode liveness of §8), [QoS, Ordering, and IO Coherence](../05_IO_and_Chiplets/01_QoS_Ordering_and_IO_Coherence.md) & [Page Walkers, IOMMUs, and Virtualization](../../01_CPU_Architecture/05_Virtual_Memory/02_Page_Walkers_IOMMUs_and_Virtualization.md) (the IOMMU/SMMU per-master view of §8).
 
 ---

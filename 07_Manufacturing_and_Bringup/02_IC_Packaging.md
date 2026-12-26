@@ -1,15 +1,18 @@
 # IC Packaging — The Four Jobs, and Why Advanced Packaging Became a Performance Lever
 
-> **Prerequisites:** [Fabrication_Process](01_Fabrication_Process.md) (the wafer this operates on, the reticle limit, and the Poisson yield law $Y=e^{-AD_0}$ this page turns into a packaging argument), [Signal_Integrity_Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (RLC parasitics, IR/EM, the PnR-side power grid), [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (target impedance and PDN pass/fail — this page owns the *package half* of that network).
-> **Hands off to:** [Tapeout_and_Post_Silicon_Bringup](03_Tapeout_and_Post_Silicon_Bringup.md) (the assembled part becomes a validated product), [GPU PPA and Physical Implementation](../01_Architecture_and_PPA/02_GPU_Architecture/00_Design_Methodology/02_GPU_PPA_and_Physical_Implementation.md) (the HBM/controller/PHY/package cost in a GPU), [Network_on_Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (the on-chip fabric that UCIe extends across the package).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Two packages use the same die. Why might one fail under a fast load step?**
+
+> **Prerequisites** · [Fabrication Process](01_Fabrication_Process.md) (the wafer this operates on, the reticle limit, and the Poisson yield law $Y=e^{-AD_0}$ this page turns into a packaging argument), [Signal Integrity Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (RLC parasitics, IR/EM, the PnR-side power grid), [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (target impedance and PDN pass/fail — this page owns the *package half* of that network).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A die fresh off the wafer is a slab of silicon a few hundred microns thick with a grid of copper pads a few microns wide. It can *compute* — but it cannot do any of the four things that would let it compute usefully. It cannot draw hundreds of amps of clean power through pads too small to solder. It cannot exchange signals with the world at a rate its own transistors can sustain. It cannot shed the heat those transistors make before they cook. And it cannot survive a socket, a reflow oven, or a decade of thermal cycling without cracking. **Packaging is the discipline of supplying those four missing functions** — power in, signals out, heat away, mechanical and environmental survival — to a device that has none of them on its own.
 
-For most of the industry's history that was the whole story, and packaging was a back-end afterthought: cheaper was better, and the package's only job was to stay out of the die's way. Two curves ended that era. The **reticle limit** caps a single die at $\approx 858\ \text{mm}^2$, and **yield falls exponentially in die area** ($Y=e^{-AD_0}$, [Fabrication_Process](01_Fabrication_Process.md) §5), so the largest and most valuable chips — server CPUs, AI GPUs — can no longer be built as one monolithic die at any acceptable cost. The only way to build a "bigger" chip is to build several smaller ones and **join them in the package**. At that moment packaging stops being protection and becomes a *first-class performance lever*: the interposer, the die-to-die link, and the in-package memory stack are now where bandwidth, energy-per-bit, and cost-per-transistor are won or lost.
+For most of the industry's history that was the whole story, and packaging was a back-end afterthought: cheaper was better, and the package's only job was to stay out of the die's way. Two curves ended that era. The **reticle limit** caps a single die at $\approx 858\ \text{mm}^2$, and **yield falls exponentially in die area** ($Y=e^{-AD_0}$, [Fabrication Process](01_Fabrication_Process.md) §5), so the largest and most valuable chips — server CPUs, AI GPUs — can no longer be built as one monolithic die at any acceptable cost. The only way to build a "bigger" chip is to build several smaller ones and **join them in the package**. At that moment packaging stops being protection and becomes a *first-class performance lever*: the interposer, the die-to-die link, and the in-package memory stack are now where bandwidth, energy-per-bit, and cost-per-transistor are won or lost.
 
 This page derives the field from those facts. Sections 1–4 build the four jobs and show how each forces concrete package features — and why **flip-chip** beats **wire-bond** on three of the four at once. Sections 5–8 take the inflection: why the reticle-and-yield squeeze forces **chiplets**, why bandwidth economics put **HBM on a silicon interposer**, what **3D stacking** buys and what it costs in heat, and where real designs (EPYC, V-Cache, Blackwell) land. The goal is that you can *reason* about a package — size its PDN from a target impedance, its cooling from a thermal-resistance chain, its chiplet split from a yield curve — not recite a catalogue of package acronyms.
 
@@ -121,7 +124,7 @@ $$
 Z_{target} = \frac{\Delta V_{allowed}}{I_{max}}
 $$
 
-*across the whole band* from DC to the die's switching frequency, with each decap tier holding down its octave range. Sizing and pass/fail for all of this live in [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md), and the PnR-side grid/decap/EM mechanisms in [Signal_Integrity_Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md). The **packaging** point is that the bump / TSV / plane network *is* the low-frequency half of that PDN, and its $R$ and $L$ are fixed by how many parallel connections the package geometry allows — another reason area-array beats peripheral.
+*across the whole band* from DC to the die's switching frequency, with each decap tier holding down its octave range. Sizing and pass/fail for all of this live in [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md), and the PnR-side grid/decap/EM mechanisms in [Signal Integrity Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md). The **packaging** point is that the bump / TSV / plane network *is* the low-frequency half of that PDN, and its $R$ and $L$ are fixed by how many parallel connections the package geometry allows — another reason area-array beats peripheral.
 
 ---
 
@@ -150,9 +153,9 @@ The buried die sees the *sum* of its own and its neighbours' resistances, runs h
 
 Everything so far made a *single* die work in a package. The rest of the page is about why you stop building single dies at all. Two independent walls force it.
 
-**Wall 1 — the reticle limit.** A lithography scanner exposes at most one reticle field per shot: $26 \times 33\ \text{mm} = 858\ \text{mm}^2$ (halved to $\approx 429\ \text{mm}^2$ by High-NA EUV, [Fabrication_Process](01_Fabrication_Process.md) §3). A die cannot exceed it without *stitching* two exposures — exotic and expensive (Blackwell does it, §8). A hard ceiling on monolithic die area.
+**Wall 1 — the reticle limit.** A lithography scanner exposes at most one reticle field per shot: $26 \times 33\ \text{mm} = 858\ \text{mm}^2$ (halved to $\approx 429\ \text{mm}^2$ by High-NA EUV, [Fabrication Process](01_Fabrication_Process.md) §3). A die cannot exceed it without *stitching* two exposures — exotic and expensive (Blackwell does it, §8). A hard ceiling on monolithic die area.
 
-**Wall 2 — yield collapse.** Even below the reticle limit, cost per good die rises *super-linearly* with area. Start from the Poisson yield law ([Fabrication_Process](01_Fabrication_Process.md) §5), $Y = e^{-AD_0}$, and count cost:
+**Wall 2 — yield collapse.** Even below the reticle limit, cost per good die rises *super-linearly* with area. Start from the Poisson yield law ([Fabrication Process](01_Fabrication_Process.md) §5), $Y = e^{-AD_0}$, and count cost:
 
 $$
 C_{good\ die} = \frac{C_{wafer}}{\text{good dies per wafer}} \;\approx\; \frac{C_{wafer}}{A_{wafer}}\cdot A\,e^{A D_0}
@@ -166,7 +169,7 @@ $$
 C_{n\ chiplets} \;\propto\; n\cdot\frac{A}{n}\,e^{(A/n)D_0} \;=\; A\,e^{(A/n)D_0}
 $$
 
-Same total area, but the exponential factor collapses from $e^{AD_0}$ to $e^{(A/n)D_0}$. Splitting an 800 mm² die into four moves each tile from the deep tail back to the head of the yield curve — the [Fabrication_Process](01_Fabrication_Process.md) §5 "55% monolithic $\to$ ~90% per tile" result. Cost per good transistor drops even though you have *added* silicon for the interfaces.
+Same total area, but the exponential factor collapses from $e^{AD_0}$ to $e^{(A/n)D_0}$. Splitting an 800 mm² die into four moves each tile from the deep tail back to the head of the yield curve — the [Fabrication Process](01_Fabrication_Process.md) §5 "55% monolithic $\to$ ~90% per tile" result. Cost per good transistor drops even though you have *added* silicon for the interfaces.
 
 Three more benefits fall out, and one is not about yield at all:
 
@@ -262,11 +265,17 @@ Once chiplets exist, the die-to-die link is the new "pin," and it needs a standa
 - **UCIe** — the emerging standard (physical + link + protocol layers, tunnelling PCIe/CXL/AXI). Two flavours mirror §6's cost ladder: a **standard package** variant (organic, 100–130 µm pitch, $\sim\!250$–500 Gb/s per mm of edge) and an **advanced package** variant (silicon bridge/interposer, 25–55 µm pitch, $\sim\!2$–4 Tb/s per mm) at $\sim\!0.25$–0.5 pJ/bit — 10–20$\times$ more efficient than board-level PCIe/DDR ($\sim\!5$–8 pJ/bit) because the link is short and stays in-package.
 - **BoW** (raw parallel bus, lowest latency, memory-to-logic) and HBM's **JEDEC PHY** (the standardized memory interface) are the other two points on the same trade surface.
 
-The link layer (training, CRC/retry, credit-based flow control) rides on the same principles as any on-chip network — see [Network_on_Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md), which owns the routing/flow-control view and treats UCIe as its package-scale extension.
+The link layer (training, CRC/retry, credit-based flow control) rides on the same principles as any on-chip network — see [Network on Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md), which owns the routing/flow-control view and treats UCIe as its package-scale extension.
 
 ---
 
-## 10. Numbers to memorize
+## How a package model predicts rail noise
+
+A field solver discretizes conductor and dielectric geometry and extracts a frequency-dependent network. A circuit solver connects it to the die, board and decoupling models. Port placement and return paths determine what the model represents.
+
+**Try it.** As a first check, 100 pH of loop inductance at 1 A/ns gives 100 mV of inductive voltage. If the model differs greatly, compare reference planes, local capacitance and current distribution before refining the mesh.
+
+## 10. Estimates and design rules
 
 | Quantity | Value | Why it matters (section) |
 |---|---|---|
@@ -293,10 +302,20 @@ The link layer (training, CRC/retry, credit-based flow control) rides on the sam
 
 ---
 
+## Design check
+
+Compare supply and return inductance, decoupling and thermal paths. Estimate the inductive voltage change from current slew, then check the measured rail.
+
+**Read next**
+
+- [Tapeout and Post Silicon Bringup](03_Tapeout_and_Post_Silicon_Bringup.md) (the assembled part becomes a validated product)
+- [GPU PPA and Physical Implementation](../01_Architecture_and_PPA/02_GPU_Architecture/00_Design_Methodology/02_GPU_PPA_and_Physical_Implementation.md) (the HBM/controller/PHY/package cost in a GPU)
+- [Network on Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (the on-chip fabric that UCIe extends across the package)
+
 ## Cross-references
 
-- **Down the stack (what packaging is built on):** [Fabrication_Process](01_Fabrication_Process.md) (the wafer, the reticle limit, and the Poisson yield law $Y=e^{-AD_0}$ whose exponential tail §5 turns into the chiplet argument), [Signal_Integrity_Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (the RLC parasitics, EM, and PnR-side power grid the bump/TSV network extends), [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (target impedance and PDN signoff — §3 is the package half of that network).
-- **Up the stack (what builds on it):** [Tapeout_and_Post_Silicon_Bringup](03_Tapeout_and_Post_Silicon_Bringup.md) (the assembled part enters lab bring-up), [GPU PPA and Physical Implementation](../01_Architecture_and_PPA/02_GPU_Architecture/00_Design_Methodology/02_GPU_PPA_and_Physical_Implementation.md) (the HBM/controller/PHY/package cost in a GPU), [Network_on_Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (the fabric UCIe extends across the package, §9).
+- **Down the stack (what packaging is built on):** [Fabrication Process](01_Fabrication_Process.md) (the wafer, the reticle limit, and the Poisson yield law $Y=e^{-AD_0}$ whose exponential tail §5 turns into the chiplet argument), [Signal Integrity Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (the RLC parasitics, EM, and PnR-side power grid the bump/TSV network extends), [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (target impedance and PDN signoff — §3 is the package half of that network).
+- **Up the stack (what builds on it):** [Tapeout and Post Silicon Bringup](03_Tapeout_and_Post_Silicon_Bringup.md) (the assembled part enters lab bring-up), [GPU PPA and Physical Implementation](../01_Architecture_and_PPA/02_GPU_Architecture/00_Design_Methodology/02_GPU_PPA_and_Physical_Implementation.md) (the HBM/controller/PHY/package cost in a GPU), [Network on Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (the fabric UCIe extends across the package, §9).
 
 ---
 

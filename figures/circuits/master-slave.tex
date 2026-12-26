@@ -1,0 +1,42 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.76,transform shape]
+  % ---------- master latch (transparent while CLK = 0) ----------
+  \node[draw,minimum width=1.1cm,minimum height=0.95cm,align=center] (TGIM) at (0,0) {TG\\$\overline{\mathrm{CLK}}$};
+  \node[not port] (A1) at (2.1,0) {};
+  \node[not port] (A2) at (4.0,0) {};
+  \node[draw,minimum width=1.1cm,minimum height=0.95cm,align=center] (TGFM) at (2.1,-1.8) {TG\\$\mathrm{CLK}$};
+  % ---------- slave latch (transparent while CLK = 1) ----------
+  \node[draw,minimum width=1.1cm,minimum height=0.95cm,align=center] (TGIS) at (6.6,0) {TG\\$\mathrm{CLK}$};
+  \node[not port] (B1) at (8.7,0) {};
+  \node[not port] (B2) at (10.6,0) {};
+  \node[draw,minimum width=1.1cm,minimum height=0.95cm,align=center] (TGFS) at (8.7,-1.8) {TG\\$\overline{\mathrm{CLK}}$};
+  % ---------- forward path ----------
+  \draw (TGIM.west) -- ++(-0.9,0) node[left]{$D$};
+  \draw (TGIM.east) -- (A1.in);
+  \draw (A1.out) -- (A2.in);
+  \draw (A2.out) -- (5.35,0) coordinate (M) node[circ]{} node[above=2pt]{$M$};
+  \draw (M) -- (TGIS.west);
+  \draw (TGIS.east) -- (B1.in);
+  \draw (B1.out) -- (B2.in);
+  \draw (B2.out) -- ++(1.05,0) coordinate (Q) node[circ]{} node[right]{$Q$};
+  % ---------- storage feedback loops ----------
+  \draw (M) |- (TGFM.east);
+  \draw (TGFM.west) -| (1.15,0) node[circ]{};
+  \draw (Q) |- (TGFS.east);
+  \draw (TGFS.west) -| (7.75,0) node[circ]{};
+  % ---------- clock generation and distribution from below ----------
+  \node[not port] (CI) at (-1.6,-4.6) {};
+  \draw (CI.in) -- ++(-0.8,0) coordinate (CK) node[circ]{} node[left]{$\mathrm{CLK}$};
+  \draw (CK) -- (CK|-0,-3.6) -- (11.4,-3.6) node[right]{$\mathrm{CLK}$};
+  \draw (CI.out) -- (11.4,-4.6) node[right]{$\overline{\mathrm{CLK}}$};
+  \draw (2.1,-3.6) node[circ]{} -- (TGFM.south);
+  \draw (6.6,-3.6) node[circ]{} -- (TGIS.south);
+  \draw (0,-4.6) node[circ]{} -- (TGIM.south);
+  \draw (8.7,-4.6) node[circ]{} -- (TGFS.south);
+  % ---------- annotations ----------
+  \node[align=center,font=\small] at (2.1,1.4) {master latch\\open while $\mathrm{CLK}=0$};
+  \node[align=center,font=\small] at (8.7,1.4) {slave latch\\open while $\mathrm{CLK}=1$};
+\end{circuitikz}
+\end{document}

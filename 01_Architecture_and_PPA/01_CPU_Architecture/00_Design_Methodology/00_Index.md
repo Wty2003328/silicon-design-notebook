@@ -1,5 +1,7 @@
 # CPU Architecture › Design Methodology
 
+[Architecture](../../00_Index.md) · [First chapter](01_CPU_Workloads_Performance_and_DSE.md) · [How the tools work](../../../Tool_Theory.md)
+
 > **Purpose:** Define the CPU workload, quantify the bottleneck, price the physical structures, and choose evidence strong enough to support the decision before studying individual pipeline blocks.
 
 ## Terms introduced here

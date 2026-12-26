@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 264" width="800" height="264" font-family="Segoe UI, Arial, sans-serif">
+<title>A shared edge can make the shortest routes conflict</title>
+<rect x="0" y="0" width="800" height="264" rx="0" fill="#ffffff"/>
+<text x="25" y="36" font-size="23" fill="#142e46" font-weight="700" text-anchor="start">A shared edge can make the shortest routes conflict</text>
+<text x="28" y="74" font-size="17" fill="#142e46" font-weight="600" text-anchor="start">Before · demand 2, capacity 1</text>
+<path d="M74 112 L191 112" stroke="#d9e3eb" stroke-width="3" />
+<path d="M74 112 L74 189" stroke="#d9e3eb" stroke-width="3" />
+<path d="M74 189 L191 189" stroke="#d9e3eb" stroke-width="3" />
+<path d="M191 112 L308 112" stroke="#d9e3eb" stroke-width="3" />
+<path d="M191 112 L191 189" stroke="#d9e3eb" stroke-width="3" />
+<path d="M191 189 L308 189" stroke="#d9e3eb" stroke-width="3" />
+<path d="M308 112 L308 189" stroke="#d9e3eb" stroke-width="3" />
+<path d="M74 109 L308 109" stroke="#006b66" stroke-width="4" />
+<path d="M191 116 L308 116" stroke="#a34519" stroke-width="4" />
+<circle cx="74" cy="112" r="6" fill="#142e46"/>
+<circle cx="74" cy="189" r="6" fill="#142e46"/>
+<circle cx="191" cy="112" r="6" fill="#142e46"/>
+<circle cx="191" cy="189" r="6" fill="#142e46"/>
+<circle cx="308" cy="112" r="6" fill="#142e46"/>
+<circle cx="308" cy="189" r="6" fill="#142e46"/>
+<text x="73" y="229" font-size="16" fill="#a34519" font-weight="600" text-anchor="start">Shared edge over capacity</text>
+<text x="420" y="74" font-size="17" fill="#142e46" font-weight="600" text-anchor="start">After · each edge carries one net</text>
+<path d="M466 112 L583 112" stroke="#d9e3eb" stroke-width="3" />
+<path d="M466 112 L466 189" stroke="#d9e3eb" stroke-width="3" />
+<path d="M466 189 L583 189" stroke="#d9e3eb" stroke-width="3" />
+<path d="M583 112 L700 112" stroke="#d9e3eb" stroke-width="3" />
+<path d="M583 112 L583 189" stroke="#d9e3eb" stroke-width="3" />
+<path d="M583 189 L700 189" stroke="#d9e3eb" stroke-width="3" />
+<path d="M700 112 L700 189" stroke="#d9e3eb" stroke-width="3" />
+<path d="M466 109 L700 109" stroke="#006b66" stroke-width="4" />
+<path d="M583 112 v77 h117 v-77" fill="none" stroke="#a34519" stroke-width="4"/>
+<circle cx="466" cy="112" r="6" fill="#142e46"/>
+<circle cx="466" cy="189" r="6" fill="#142e46"/>
+<circle cx="583" cy="112" r="6" fill="#142e46"/>
+<circle cx="583" cy="189" r="6" fill="#142e46"/>
+<circle cx="700" cy="112" r="6" fill="#142e46"/>
+<circle cx="700" cy="189" r="6" fill="#142e46"/>
+<text x="465" y="229" font-size="16" fill="#006b66" font-weight="600" text-anchor="start">Longer path clears overflow</text>
+</svg>

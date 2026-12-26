@@ -1,0 +1,57 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p........."
+    },
+    {
+      "name": "x_valid",
+      "wave": "010.......",
+      "node": ".a........"
+    },
+    {
+      "name": "tap_idx",
+      "wave": "x33333333x",
+      "data": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7"
+      ]
+    },
+    {
+      "name": "mac_en",
+      "wave": "01.......0"
+    },
+    {
+      "name": "acc",
+      "wave": "x444444445",
+      "data": [
+        "p0",
+        "+p1",
+        "+p2",
+        "+p3",
+        "+p4",
+        "+p5",
+        "+p6",
+        "+p7",
+        "hold"
+      ]
+    },
+    {
+      "name": "y_valid",
+      "wave": "0........1",
+      "node": ".........b"
+    }
+  ],
+  "edge": [
+    "a~>b F clocks per output sample"
+  ],
+  "head": {
+    "text": "Time-multiplexed FIR: one MAC unit, fold factor F = 8, one output every 8 clocks"
+  }
+}

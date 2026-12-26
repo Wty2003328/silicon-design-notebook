@@ -1,0 +1,23 @@
+{
+  "signal": [
+    {
+      "name": "clk_dst",
+      "wave": "01.01.01.01."
+    },
+    {
+      "name": "data_async",
+      "wave": "0...1......."
+    },
+    {
+      "name": "ff1_q",
+      "wave": "0...x1......"
+    },
+    {
+      "name": "ff2_q",
+      "wave": "0......1...."
+    }
+  ],
+  "head": {
+    "text": "One possible outcome. The first stage resolves before the next sample. A late resolution can still reach the second stage."
+  }
+}

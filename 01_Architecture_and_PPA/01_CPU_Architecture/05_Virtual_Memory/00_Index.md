@@ -1,6 +1,6 @@
 # Central Processing Unit (CPU) Architecture › Virtual Memory
 
-> **Abbreviation key — skim now and return as needed:** translation lookaside buffer (TLB); input-output memory management unit (IOMMU); virtual address (VA); physical address (PA).
+[Architecture](../../00_Index.md) · [First chapter](01_TLB_and_Virtual_Memory.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Explain how software addresses become protected physical memory accesses for CPU cores and system devices.
 
@@ -25,3 +25,12 @@
 ---
 
 [CPU Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| IOMMU | input-output memory management unit |
+| PA | physical address |
+| TLB | translation lookaside buffer |
+| VA | virtual address |

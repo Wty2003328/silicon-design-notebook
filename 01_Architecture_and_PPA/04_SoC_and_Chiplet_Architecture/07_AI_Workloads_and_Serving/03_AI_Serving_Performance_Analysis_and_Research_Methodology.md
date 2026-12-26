@@ -1,9 +1,10 @@
 # Artificial Intelligence Serving Performance Analysis and Research Methodology
 
-> **First-time-reader orientation:** artificial intelligence (AI) serving turns requests into model outputs under latency, throughput, quality, energy, and cost constraints. Peak operations/s and peak bandwidth are only component capabilities. A serving result is a statement about a workload distribution, scheduler, software stack, complete system, and latency/quality constraint. This chapter shows how to turn a request trace into defensible performance conclusions.
->
-> **Abbreviation key:** high-bandwidth memory (HBM); key-value (KV) cache; network on chip (NoC); quality of service (QoS); requests per second (RPS); service-level objective (SLO); time to first token (TTFT); time per output token (TPOT); total cost of ownership (TCO). Arithmetic intensity is written $I$ rather than “AI” to avoid ambiguity.
->
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**What happens if you add the 99th percentiles of the host, link and device stages?**
+
+artificial intelligence (AI) serving turns requests into model outputs under latency, throughput, quality, energy, and cost constraints. Peak operations/s and peak bandwidth are only component capabilities. A serving result is a statement about a workload distribution, scheduler, software stack, complete system, and latency/quality constraint. This chapter shows how to turn a request trace into defensible performance conclusions.
 > **Prerequisites and ownership:** [end-to-end serving](01_End_to_End_AI_Serving_on_SoCs_and_Chiplets.md) defines the event path, and [AI workload mapping](02_AI_Workload_Mapping_to_SoC_Memory_NoC_and_Chiplets.md) derives traffic. This chapter owns full-system metric, queueing, communication, and evidence methodology; device-local counter interpretation remains in the CPU, GPU, and NPU books.
 
 ---
@@ -447,6 +448,24 @@ A strong architecture study should answer:
 - predictable QoS across shared HBM, NoC, PCIe/CXL, and scale-out networks.
 
 ---
+
+## Design check
+
+The sum need not equal the request percentile. Reconstruct individual request paths, account for overlap and compute percentiles from total elapsed times.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| HBM | high-bandwidth memory |
+| KV cache | key-value cache |
+| NoC | network on chip |
+| QoS | quality of service |
+| RPS | requests per second |
+| SLO | service-level objective |
+| TCO | total cost of ownership . Arithmetic intensity is written $I$ rather than “AI” to avoid ambiguity |
+| TPOT | time per output token |
+| TTFT | time to first token |
 
 ## Cross-references
 

@@ -1,19 +1,16 @@
 # Page Walkers, Input-Output Memory Management Units (IOMMUs), and Virtualization
 
-> **First-time reader orientation:** A page-table walker handles a missing cached translation by reading mapping entries from memory. An input-output memory management unit performs related translation and protection for devices. Virtualization can require guest and host translations, so one request may depend on nested walks, distributed translation caches, invalidation, and recoverable faults.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); reduced instruction set computer (RISC); memory-level parallelism (MLP);
-> translation lookaside buffer (TLB); input-output translation lookaside buffer (IOTLB); page-table entry (PTE); page-walk cache (PWC); address-space identifier (ASID);
-> miss status holding register (MSHR); level-one cache (L1); level-two cache (L2); quality of service (QoS); direct memory access (DMA);
-> virtual address (VA); Address Translation Services (ATS); Page Request Interface (PRI); operating system (OS); virtually indexed, physically tagged (VIPT);
-> megabyte (MB); kibibyte (KiB); mebibyte (MiB).
+**Why can a single guest memory access trigger many host accesses?**
 
-> **Prerequisites:** [TLB and Virtual Memory](01_TLB_and_Virtual_Memory.md) (page tables, reach, VIPT, shootdown), [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md), and basic privilege/virtualization concepts.
-> **Hands off to:** [Load-Store Unit](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md) for CPU request execution, [Host Interface, Memory Visibility, and Scheduling](../../03_NPU_Architecture/03_System_Integration/01_Host_Interface_Memory_Visibility_and_Scheduling.md) for accelerator use, and system fabrics for device transport.
+A page-table walker handles a missing cached translation by reading mapping entries from memory. An input-output memory management unit performs related translation and protection for devices. Virtualization can require guest and host translations, so one request may depend on nested walks, distributed translation caches, invalidation, and recoverable faults.
+
+> **Prerequisites** · [TLB and Virtual Memory](01_TLB_and_Virtual_Memory.md) (page tables, reach, VIPT, shootdown), [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md), and basic privilege/virtualization concepts.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A modern system translates addresses for CPU cores, virtual machines, GPUs, NPUs, and DMA devices. A miss can trigger multi-level, two-stage page walks; devices may cache translations remotely; software can change tables while traffic is in flight. Translation is therefore a distributed coherence and isolation subsystem.
 
@@ -78,16 +75,7 @@ sequenceDiagram
 
 The walker slot must store current level, base physical address, virtual-page indices, ASID/VM identifier, access type and privilege, requester list, outstanding memory transaction identity, accumulated permissions, accessed/dirty update status, and invalidation/reset epoch. A line fill alone is not success: the returned PTE is parsed, reserved encodings are rejected, permissions from all levels are combined, superpage alignment is checked, and any required accessed/dirty-bit update reaches its architectural completion point.
 
-```wavedrom
-{ "signal": [
-  { "name": "L17_TLB_miss", "wave": "01.0.........." },
-  { "name": "walk_slot",    "wave": "0.==.=.=.=.==0", "data": ["alloc", "L0", "L1", "L2", "leaf", "fill", "wake"] },
-  { "name": "pte_req",      "wave": "0..10101010..." },
-  { "name": "pte_rsp",      "wave": "0...10101010.." },
-  { "name": "tlb_fill",     "wave": "0..........10." },
-  { "name": "L17_replay",   "wave": "0............1" }
-] }
-```
+![Derive the translation engine by replaying one load timing](../../../figures/timing/030-page-walkers-iommus-and-virtualizat.svg)
 
 Now inject three failures and derive the controls:
 
@@ -344,7 +332,7 @@ Measure:
 - ATS/ATC invalidation completion is tracked exactly once despite retries.
 - Walks terminate on invalid/malformed structures with the architecturally defined fault.
 
-## 11. Numbers to remember
+## 11. Estimates and design rules
 
 - A page walk is a dependent memory-access chain; concurrency comes mostly from multiple walks.
 - Nested translation can multiply stage-1 and stage-2 walk work without combined caches.
@@ -378,6 +366,43 @@ $$
 $$
 
 Bandwidth may be tolerable, but dependent latency and shared-cache pollution can still dominate device stalls.
+
+## Design check
+
+A guest page walk reads guest page tables, whose addresses may themselves need translation. Trace one walk and mark each translation-cache hit before counting external reads.
+
+**Read next**
+
+- [Load-Store Unit](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md) for CPU request execution
+- [Host Interface, Memory Visibility, and Scheduling](../../03_NPU_Architecture/03_System_Integration/01_Host_Interface_Memory_Visibility_and_Scheduling.md) for accelerator use, and system fabrics for device transport
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ASID | address-space identifier |
+| ATS | Address Translation Services |
+| CPU | central processing unit |
+| DMA | direct memory access |
+| GPU | graphics processing unit |
+| IOTLB | input-output translation lookaside buffer |
+| KiB | kibibyte |
+| L1 | level-one cache |
+| L2 | level-two cache |
+| MB | megabyte |
+| MiB | mebibyte |
+| MLP | memory-level parallelism |
+| MSHR | miss status holding register |
+| NPU | neural processing unit |
+| OS | operating system |
+| PRI | Page Request Interface |
+| PTE | page-table entry |
+| PWC | page-walk cache |
+| QoS | quality of service |
+| RISC | reduced instruction set computer |
+| TLB | translation lookaside buffer |
+| VA | virtual address |
+| VIPT | virtually indexed, physically tagged |
 
 ## Cross-references
 

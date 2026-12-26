@@ -1,0 +1,35 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p............."
+    },
+    {
+      "name": "send flit on VC",
+      "wave": "11000011000011"
+    },
+    {
+      "name": "credits at sender",
+      "wave": "===...=.=...=.",
+      "data": [
+        "2",
+        "1",
+        "0",
+        "1",
+        "0",
+        "1"
+      ]
+    },
+    {
+      "name": "stalled, no credit",
+      "wave": "0.1...0.1...0."
+    },
+    {
+      "name": "credit returning",
+      "wave": "0.....10....10"
+    }
+  ],
+  "head": {
+    "text": "D=2 against a 6-cycle credit round trip: 2 flits sent every 6 cycles = 33 percent link utilization with zero contention"
+  }
+}

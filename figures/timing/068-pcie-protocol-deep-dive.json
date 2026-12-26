@@ -1,0 +1,72 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p..............."
+    },
+    {
+      "name": "TX lane, TLP seq",
+      "wave": "x3333x....333x..",
+      "data": [
+        "50",
+        "51",
+        "52",
+        "53",
+        "51",
+        "52",
+        "53"
+      ]
+    },
+    {
+      "name": "channel bit error",
+      "wave": "0.10............",
+      "node": "..e............."
+    },
+    {
+      "name": "RX LCRC result",
+      "wave": "x.3455x....333x.",
+      "data": [
+        "ok 50",
+        "bad 51",
+        "drop 52",
+        "drop 53",
+        "ok 51",
+        "ok 52",
+        "ok 53"
+      ],
+      "node": "...b............"
+    },
+    {
+      "name": "RX to TX DLLP",
+      "wave": "x...35x......3.x",
+      "data": [
+        "Ack 50",
+        "Nak 50",
+        "Ack 53"
+      ],
+      "node": ".....n.........."
+    },
+    {
+      "name": "TX replay buffer",
+      "wave": "x3...4.5.....3.x",
+      "data": [
+        "50–53 held",
+        "free 50",
+        "replay 51–53",
+        "empty"
+      ],
+      "node": ".......r........"
+    }
+  ],
+  "edge": [
+    "e~>b LCRC fails on seq 51",
+    "b~>n Nak names 50, the last good sequence number",
+    "n~>r replay restarts at 51: go-back-N"
+  ],
+  "head": {
+    "text": "One NAK and replay episode. TLPs 52 and 53 arrived intact and were still discarded."
+  },
+  "config": {
+    "hscale": 2
+  }
+}

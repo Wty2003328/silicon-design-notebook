@@ -1,11 +1,14 @@
 # Power and Power-Integrity Signoff — Proving Two Things Before Tapeout
 
-> **Prerequisites:** [Power Fundamentals](01_Power_Fundamentals.md) (the total-power equation and the thermal/delivery/energy ceilings), [Block Activity and Power](02_Block_Activity_and_Power.md) (activity estimation, vectored versus vectorless analysis, and glitch power), [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (the modes, domains, operating performance points, and per-rail regulator choices that define signoff views), [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) (the supplies, legal states, and special-cell strategies the final netlist must realize), [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) §4 (switching energy and delay versus $V_{DD}$).
-> **Hands off to:** [STA](../06_Signoff/01_STA.md) (owns timing; this page feeds it the IR-drop-derated voltage of §9), [Signal_Integrity_Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (the PnR-side grid/decap/EM *models and fixing levers*; this page owns the *signoff criteria*), [Runtime_Power_Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (takes §11's sustained-power and $T_{j,max}$ analysis and turns it into throttling *policy*), [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md) (takes §12's shift and capture power limits as constraints on pattern generation), [Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (the gate this page is the pass/fail for).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Two power reports differ by 20%. What would you normalize before blaming the tool?**
+
+> **Prerequisites** · [Power Fundamentals](01_Power_Fundamentals.md) (the total-power equation and the thermal/delivery/energy ceilings), [Block Activity and Power](02_Block_Activity_and_Power.md) (activity estimation, vectored versus vectorless analysis, and glitch power), [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (the modes, domains, operating performance points, and per-rail regulator choices that define signoff views), [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) (the supplies, legal states, and special-cell strategies the final netlist must realize), [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) §4 (switching energy and delay versus $V_{DD}$).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Power signoff is the gate before tapeout, and it exists to **prove two independent claims about silicon you cannot yet measure**:
 
@@ -81,7 +84,7 @@ Budgeting is a two-pass discipline. **Top-down**, the total power constraint —
 | Always-on + interconnect | 0.2 W | 4 % |
 | Margin | 0.1 W | 2 % |
 
-**Bottom-up**, once blocks exist you run §2's analysis per block and compare to the allocation; over-budget blocks trigger optimisation ([Power_Reduction_Techniques](04_Power_Reduction_Techniques.md)) and the budget is refined at each milestone (architecture → RTL → gate → post-layout). The subtlety signoff must respect is that the budget is **per power mode**, not a single number: active-max (gaming), active-typical, idle, and the sleep/retention states each have their own envelope and their own dominant term (dynamic when busy, leakage when idle). Battery life is then the mode-weighted integral, $t_{batt} = E_{batt}/\bar P$; a 19 Wh battery at 2 W typical gives ~9.5 h screen-on, at 50 mW light-sleep ~16 days standby. Composing per-block, per-mode power into a full chip with contention and DVFS layers is [Full_Chip_Modeling](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md).
+**Bottom-up**, once blocks exist you run §2's analysis per block and compare to the allocation; over-budget blocks trigger optimisation ([Power Reduction Techniques](04_Power_Reduction_Techniques.md)) and the budget is refined at each milestone (architecture → RTL → gate → post-layout). The subtlety signoff must respect is that the budget is **per power mode**, not a single number: active-max (gaming), active-typical, idle, and the sleep/retention states each have their own envelope and their own dominant term (dynamic when busy, leakage when idle). Battery life is then the mode-weighted integral, $t_{batt} = E_{batt}/\bar P$; a 19 Wh battery at 2 W typical gives ~9.5 h screen-on, at 50 mW light-sleep ~16 days standby. Composing per-block, per-mode power into a full chip with contention and DVFS layers is [Full Chip Modeling](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md).
 
 ### 3.1 The other ceiling: peak power, the simultaneous-switching factor, and regulator sizing
 
@@ -138,7 +141,7 @@ $$
 
 which lands squarely inside the 10–50 nF $C_{die}$ range §4.2 assumed for the anti-resonance — the two sections were describing the same capacitor from opposite ends, and now they agree numerically.
 
-**Size the regulator from the sustained number instead.** The relevant input is not the clock-edge spike but the highest current the rail can hold for longer than the decap hierarchy can cover. That is what a **power virus** — a synthetic stimulus constructed to maximize simultaneous switching for many consecutive cycles — is *for*; its construction (how you find or generate the vector) belongs to [Block_Activity_and_Power](02_Block_Activity_and_Power.md), and this page consumes the resulting current profile. A virus typically lands 1.3–1.6× above the highest realistic workload average, because real code stalls on memory and this does not:
+**Size the regulator from the sustained number instead.** The relevant input is not the clock-edge spike but the highest current the rail can hold for longer than the decap hierarchy can cover. That is what a **power virus** — a synthetic stimulus constructed to maximize simultaneous switching for many consecutive cycles — is *for*; its construction (how you find or generate the vector) belongs to [Block Activity and Power](02_Block_Activity_and_Power.md), and this page consumes the resulting current profile. A virus typically lands 1.3–1.6× above the highest realistic workload average, because real code stalls on memory and this does not:
 
 $$
 I_{virus} = 1.4 \times 2.53\ \text{A} = 3.54\ \text{A}
@@ -150,7 +153,7 @@ $$
 
 where $m$ = 20 % covers DC set-point tolerance, current-sense error, aging, and the difference between your model and silicon. And that 5 A is exactly the $I_{max}$ §4.1 fed into $Z_{target}=V_{DD}\times5\%/I_{max} = 9$ mΩ. The chain now closes: activity → charge → sustained current → regulator rating → target impedance → grid, decap, and droop budget. Before this subsection, §4.1's 5 A appeared from nowhere.
 
-**Two costs the average-only budget never showed.** First, the **VRM's own dissipation**: a buck converter at $\eta=85\,\%$ delivering 3.2 W burns $3.2(1/0.85 - 1) = 0.56$ W in itself. On a 5 W platform TDP that is 11 %, and it is why a budget table must state whether its rows are die power or platform power — a mistake here silently over-commits the battery by a tenth. Regulator topology, efficiency-versus-load curves, and which rails deserve their own converter are [Low_Power_Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md)'s subject. Second, **crest factors do not simply add across blocks.** Two independent blocks each at $k=2.67$ do not give the chip $k=2.67$: their bursts land at uncorrelated times, so the aggregate crest factor falls roughly as $1+(k-1)/\sqrt{N}$ for $N$ similar blocks. The one thing that *does* correlate them is the clock edge — which is why deliberately skewing the clock arrival across regions (a few tens of picoseconds, well inside hold margin) is a genuine PDN lever: it de-aligns the edge currents without changing a single watt of average power. It reappears in §12.3 as scan-chain staggering, the same trick applied to test mode.
+**Two costs the average-only budget never showed.** First, the **VRM's own dissipation**: a buck converter at $\eta=85\,\%$ delivering 3.2 W burns $3.2(1/0.85 - 1) = 0.56$ W in itself. On a 5 W platform TDP that is 11 %, and it is why a budget table must state whether its rows are die power or platform power — a mistake here silently over-commits the battery by a tenth. Regulator topology, efficiency-versus-load curves, and which rails deserve their own converter are [Low Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md)'s subject. Second, **crest factors do not simply add across blocks.** Two independent blocks each at $k=2.67$ do not give the chip $k=2.67$: their bursts land at uncorrelated times, so the aggregate crest factor falls roughly as $1+(k-1)/\sqrt{N}$ for $N$ similar blocks. The one thing that *does* correlate them is the clock edge — which is why deliberately skewing the clock arrival across regions (a few tens of picoseconds, well inside hold margin) is a genuine PDN lever: it de-aligns the edge currents without changing a single watt of average power. It reappears in §12.3 as scan-chain staggering, the same trick applied to test mode.
 
 ---
 
@@ -240,7 +243,7 @@ The profile every PDN designer keeps in their head is $|Z(f)|$ against frequency
 
 Every row's frequency limits are derived, not asserted: a capacitor holds $|Z|$ below $Z_{target}$ only above $f_{low}=1/(2\pi Z_{target}C)$ (below that it does not have enough capacitance) and only below $f_{high}=Z_{target}/(2\pi\,\text{ESL})$ (above that its own series inductance dominates). §7.1 works those two formulas for each tier. The contract of the table is that **consecutive rows must overlap** — the package tier starting at 8.8 MHz while the board tier still holds to 21 MHz is what makes the handover continuous. The one place they do not overlap is row 4, and that gap is not an oversight: §7.2 shows that closing it from the on-die side needs 309 nF of decap (62–309 mm² of silicon) and from the package side needs 165 capacitors instead of 16. Neither is buildable, so the anti-resonance is a permanent structural feature of a two-level package-plus-die PDN, managed rather than removed.
 
-The mitigations are the same two the whole page keeps returning to — **more/closer decap** to lower $|Z|_{peak}$ and raise/damp the resonance (§7), and **adaptive clocking / droop detectors** that stretch the clock when a droop is sensed ([Runtime_Power_Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) owns those sensing loops; this page owns the droop they must survive). Below the package tank sit the slower board/VRM resonances (kHz–few MHz, the "third droop"); above it, the on-die response (the fast "first droop" proper). The droop budget is spent across all three:
+The mitigations are the same two the whole page keeps returning to — **more/closer decap** to lower $|Z|_{peak}$ and raise/damp the resonance (§7), and **adaptive clocking / droop detectors** that stretch the clock when a droop is sensed ([Runtime Power Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) owns those sensing loops; this page owns the droop they must survive). Below the package tank sit the slower board/VRM resonances (kHz–few MHz, the "third droop"); above it, the on-die response (the fast "first droop" proper). The droop budget is spent across all three:
 
 $$
 V_{guardband} \;\approx\; \underbrace{V_{static}}_{\sim3\text{–}5\%} + \underbrace{V_{dynamic}}_{\sim5\text{–}10\%} \;\Rightarrow\; \text{total } \sim8\text{–}15\%\ \text{of } V_{DD}
@@ -248,7 +251,7 @@ $$
 
 ### 4.3 The regulator is not an ideal source — response time and load line
 
-§4 drew the VRM as a perfect voltage source at the left of the ladder. Delete that assumption now, because two of its consequences are signoff decisions rather than board-design decisions. Which converter to buy, how many phases, integrated versus discrete, and per-rail efficiency belong to [Low_Power_Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md); what follows is only what signoff must know.
+§4 drew the VRM as a perfect voltage source at the left of the ladder. Delete that assumption now, because two of its consequences are signoff decisions rather than board-design decisions. Which converter to buy, how many phases, integrated versus discrete, and per-rail efficiency belong to [Low Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md); what follows is only what signoff must know.
 
 **The regulator is roughly two orders of magnitude too slow to participate in the droop it is blamed for.** A VRM is a closed-loop controller: it senses output voltage, compares it to a reference, and adjusts duty cycle. Its correction cannot arrive faster than its loop bandwidth $f_c$ allows, so its response time is on the order of $1/(2\pi f_c)$ plus a switching period or two of transport lag.
 
@@ -285,7 +288,7 @@ Halving the window is worth real power. The floor is fixed — it is the voltage
 
 An engineer who signs off only the heavy-load corner has left the light-load leakage and the overshoot-driven oxide stress unchecked — and the light-load case is the one that runs for most of a battery-powered part's life. So load line is a *signoff* choice, not just a regulator setting: choosing it commits you to a two-sided voltage corner set.
 
-**Response time against the DVFS transition floor.** One number signoff must hand upward: the regulator's voltage-slew limit sets the floor under any DVFS transition time. A rail slewed at a controlled 10 mV/µs takes 20 µs to move 200 mV, and that 20 µs is irreducible by any amount of software cleverness — it bounds the break-even idle time in every DVFS energy calculation. Why slew is limited at all is $i = C_{rail}\,dV/dt$: on a 500 nF rail, 10 mV/µs draws only 5 mA, so the limit here is loop stability rather than inrush. The genuinely violent case — slamming a *power-gated* rail on through switches — is a different mechanism with a different number and belongs to [Power_Gating_Retention_and_Wake_Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md). The governors and policies that decide *when* to spend those 20 µs are [Runtime_Power_Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md).
+**Response time against the DVFS transition floor.** One number signoff must hand upward: the regulator's voltage-slew limit sets the floor under any DVFS transition time. A rail slewed at a controlled 10 mV/µs takes 20 µs to move 200 mV, and that 20 µs is irreducible by any amount of software cleverness — it bounds the break-even idle time in every DVFS energy calculation. Why slew is limited at all is $i = C_{rail}\,dV/dt$: on a 500 nF rail, 10 mV/µs draws only 5 mA, so the limit here is loop stability rather than inrush. The genuinely violent case — slamming a *power-gated* rail on through switches — is a different mechanism with a different number and belongs to [Power Gating Retention and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md). The governors and policies that decide *when* to spend those 20 µs are [Runtime Power Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md).
 
 ---
 
@@ -315,23 +318,7 @@ The knee is quantitative: adding stripe metal only helps while the **on-die grid
 
 $G\mathbf{v}=\mathbf{i}$ is a compact way to write "Kirchhoff's current law at every node," and a matrix equation with a million rows is easy to nod at and never picture. Shrink it to three nodes and solve it by hand; every structural conclusion in §5.1 falls out of the arithmetic, including the one about diminishing returns that is otherwise just an assertion.
 
-```tikz
-\begin{document}
-\begin{circuitikz}[scale=0.9, american]
-  \draw (-3.5,-2.6) node[ground]{} to[battery1, l=$0.900$ V] (-3.5,0);
-  \draw (-3.5,0) to[R=$R_p$] (0,0);
-  \draw (0,0) node[circ]{} node[above left]{$n_1$};
-  \draw (0,0) to[R=$R_{12}$] (3.5,0);
-  \draw (3.5,0) node[circ]{} node[above]{$n_2$};
-  \draw (3.5,0) to[R=$R_{23}$] (7,0);
-  \draw (7,0) node[circ]{} node[above right]{$n_3$};
-  \draw (0,0) -- (0,2) to[R=$R_{13}$] (7,2) -- (7,0);
-  \draw (0,0) to[I=$i_1$] (0,-2.6) node[ground]{};
-  \draw (3.5,0) to[I=$i_2$] (3.5,-2.6) node[ground]{};
-  \draw (7,0) to[I=$i_3$] (7,-2.6) node[ground]{};
-\end{circuitikz}
-\end{document}
-```
+![Three load nodes share a resistive supply network](../figures/circuits/ir-grid.png)
 
 A single power bump feeds node $n_1$ through the package and via resistance $R_p = 5$ mΩ. Three cell regions sit on a mesh: $R_{12}=20$ mΩ, $R_{23}=20$ mΩ, and a longer, thinner bridging strap $R_{13}=30$ mΩ. The regions sink their average currents $i_1=1$ A, $i_2=2$ A, $i_3=1$ A. The contract of the figure is that it is topologically the same object as a real grid — a resistive mesh with one boundary condition (the pad) and a current source at every cell location — only with three nodes instead of $10^7$.
 
@@ -387,7 +374,7 @@ Adding them eliminates $d_3$ outright: $200\,d_1 = 4$, so $d_1 = 20$ mV. Row 3 t
 
 Doubling the grid buys 32 %, not 50 %, and the arithmetic says exactly why: the on-die part of the drop is $57.1-20 = 37.1$ mV, halving it gives 18.6 mV, and adding back the untouchable 20 mV gives 38.6 mV. Each further doubling halves a shrinking remainder against a fixed floor, so the sequence converges to 20 mV — 2.2 % — no matter how much metal you spend. **§5.1's "diminishing returns once on-die $R$ falls below package + via $R$" is this asymptote, and it is now a number rather than a slogan.**
 
-*Third, the correct fix is usually not metal.* Add a second power bump at $n_3$ — one more entry of 200 S on the third diagonal, nothing else changed — and the worst node drops to 30 mV, beating two doublings of grid metal while costing **zero routing tracks**. That is the ranking the solver produces and intuition does not: for a drop dominated by the pad path, bump count and bump *placement* beat stripe width, which is why power-bump planning is a floorplan-level decision made before routing exists ([Floorplanning_and_Power_Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md)). The same conclusion returns in §4.2 from the opposite direction: paralleling bump paths is what cut $L_{pkg,eff}$ from 300 pH to 30 pH and made the anti-resonance survivable. One physical change, two independent wins.
+*Third, the correct fix is usually not metal.* Add a second power bump at $n_3$ — one more entry of 200 S on the third diagonal, nothing else changed — and the worst node drops to 30 mV, beating two doublings of grid metal while costing **zero routing tracks**. That is the ranking the solver produces and intuition does not: for a drop dominated by the pad path, bump count and bump *placement* beat stripe width, which is why power-bump planning is a floorplan-level decision made before routing exists ([Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md)). The same conclusion returns in §4.2 from the opposite direction: paralleling bump paths is what cut $L_{pkg,eff}$ from 300 pH to 30 pH and made the anti-resonance survivable. One physical change, two independent wins.
 
 Scale the picture back up and nothing changes structurally. A real solve has $10^6$–$10^8$ nodes, $G$ is sparse (each node touches ~4–8 neighbors), the tool uses a preconditioned iterative or multigrid solver rather than elimination, and the current vector comes from per-instance average power. The interpretation is identical: read the map, find where the drop concentrates, and ask whether the cause is local metal, a distant strap, or the pad path — because the fix is different for each.
 
@@ -454,21 +441,7 @@ The page has named board, package, and on-die decap as if they were the same com
 - **ESR (equivalent series resistance)** — the resistance in series with the capacitance: plate and terminal resistance, dielectric loss, and for on-die MOS capacitors the channel resistance. ESR is a *floor* on impedance: no quantity of capacitance takes $|Z|$ below its own ESR.
 - **ESL (equivalent series inductance)** — the loop inductance of the capacitor plus its pads, vias, and the return path. ESL is a *ceiling* on frequency: above its self-resonance the component behaves as an inductor and stops decoupling.
 
-```tikz
-\begin{document}
-\begin{circuitikz}[scale=0.8, american]
-  \draw (0,-4) node[ground]{} to[battery1, l=$V_{nom}$] (0,0);
-  \draw (0,0) to[L=$L_{brd}$] (3.5,0);
-  \draw (3.5,0) to[L=$L_{pkg}$] (7.5,0);
-  \draw (7.5,0) to[R=$R_{grid}$] (11,0);
-  \draw (3.5,0) to[C=$C_{brd}$] (3.5,-1.6) to[R=$R_{b}$] (3.5,-2.8) to[L=$L_{b}$] (3.5,-4) node[ground]{};
-  \draw (7.5,0) to[C=$C_{pkg}$] (7.5,-1.6) to[R=$R_{p}$] (7.5,-2.8) to[L=$L_{p}$] (7.5,-4) node[ground]{};
-  \draw (11,0) to[C=$C_{die}$] (11,-1.8) to[R=$R_{d}$] (11,-4) node[ground]{};
-  \draw (11,0) -- (13,0);
-  \draw (13,0) to[I=$i(t)$] (13,-4) node[ground]{};
-\end{circuitikz}
-\end{document}
-```
+![Board, package and die parasitics between supply and load](../figures/circuits/pdn-impedance.png)
 
 Each shunt branch is one decoupling tier drawn as what it physically is: capacitance in series with its own ESR ($R_b$, $R_p$, $R_d$) and ESL ($L_b$, $L_p$; the on-die branch has no drawn inductor because its loop is microns long and its ESL is sub-picohenry). The series inductors $L_{brd}$ and $L_{pkg}$ are the interconnect *between* tiers, and they are what isolate each tier from the one downstream — which is simultaneously the reason each tier can only serve its own band and the reason $L_{pkg}$ against $C_{die}$ forms the tank of §4.2. Trace the current for a fast load step at $i(t)$: it comes first from $C_{die}$, which is on the near side of every series inductor; only after tens of nanoseconds, once $L_{pkg}$ has had time to build current, does $C_{pkg}$ contribute; $C_{brd}$ arrives later still. The failure the figure illustrates is what happens if you delete $C_{die}$: the step must be sourced through $L_{pkg}$, and $L\,di/dt$ makes that impossible at any acceptable voltage.
 
@@ -637,7 +610,7 @@ $$
 T_d \;\propto\; \frac{V_{DD}}{\left(V_{DD}-V_{th}\right)^{\alpha}}, \qquad \alpha \approx 1.3
 $$
 
-where $T_d$ = cell delay, $V_{th}$ = threshold voltage, and $\alpha$ = the velocity-saturation exponent ([Power_Fundamentals](01_Power_Fundamentals.md) §3 derives this model and works the 1.0 → 0.8 V DVFS example on it; this page consumes the result). Two effects are in the expression at once and both matter: the numerator $V_{DD}$ is the *charge* that has to be moved, and the denominator $(V_{DD}-V_{th})^{\alpha}$ is the *drive current* available to move it. A droop shrinks both, which is why the delay penalty is smaller than an overdrive-only argument suggests. Differentiating the logarithm gives the local sensitivity:
+where $T_d$ = cell delay, $V_{th}$ = threshold voltage, and $\alpha$ = the velocity-saturation exponent ([Power Fundamentals](01_Power_Fundamentals.md) §3 derives this model and works the 1.0 → 0.8 V DVFS example on it; this page consumes the result). Two effects are in the expression at once and both matter: the numerator $V_{DD}$ is the *charge* that has to be moved, and the denominator $(V_{DD}-V_{th})^{\alpha}$ is the *drive current* available to move it. A droop shrinks both, which is why the delay penalty is smaller than an overdrive-only argument suggests. Differentiating the logarithm gives the local sensitivity:
 
 $$
 \frac{1}{T_d}\frac{dT_d}{dV_{DD}} \;=\; \frac{1}{V_{DD}} \;-\; \frac{\alpha}{V_{DD}-V_{th}}
@@ -698,13 +671,15 @@ The signoff criteria table is illustrative. The project must define each rail's 
 | Sustained power | $\le (T_{j,max}-T_a)/R_{th,ja}$, with the assumed $T_{j,max}$ written down | §11 |
 | Test power | shift within socket thermal limit; capture droop within the dynamic budget | §12 |
 
-**The margin-vs-pessimism trade is itself a signoff decision.** Each guardband — worst-case activity, worst PVT corner, worst-case droop, **OCV (on-chip variation)** derate, aging — is individually defensible, but *stacking* them multiplies conservatism, and the product is silicon that is over-designed: it burns area on decap and grid it does not need, ships at a lower frequency than it could, or carries a higher nominal $V_{DD}$ than reality requires. Since dynamic power scales as $V^2$, roughly $dP/P \approx 2\,dV/V$ — **every 1 % of stacked voltage guardband is ~2 % of dynamic power burned everywhere, always**. The lever against it is *realism*: credible workload vectors and appropriately constrained vectorless stress scenarios, IR-aware STA (§9) instead of a blanket guardband, and statistical rather than worst-case corner composition. The engineering judgement is exactly how much of that pessimism to buy back against the risk of a model that was optimistic — which is why signoff margin is negotiated, not fixed.
+**What does a guardband cost?** Hold switching activity, effective capacitance and frequency fixed. Raising a rail from 0.800 V to 0.808 V increases the switching power on that rail by $(0.808/0.800)^2 - 1 = 2.01\%$. If this term accounts for a quarter of chip power, the change contributes about 0.50% of the original chip total. Recompute leakage and any frequency changes separately.
+
+List the source of each margin. A voltage drop already included in the cell delays for IR-aware STA (§9) may overlap a blanket supply derate. Compare the voltage maps, time windows and covered corners with the signoff owner before removing any margin. A tight nominal result does not establish coverage of a droop event.
 
 ---
 
 ## 11. Thermal, di/dt events, and backside power at signoff
 
-Average power (§2) matters only because it becomes heat, and this page owns thermal **analysis**: the network, its time constants, what may legitimately be averaged over what window, and where on the die the number applies. Thermal **policy** — the **DTM (dynamic thermal management)** loop: how a governor throttles, which operating performance points (OPPs) it caps to, the hysteresis that keeps it from oscillating, and the emergency shutdown behind it — is [Runtime_Power_Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md)'s subject. The two must not be confused: analysis says the part reaches 245 °C at 5 W, policy decides what to do about it.
+Average power (§2) matters only because it becomes heat, and this page owns thermal **analysis**: the network, its time constants, what may legitimately be averaged over what window, and where on the die the number applies. Thermal **policy** — the **DTM (dynamic thermal management)** loop: how a governor throttles, which operating performance points (OPPs) it caps to, the hysteresis that keeps it from oscillating, and the emergency shutdown behind it — is [Runtime Power Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md)'s subject. The two must not be confused: analysis says the part reaches 245 °C at 5 W, policy decides what to do about it.
 
 The scalar version is the one every engineer starts with: $T_j = T_a + P\,R_{th,ja}$, where $T_j$ = junction temperature, $T_a$ = ambient, and $R_{th,ja}$ (junction-to-ambient thermal resistance) runs ~30–60 °C/W bare-die down to ~0.5–2 °C/W liquid-cooled. It is why **peak power is not sustainable power**: a 5 W mobile part with $R_{th}=40$ °C/W at 45 °C ambient would reach $45 + 5\times40 = 245$ °C in steady state.
 
@@ -761,7 +736,7 @@ $$
 
 With $R_{die}=5$ °C/W and a 3.6 W overshoot, the fast stage saturates at 18 °C after ~60 ms and then stops contributing — from there on, temperature climbs only as fast as the chassis absorbs heat, $dT/dt = P/C_{th,chassis} = 5/20 = 0.25$ °C/s. That two-regime behavior is exactly what a turbo policy exploits: **the first ~60 ms of a burst is nearly free thermally, and everything after it is charged against a 20 J/°C thermal battery that takes tens of minutes to recharge.** A 20 °C headroom therefore buys ~60 ms of fast-pole rise plus $20/0.25 = 80$ s of slow climb — which is why phones sustain a heavy load for a minute or two and then throttle, and why a benchmark shorter than the chassis constant measures a number the product cannot hold.
 
-**$di/dt$ events are the electrical mirror of the same story, at the opposite end of the timescale.** A domain waking, a vector unit turning on, or a cluster clock-ungating is a *load step*: thermally negligible, electrically violent, because its frequency content lands in the 22.5–159 MHz package resonance of §4.2 where $|Z|$ peaks at 24 mΩ. Signoff checks three things for each such event — that peak droop stays in budget with the mitigation modelled (decap plus adaptive clocking), that the current ramp is within the slew capability of the **PMIC (power-management integrated circuit)** feeding the rail (§4.3), and that the burst profile causes no EM overstress against the $I_{peak}$ limit of §8.3. The staged wake sequences that shape these ramps deliberately are [Power_Gating_Retention_and_Wake_Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md); the package-side model they ring against is [IC_Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md).
+**$di/dt$ events are the electrical mirror of the same story, at the opposite end of the timescale.** A domain waking, a vector unit turning on, or a cluster clock-ungating is a *load step*: thermally negligible, electrically violent, because its frequency content lands in the 22.5–159 MHz package resonance of §4.2 where $|Z|$ peaks at 24 mΩ. Signoff checks three things for each such event — that peak droop stays in budget with the mitigation modelled (decap plus adaptive clocking), that the current ramp is within the slew capability of the **PMIC (power-management integrated circuit)** feeding the rail (§4.3), and that the burst profile causes no EM overstress against the $I_{peak}$ limit of §8.3. The staged wake sequences that shape these ramps deliberately are [Power Gating Retention and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md); the package-side model they ring against is [IC Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md).
 
 ### 11.3 Hotspot versus average power, and what it costs the floorplan
 
@@ -797,11 +772,11 @@ Its time constant, from §11.1, is ~3.5 ms. So a burst shorter than about a mill
 3. **Place the hottest block against the best thermal path**, under the heat-spreader contact rather than at a die edge or over a package cavity.
 4. **Backside power delivery makes this harder, not easier.** Thinning the die to expose the backside grid removes exactly the silicon volume that was doing the spreading, so $R_{spread}$ rises and hotspot $\Delta T$ grows for the same power map — an IR-drop win bought partly with thermal margin.
 
-The implementation-side thermal map — how the tool produces the per-tile power that this analysis consumes — is [Signal_Integrity_Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md); the floorplan moves themselves are [Floorplanning_and_Power_Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md).
+The implementation-side thermal map — how the tool produces the per-tile power that this analysis consumes — is [Signal Integrity Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md); the floorplan moves themselves are [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md).
 
 ### 11.4 Backside power delivery: what changes for the signoff engineer
 
-With power moved to the wafer backside (Intel 18A PowerVia in volume production from 2025; TSMC A16 Super Power Rail from 2026), the IR-drop topology changes fundamentally: drop is now dominated by the short, fat backside vias and the nano-TSV interface rather than the M1–M3 weave, extraction needs new backside-metal tech files, and — because the silicon between devices and the backside grid is thinned — heat paths change and **thermal and IR signoff become more tightly coupled** in the direction §11.3 described. The delivery-ceiling motivation for the shift is in [Power_Fundamentals](01_Power_Fundamentals.md).
+With power moved to the wafer backside (Intel 18A PowerVia in volume production from 2025; TSMC A16 Super Power Rail from 2026), the IR-drop topology changes fundamentally: drop is now dominated by the short, fat backside vias and the nano-TSV interface rather than the M1–M3 weave, extraction needs new backside-metal tech files, and — because the silicon between devices and the backside grid is thinned — heat paths change and **thermal and IR signoff become more tightly coupled** in the direction §11.3 described. The delivery-ceiling motivation for the shift is in [Power Fundamentals](01_Power_Fundamentals.md).
 
 ---
 
@@ -811,24 +786,17 @@ Everything so far has signed off *functional* mode. A chip spends a few seconds 
 
 Test mode has two power numbers, they fail through completely different mechanisms, and confusing them is the standard mistake.
 
-```wavedrom
-{ "signal": [
-  {"name": "clk",            "wave": "p.........."},
-  {"name": "scan_enable",    "wave": "1.......0..", "node": "........a.."},
-  {"name": "scan_in",        "wave": "x=.=.=.=.x.", "data": ["b0","b1","b2","b3"]},
-  {"name": "launch_capture", "wave": "0........1.", "node": ".........b."},
-  {"name": "I_VDD envelope", "wave": "x3.3.3.3.5.", "data": ["shift","shift","shift","shift","peak"]}
- ],
- "edge": ["a-|b mode switch"],
- "head": {"text": "shift: thousands of moderate cycles at a slow clock. capture: one at-speed edge at 2-3x functional activity."}
-}
-```
+![shift: thousands of moderate cycles at a slow clock. capture: one at-speed edge at 2-3x functional activity.](../figures/timing/077-power-analysis-and-signoff.svg)
+
+shift: thousands of moderate cycles at a slow clock. capture: one at-speed edge at 2-3x functional activity.
+
+- `a-|b` mode switch
 
 The waveform is the whole section in one picture. During shift, `scan_enable` is high and data ripples through the chains for as many cycles as the longest chain is deep — thousands of cycles of moderate, uniform current at a deliberately slow clock. Then `scan_enable` drops, one or two cycles are pulsed at *functional* speed to launch and capture, and the chip draws a single enormous edge. Left of the boundary often stresses sustained energy and temperature; right can stress short-window voltage and timing. Both require applicable electrical and thermal checks. The failure the figure illustrates is that a design optimized only for the left half — slow shift clock, modest average — can still be destroyed by the one cycle on the right.
 
 ### 12.1 Shift power: an energy problem that cooks the part in the socket
 
-During scan shift, a bit pattern ripples down each chain one position per cycle. A flop toggles whenever its new bit differs from its old one, and for a pseudo-random pattern that is **50 % of shift cycles per flop**. Compare with functional mode, where the average net's activity factor is 0.05–0.15 in control logic and 0.15–0.35 in datapaths ([Block_Activity_and_Power](02_Block_Activity_and_Power.md) owns those populations). The fraction and concurrency depend on scan configuration, groups and clock gating. Distinguish total transitions per flop per shift cycle (0.5 for independent balanced data) from rising-only activity (0.25 under stationarity).
+During scan shift, a bit pattern ripples down each chain one position per cycle. A flop toggles whenever its new bit differs from its old one, and for a pseudo-random pattern that is **50 % of shift cycles per flop**. Compare with functional mode, where the average net's activity factor is 0.05–0.15 in control logic and 0.15–0.35 in datapaths ([Block Activity and Power](02_Block_Activity_and_Power.md) owns those populations). The fraction and concurrency depend on scan configuration, groups and clock gating. Distinguish total transitions per flop per shift cycle (0.5 for independent balanced data) from rising-only activity (0.25 under stationarity).
 
 Put numbers on a whole chip: 2 M scan flops, an illustrative effective data-event energy coefficient $e_{data}=60\,\mathrm{fF}\cdot V_{DD}^2$ for **each data transition in either direction** (not physical load capacitance), plus 0.50 W for clock-related and other non-data power, $V_{DD}=0.9$ V, shifting at 50 MHz with random fill:
 
@@ -909,11 +877,11 @@ flowchart TD
 
 The flow's contract is that it reuses §6's analysis unchanged and only swaps the stimulus — a capture cycle is electrically indistinguishable from a functional cycle with unusually high activity. Trace one pass: in a hypothetical run, rank 50,000 patterns by WSA, select diverse spatial/temporal risk windows (the top 20 may be an initial screening set, not proof of coverage), find 180 mV of droop against a 90 mV illustrative limit, apply capture-aware fill to reach 108 mV, and re-run — at which point the delay ratio becomes $\frac{0.765}{0.900}(0.600/0.465)^{1.3} = 0.850\times1.393 = 1.18$, so a toy data-only path with 20% delay margin might pass; real timing, coverage and yield must be separately checked. The trade-off the figure illustrates is the ordering of the ladder: each rung down costs more, and **the last rung is marked as the dangerous one on purpose.** Raising tester $V_{DD}$ to compensate for test droop is the cheapest fix and the one that can ship defects, because over-voltage testing speeds up marginal paths and can hide exactly the weak transistor the test existed to find. It is a business decision — trading a known yield loss against an unknown escape rate — and it belongs in a document with a signature on it, not in a tool script.
 
-Two boundaries worth naming. Capture-window analysis assumes the **shift clock is off during capture** and vice versa; a design that overlaps them (some compression architectures do) must analyze the overlap explicitly. And a power domain that is *off* in the tested mode still has to prove its isolation and retention behavior, which is a power-intent question rather than a power-analysis one and belongs to [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md). The pattern generation, compression architecture, and fault models this section takes as input are [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md).
+Two boundaries worth naming. Capture-window analysis assumes the **shift clock is off during capture** and vice versa; a design that overlaps them (some compression architectures do) must analyze the overlap explicitly. And a power domain that is *off* in the tested mode still has to prove its isolation and retention behavior, which is a power-intent question rather than a power-analysis one and belongs to [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md). The pattern generation, compression architecture, and fault models this section takes as input are [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md).
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 The numerical values here are illustrative engineering scales and examples from preceding derivations, not technology or signoff specifications. Qualify against actual PDK/deck and product requirements.
 
@@ -1113,11 +1081,23 @@ In this toy uniform-voltage model the data-path delay is 34% greater than at ide
 
 ---
 
+## Design check
+
+Match hierarchy, time window, activity coverage, voltage, temperature, parasitics and macro scope. Compare switching, internal and leakage components separately.
+
+**Read next**
+
+- [STA](../06_Signoff/01_STA.md) (owns timing; this page feeds it the IR-drop-derated voltage of §9)
+- [Signal Integrity Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (the PnR-side grid/decap/EM *models and fixing levers*; this page owns the *signoff criteria*)
+- [Runtime Power Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (takes §11's sustained-power and $T_{j,max}$ analysis and turns it into throttling *policy*)
+- [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) (takes §12's shift and capture power limits as constraints on pattern generation)
+- [Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (the gate this page is the pass/fail for)
+
 ## Cross-references
 
-- **Down the stack (what signoff is built from):** [Power_Fundamentals](01_Power_Fundamentals.md) (the total-power equation and the thermal/delivery/energy ceilings §2–§3 and §11 check against), [Block_Activity_and_Power](02_Block_Activity_and_Power.md) (the vectored/vectorless activity and glitch estimation feeding §2 — the $\alpha$ this page consumes), [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the $\tfrac12CV^2$ per transition and the delay-vs-$V_{DD}$ physics behind §9), [Signal_Integrity_Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (the PnR-side grid/decap/EM *models and fixing levers*; this page owns the *signoff criteria*).
-- **Up the stack (what consumes signoff):** [STA](../06_Signoff/01_STA.md) (the timing side — takes §9's IR-derated per-instance voltage; owns crosstalk and OCV), [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md) (implements the grid and decap decisions of §5/§7), [Floorplanning_and_Power_Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) (the bump placement and grid topology §5.2 shows to be the dominant lever, and the hot-block separation of §11.3), [IC_Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md) (the package PDN, ESL, and resonance of §4/§7.1/§11.2), [Runtime_Power_Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (turns §11's sustained-power limit and duty-cycle bound into throttling policy, and owns the droop-detector loops §4.2 assumes), [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md) (takes §12's shift and capture power limits as pattern-generation constraints), [Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (the tapeout gate this page passes), [Full_Chip_Modeling](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) (composes the §3 budget across the chip).
-- **Adjacent:** [Power_Reduction_Techniques](04_Power_Reduction_Techniques.md) (what you *do* when a check fails — clock gating, DVFS, multi-$V_t$), [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) (the power domains and states §10's multi-mode analysis exercises, and the isolation/retention proof §12.4 defers), [Power_Gating_Retention_and_Wake_Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) (the rush current and staged wake ramps whose $di/dt$ profile §11.2 checks), [Low_Power_Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (regulator selection and per-rail partitioning — §4.3 covers only the signoff-facing half).
+- **Down the stack (what signoff is built from):** [Power Fundamentals](01_Power_Fundamentals.md) (the total-power equation and the thermal/delivery/energy ceilings §2–§3 and §11 check against), [Block Activity and Power](02_Block_Activity_and_Power.md) (the vectored/vectorless activity and glitch estimation feeding §2 — the $\alpha$ this page consumes), [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the $\tfrac12CV^2$ per transition and the delay-vs-$V_{DD}$ physics behind §9), [Signal Integrity Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (the PnR-side grid/decap/EM *models and fixing levers*; this page owns the *signoff criteria*).
+- **Up the stack (what consumes signoff):** [STA](../06_Signoff/01_STA.md) (the timing side — takes §9's IR-derated per-instance voltage; owns crosstalk and OCV), [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) (implements the grid and decap decisions of §5/§7), [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) (the bump placement and grid topology §5.2 shows to be the dominant lever, and the hot-block separation of §11.3), [IC Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md) (the package PDN, ESL, and resonance of §4/§7.1/§11.2), [Runtime Power Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (turns §11's sustained-power limit and duty-cycle bound into throttling policy, and owns the droop-detector loops §4.2 assumes), [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) (takes §12's shift and capture power limits as pattern-generation constraints), [Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (the tapeout gate this page passes), [Full Chip Modeling](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) (composes the §3 budget across the chip).
+- **Adjacent:** [Power Reduction Techniques](04_Power_Reduction_Techniques.md) (what you *do* when a check fails — clock gating, DVFS, multi-$V_t$), [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) (the power domains and states §10's multi-mode analysis exercises, and the isolation/retention proof §12.4 defers), [Power Gating Retention and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) (the rush current and staged wake ramps whose $di/dt$ profile §11.2 checks), [Low Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (regulator selection and per-rail partitioning — §4.3 covers only the signoff-facing half).
 
 ---
 

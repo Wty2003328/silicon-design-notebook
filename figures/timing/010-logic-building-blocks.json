@@ -1,0 +1,31 @@
+{
+  "signal": [
+    {
+      "name": "phase A",
+      "wave": "1..0....1..0"
+    },
+    {
+      "name": "phase B",
+      "wave": "0...1..0...1"
+    },
+    {
+      "name": "late data",
+      "wave": "0....1......"
+    },
+    {
+      "name": "latch B Q",
+      "wave": "0.....1....."
+    },
+    {
+      "name": "next budget",
+      "wave": "3.....4.....",
+      "data": [
+        "full",
+        "reduced by borrowed time"
+      ]
+    }
+  ],
+  "head": {
+    "text": "Qualitative time borrowing: late data is accepted before latch B closes, reducing the next stage's budget"
+  }
+}

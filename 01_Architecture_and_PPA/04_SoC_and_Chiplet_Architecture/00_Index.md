@@ -1,8 +1,6 @@
 # System-on-Chip (SoC) and Chiplet Architecture
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); dynamic random-access memory (DRAM); double data rate (DDR);
-> network on chip (NoC); quality of service (QoS); Advanced eXtensible Interface (AXI); Advanced High-performance Bus (AHB); Advanced Peripheral Bus (APB);
-> Compute Express Link (CXL); Universal Chiplet Interconnect Express (UCIe); input/output (I/O).
+[Architecture](../00_Index.md) · [First chapter](00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md) · [How the tools work](../../Tool_Theory.md)
 
 A system on chip composes CPU, GPU, NPU, memory controllers, peripherals, and shared communication into one product. A chiplet design extends that composition across multiple silicon dies in one package. This book owns the structures whose behavior is defined by multiple agents rather than one processor family.
 
@@ -46,3 +44,21 @@ CPU cache coherence remains in [CPU Architecture](../01_CPU_Architecture/06_Cohe
 ---
 
 ← [NPU Architecture](../03_NPU_Architecture/00_Index.md) · [Architecture book](../00_Index.md) · [SoC/Chiplet Design Methodology](00_Design_Methodology/00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AHB | Advanced High-performance Bus |
+| APB | Advanced Peripheral Bus |
+| AXI | Advanced eXtensible Interface |
+| CPU | central processing unit |
+| CXL | Compute Express Link |
+| DDR | double data rate |
+| DRAM | dynamic random-access memory |
+| GPU | graphics processing unit |
+| I/O | input/output |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| QoS | quality of service |
+| UCIe | Universal Chiplet Interconnect Express |

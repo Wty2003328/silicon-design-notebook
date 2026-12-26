@@ -1,8 +1,10 @@
 # SoC and Chiplet Workloads, Performance Modeling, and Design-Space Exploration
 
-> **First-time reader orientation:** A system on chip (SoC) succeeds when processors, accelerators, memories, fabrics, devices, software, clocks, power modes, and package links cooperate under concurrent product use cases. Optimizing each block in isolation can make the system worse by shifting traffic, contention, power, or tail latency into a shared resource.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** system on chip (SoC); central/graphics/neural processing unit (CPU/GPU/NPU); network on chip (NoC); dynamic random-access memory (DRAM); double data rate (DDR); high-bandwidth memory (HBM); direct memory access (DMA); input/output (I/O); quality of service (QoS); service-level objective (SLO); chiplet; compute express link (CXL); design-space exploration (DSE); power, performance, and area (PPA); universal scalability law (USL).
+**A CPU and an accelerator share memory. Can you add their separate peak rates to size the link?**
+
+A system on chip (SoC) succeeds when processors, accelerators, memories, fabrics, devices, software, clocks, power modes, and package links cooperate under concurrent product use cases. Optimizing each block in isolation can make the system worse by shifting traffic, contention, power, or tail latency into a shared resource.
 
 ---
 
@@ -246,6 +248,28 @@ If NPU tiling reduces its traffic to 420 GB/s, total becomes 540 GB/s (90% utili
 - Are QoS and liveness checked under adversarial mixes?
 - Are chiplet links/protocol/package/thermal effects explicit?
 - Does each DSE point update all coupled resources and software mappings?
+
+## Design check
+
+Align traffic in time and include protocol overhead. Measure simultaneous demand and a latency bound for the CPU under the accelerator’s worst burst.
+
+### Abbreviations
+
+- system on chip (SoC)
+- central/graphics/neural processing unit (CPU/GPU/NPU)
+- network on chip (NoC)
+- dynamic random-access memory (DRAM)
+- double data rate (DDR)
+- high-bandwidth memory (HBM)
+- direct memory access (DMA)
+- input/output (I/O)
+- quality of service (QoS)
+- service-level objective (SLO)
+- chiplet
+- compute express link (CXL)
+- design-space exploration (DSE)
+- power, performance, and area (PPA)
+- universal scalability law (USL)
 
 ## Cross-references
 

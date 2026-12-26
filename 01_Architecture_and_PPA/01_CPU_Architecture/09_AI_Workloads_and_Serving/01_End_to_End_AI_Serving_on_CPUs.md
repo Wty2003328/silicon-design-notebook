@@ -1,11 +1,12 @@
 # End-to-End Artificial Intelligence Serving on Central Processing Units
 
-> **First-time reader orientation:** A model server turns an arriving request into a prediction or generated response. The central processing unit (CPU) always participates: it accepts the request, prepares inputs, schedules work, manages memory, and returns results. It may also execute every model operator. This chapter follows data rather than software product names so that the reasoning transfers across serving stacks.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** artificial intelligence (AI); machine learning (ML); central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); large language model (LLM); network interface card (NIC); non-volatile memory express (NVMe); direct memory access (DMA); input/output memory-management unit (IOMMU); non-uniform memory access (NUMA); translation lookaside buffer (TLB); key-value (KV); byte-pair encoding (BPE); approximate nearest neighbor (ANN); mixture of experts (MoE); single instruction, multiple data (SIMD); time to first token (TTFT); time per output token (TPOT); service-level objective (SLO); remote direct memory access (RDMA); memory-mapped input/output (MMIO).
+**CPU token generation is slow while matrix units sit idle. What should you measure?**
 
-> **Prerequisites:** [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md), [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md), and [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md).
-> **Hands off to:** [AI Operators on CPU Microarchitecture](02_AI_Operators_on_CPU_Microarchitecture.md) for the execution kernels and [Performance Analysis](03_Performance_Analysis_Profiling_and_Research_Frontiers.md) for quantitative models.
+A model server turns an arriving request into a prediction or generated response. The central processing unit (CPU) always participates: it accepts the request, prepares inputs, schedules work, manages memory, and returns results. It may also execute every model operator. This chapter follows data rather than software product names so that the reasoning transfers across serving stacks.
+
+> **Prerequisites** · [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md), [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md), and [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md).
 
 ---
 
@@ -386,6 +387,42 @@ Separate sparse-feature parsing, embedding lookup, ANN search, reranking, and de
 - Are page faults, compaction, allocator contention, and cancellations included in tail tests?
 - Is correctness fixed across precision, sampling, and retrieval alternatives?
 - Can a reviewer reconstruct the request path and resource ownership from captured artifacts?
+
+## Design check
+
+Separate queue time, operator time and synchronization. Compare bytes read per token against measured local memory bandwidth before changing the compute kernel.
+
+**Read next**
+
+- [AI Operators on CPU Microarchitecture](02_AI_Operators_on_CPU_Microarchitecture.md) for the execution kernels
+- [Performance Analysis](03_Performance_Analysis_Profiling_and_Research_Frontiers.md) for quantitative models
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| ANN | approximate nearest neighbor |
+| BPE | byte-pair encoding |
+| CPU | central processing unit |
+| DMA | direct memory access |
+| GPU | graphics processing unit |
+| IOMMU | input/output memory-management unit |
+| KV | key-value |
+| LLM | large language model |
+| ML | machine learning |
+| MMIO | memory-mapped input/output |
+| MoE | mixture of experts |
+| NIC | network interface card |
+| NPU | neural processing unit |
+| NUMA | non-uniform memory access |
+| NVMe | non-volatile memory express |
+| RDMA | remote direct memory access |
+| SIMD | single instruction, multiple data |
+| SLO | service-level objective |
+| TLB | translation lookaside buffer |
+| TPOT | time per output token |
+| TTFT | time to first token |
 
 ## References
 

@@ -1,0 +1,23 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.95,transform shape]
+\node[pmos] (PA) at (0,4.7) {};
+\node[pmos,xscale=-1] (PB) at (4,4.7) {};
+\node[nmos] (NA) at (2,2.3) {};
+\node[nmos,xscale=-1] (NB) at (2,0.4) {};
+\draw (PA.S) -- (0,5.7) -- (4,5.7) -- (PB.S);
+\draw (2,5.7) node[circ]{} -- (2,6.1) node[vcc]{$V_{DD}$};
+\draw (PA.D) -- (0,3.6) -- (4,3.6) -- (PB.D);
+\draw (2,3.6) node[circ]{} -- (NA.D);
+\draw (NA.S) -- (NB.D) node[midway,right]{$n_1$};
+\draw (NB.S) -- (2,-0.65) node[ground]{};
+\draw (PA.G) -- (-1.5,4.7) |- (NA.G);
+\draw (PB.G) -- (5.5,4.7) |- (NB.G);
+\draw (-1.5,2.3) node[circ]{} -- (-2.3,2.3) node[left]{$A$};
+\draw (5.5,0.4) node[circ]{} -- (6.3,0.4) node[right]{$B$};
+\draw (4,3.6) node[circ]{} -- (4.7,3.6) node[right]{$Y$};
+\node at (2,4.7) {$2u \parallel 2u$};
+\node[right] at (2.6,2.3) {$2u$ in series};
+\end{circuitikz}
+\end{document}

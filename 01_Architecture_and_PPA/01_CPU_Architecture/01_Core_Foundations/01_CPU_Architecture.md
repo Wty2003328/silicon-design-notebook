@@ -1,30 +1,20 @@
 # Central Processing Unit (CPU) Architecture — The Pipelined Machine and Its Contract
 
-> **First-time reader orientation:** A CPU is a programmable machine that repeatedly fetches an instruction, determines what it means, obtains its inputs, performs work, and makes the result visible. A pipeline overlaps those steps for different instructions. This chapter begins with that simple in-order path before adding prediction, multiple issue, caches, and multicore behavior.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** graphics processing unit (GPU); instruction set architecture (ISA); reduced instruction set computer (RISC); instructions per cycle (IPC); cycles per instruction (CPI);
-> instruction-level parallelism (ILP); memory-level parallelism (MLP); average memory access time (AMAT); design-space exploration (DSE); out-of-order (OoO);
-> translation lookaside buffer (TLB); address-space identifier (ASID); reorder buffer (ROB); miss status holding register (MSHR); load-store queue (LSQ);
-> issue queue (IQ); physical register file (PRF); register alias table (RAT); arithmetic logic unit (ALU); register file (RF);
-> single instruction, multiple data (SIMD); simultaneous multithreading (SMT); dynamic random-access memory (DRAM); content-addressable memory (CAM); level-one cache (L1);
-> level-two cache (L2); level-three cache (L3); direct memory access (DMA); AXI Coherency Extensions (ACE); Coherent Hub Interface (CHI);
-> branch target buffer (BTB); tagged geometric-history-length predictor (TAGE); Modified, Exclusive, Shared, Invalid (MESI); Modified, Owned, Exclusive, Shared, Invalid (MOESI); Modified, Exclusive, Shared, Invalid, Forward (MESIF);
-> reliability, availability, and serviceability (RAS); program counter (PC); complementary metal-oxide-semiconductor (CMOS); fan-out-of-four (FO4); finite-state machine (FSM);
-> read after write (RAW); write after read (WAR); write after write (WAW); virtually indexed, physically tagged (VIPT); kilobyte (KB);
-> megabyte (MB); gigahertz (GHz).
+**Can an instruction immediately consume the preceding ALU result before writeback?**
 
-> **Prerequisites:** [CMOS_Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the FO4 (fan-out-of-4) unit and the gate-delay budget a stage must fit), [Logic_Building_Blocks](../../../00_Fundamentals/02_Logic_Building_Blocks.md), [Adders_and_Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md) (the ALU that sits in EX).
-> **Hands off to:** [RISC_V_ISA](02_RISC_V_ISA.md), [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md), [Branch_Prediction_Deep_Dive](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md), [Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md), [Cache_Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md), [TLB_and_Virtual_Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md).
+A CPU is a programmable machine that repeatedly fetches an instruction, determines what it means, obtains its inputs, performs work, and makes the result visible. A pipeline overlaps those steps for different instructions. This chapter begins with that simple in-order path before adding prediction, multiple issue, caches, and multicore behavior.
+
+> **Prerequisites** · [CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the FO4 (fan-out-of-4) unit and the gate-delay budget a stage must fit), [Logic Building Blocks](../../../00_Fundamentals/02_Logic_Building_Blocks.md), [Adders and Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md) (the ALU that sits in EX).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
-Almost everything in a scalar CPU is a consequence of one decision: **overlap the execution of consecutive instructions instead of running them to completion one at a time.** Overlap is the only source of throughput a single ALU can offer — and it is also the sole reason hazards, forwarding, branch prediction, store buffers, and precise-state machinery exist at all. None of them is needed in a machine that finishes one instruction before fetching the next; every one is the *price* of the overlap that buys speed.
+An add produces register x5. The next instruction reads x5. On a machine that finishes each instruction before starting the next, the register file already holds the answer. A pipeline starts the second instruction earlier. It must forward the new value or wait.
 
-This page derives that machine from its purpose. We start from *why overlap raises throughput* and let the theory (ideal CPI, the frequency-versus-depth trade-off, the diminishing return of deeper pipes) tell us how far to push it. From the overlap itself we derive the three hazard classes and price each one. We present forwarding not as a table of bypass multiplexers but as the answer to a single timing gap. Then we place the pipelined core in the system it actually lives in — a memory hierarchy it must hide, a coherence invariant it must preserve, a consistency contract it must honour, sibling threads it can share with, and a speculation side-channel it must not leak through. For each we ask the same question: *what invariant does this thing maintain or break, and why must it exist?*
-
-The deep dives — dynamic scheduling, the ROB (reorder buffer) and LSQ (load-store queue), TAGE (TAgged GEometric-history-length predictor) prediction, cache and TLB (translation lookaside buffer) internals — live on the sibling pages this one hands off to. Here we build the foundation they relax.
+First draw the two instructions on a cycle grid. Then ask what changes if the producer loads memory, if a branch redirects fetch or if the older instruction traps. Each case adds a distinct correctness check.
 
 ### 0.1 The evolution path: every feature repairs a specific failure
 
@@ -214,7 +204,7 @@ $$
 \text{CPI} = 1 + \underbrace{f_{\text{br}}\,p_{\text{miss}}\,\text{penalty}}_{\text{CPI}_{\text{branch}}} + \underbrace{f_{\text{load-dep}}\,b_{\text{lu}}}_{\text{CPI}_{\text{load-use}}} + \underbrace{f_{\text{str}}\,b_{\text{str}}}_{\text{CPI}_{\text{struct}}},
 $$
 
-each term being (fraction of instructions that trigger the hazard) × (bubbles charged per trigger), where $f_{\text{br}}$ = branch fraction, $p_{\text{miss}}$ = per-branch mispredict rate, $\text{penalty}$ = resolve distance in cycles ([Branch_Prediction_Deep_Dive](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md), §4); $f_{\text{load-dep}}$ = fraction that are a load feeding a dependent in the next slot and $b_{\text{lu}} = 1$ = the irreducible load-use bubble (§3); $f_{\text{str}}$, $b_{\text{str}}$ = structural-conflict frequency and its stall. This is the CPI stack read bottom-up — the same additive decomposition [CPU workload and performance methods](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md) builds top-down — and its payoff is that the *tallest term names the bottleneck*, so front-end effort goes where the term is largest.
+each term being (fraction of instructions that trigger the hazard) × (bubbles charged per trigger), where $f_{\text{br}}$ = branch fraction, $p_{\text{miss}}$ = per-branch mispredict rate, $\text{penalty}$ = resolve distance in cycles ([Branch Prediction Deep Dive](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md), §4); $f_{\text{load-dep}}$ = fraction that are a load feeding a dependent in the next slot and $b_{\text{lu}} = 1$ = the irreducible load-use bubble (§3); $f_{\text{str}}$, $b_{\text{str}}$ = structural-conflict frequency and its stall. This is the CPI stack read bottom-up — the same additive decomposition [CPU workload and performance methods](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md) builds top-down — and its payoff is that the *tallest term names the bottleneck*, so front-end effort goes where the term is largest.
 
 *Worked number.* A branchy integer workload with $f_{\text{br}} = 0.20$, $p_{\text{miss}} = 0.05$, $\text{penalty} = 12$; $f_{\text{load-dep}} = 0.10$; and split I/D caches so $f_{\text{str}} \approx 0$. Then $\text{CPI}_{\text{branch}} = 0.20\times0.05\times12 = 0.12$ and $\text{CPI}_{\text{load-use}} = 0.10\times1 = 0.10$, so $\text{CPI} = 1 + 0.12 + 0.10 = 1.22$ — a 22% tax split almost evenly between the two hazards §3's forwarding *cannot* fully erase. The mispredict term dominates only once the pipe is deep (penalty ↑) or prediction poor ($p_{\text{miss}}$ ↑); on a short, well-predicted pipe the load-use residue is the larger of the two.
 
@@ -242,7 +232,7 @@ Data and control hazards are the expensive ones in a scalar pipeline; §3 and §
 
 Two more "dependences" appear the moment instructions can *complete* out of program order (which a scalar in-order pipe does not do, but its OoO successor will): **WAR** (write-after-read) and **WAW** (write-after-write). Neither carries a value from the earlier instruction to the later one; both are artifacts of two independent computations reusing the same architectural register *name*. Because the ISA exposes only ~32 names but a core keeps hundreds of results live, name reuse is constant and every reuse looks like a dependence the hardware must honour.
 
-The fix is therefore not stalling or forwarding but **renaming**: give every new destination a fresh physical register and the collisions vanish, leaving only true RAW. This is why WAR/WAW belong to the out-of-order story, not the scalar one — the mechanism that removes them (register renaming) is derived in full in [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §2, and previewed in §5 here.
+The fix is therefore not stalling or forwarding but **renaming**: give every new destination a fresh physical register and the collisions vanish, leaving only true RAW. This is why WAR/WAW belong to the out-of-order story, not the scalar one — the mechanism that removes them (register renaming) is derived in full in [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §2, and previewed in §5 here.
 
 ---
 
@@ -285,7 +275,7 @@ I3 ADD:      IF   ID   ##   EX+  MEM
 
 *Worked number — what forwarding buys.* Suppose 40% of instructions consume the immediately-preceding result. Without forwarding, an ALU→ALU RAW waits until the producer reaches WB — 2 bubbles — so the data-hazard tax is $0.40 \times 2 = 0.80$ CPI, nearly doubling a base-1 CPI. Forwarding zeroes every ALU-producer case; only the subset whose producer is a *load* survives, at 1 bubble each. With loads ≈ 25% of those producers, the residue is $0.40 \times 0.25 \times 1 = 0.10$ CPI — exactly the $f_{\text{load-dep}}$ of §2. Forwarding turns an 0.80-CPI tax into 0.10, an **8× cut**, and what remains is precisely the causality-limited load-use case the compiler must schedule around.
 
-**Why this machinery does not survive into wide out-of-order cores.** The explicit bypass network is an all-to-all set of paths from every producing stage to every consuming input. Its cost scales as roughly $O(\text{depth} \times W^{2})$ in a $W$-wide machine — every one of $W$ consumers this cycle may need a value from any of the in-flight producers — so wires, muxes, and the timing pressure on the ALU input all explode with width and depth. Beyond a few stages and a couple of lanes it stops being tractable as fixed wiring. The out-of-order core's answer is to replace *all* explicit bypass paths with **one broadcast**: a completing instruction drives its result tag onto a common data bus that every waiting consumer snoops, waking dependents regardless of pipeline distance. That single move — turning a wiring problem into a broadcast — is developed in [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §4.
+**Why this machinery does not survive into wide out-of-order cores.** The explicit bypass network is an all-to-all set of paths from every producing stage to every consuming input. Its cost scales as roughly $O(\text{depth} \times W^{2})$ in a $W$-wide machine — every one of $W$ consumers this cycle may need a value from any of the in-flight producers — so wires, muxes, and the timing pressure on the ALU input all explode with width and depth. Beyond a few stages and a couple of lanes it stops being tractable as fixed wiring. The out-of-order core's answer is to replace *all* explicit bypass paths with **one broadcast**: a completing instruction drives its result tag onto a common data bus that every waiting consumer snoops, waking dependents regardless of pipeline distance. That single move — turning a wiring problem into a broadcast — is developed in [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §4.
 
 ### 3.1 A complete forwarding/interlock trace
 
@@ -328,7 +318,7 @@ The ALU chains `I0→I1→I2` issue back-to-back, so forwarding removes four wou
 
 A branch stalls the front end for as many cycles as it takes to resolve. Prediction exists to change *when* that cost is paid: instead of stalling on every branch, the core **guesses** direction and target at fetch, speculatively fetches down the predicted path, and pays the penalty *only when the guess is wrong*. The CPI model of §2 makes the value obvious — with $b=0.2$ and a 2-cycle penalty, moving from 50 %-accurate static prediction to 97 %-accurate dynamic prediction cuts the branch tax from ~20 % to ~1 %, and (via $N^{*}$ in §1.3) unlocks the deeper pipe.
 
-Two ideas carry the concept; their elaborate realizations belong to [Branch_Prediction_Deep_Dive](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md).
+Two ideas carry the concept; their elaborate realizations belong to [Branch Prediction Deep Dive](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md).
 
 - **Hysteresis (the 2-bit counter).** A 1-bit predictor mispredicts *twice* per loop — once entering, once exiting — because a single anomalous outcome flips it. A 2-bit saturating counter requires *two* consecutive misses to change its prediction, so a loop's single not-taken exit does not unlearn the taken pattern; it mispredicts only once per loop. The lesson generalizes: predictors add a confidence dimension so that a lone counter-example does not erase a strong history.
 - **Correlation (global history).** A branch's outcome often depends on *other recent branches*, not just its own history (`if (x) … if (!x) …`). Indexing a table by the recent global-outcome pattern (hashed with the PC, as in gshare) captures that correlation. Modern predictors (TAGE, perceptron) generalize this to many history lengths at once.
@@ -346,18 +336,18 @@ The separation of concerns is worth stating because it recurs everywhere in the 
 | TAGE-SC-L | 97–99 % | Intel Haswell+ |
 | Perceptron + TAGE | 97–99 % | AMD Zen |
 
-At 97–99 % accuracy a mispredict every ~200–300 instructions, not buffer area, is what caps the useful speculation window — the branch horizon that bounds ROB size in [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §3.
+At 97–99 % accuracy a mispredict every ~200–300 instructions, not buffer area, is what caps the useful speculation window — the branch horizon that bounds ROB size in [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §3.
 
 ---
 
 ## 5. Beyond in-order: the scalar ceiling and the four ideas that break it
 
-The in-order scalar pipe has a hard performance floor. Its CPI cannot drop below 1 (one issue per cycle), a single long-latency instruction (a cache-missing load, a divide) stalls *every* instruction behind it even when independent work exists, and name reuse fabricates WAR/WAW stalls that carry no real data. Lifting each limit is a named idea, developed fully in [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md); the concepts, and *why each must exist*, are these:
+The in-order scalar pipe has a hard performance floor. Its CPI cannot drop below 1 (one issue per cycle), a single long-latency instruction (a cache-missing load, a divide) stalls *every* instruction behind it even when independent work exists, and name reuse fabricates WAR/WAW stalls that carry no real data. Lifting each limit is a named idea, developed fully in [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md); the concepts, and *why each must exist*, are these:
 
 - **Register renaming** removes the WAR/WAW name collisions of §2.1 by mapping ~32 architectural names onto a large physical pool, so only true RAW can make an instruction wait. It is *exact*: it removes precisely the false dependences and nothing else.
 - **Dynamic scheduling (Tomasulo's algorithm)** lets an instruction issue the moment its operands are *ready* rather than when its neighbours are, by having each waiting instruction watch a common data bus for the result tags it needs. Historically it introduced tag-based wakeup and the register-renaming-via-reservation-stations idea that every modern scheduler descends from. This is what lets independent work proceed *underneath* a stalled load — the source of CPI below 1.
 - **The reorder buffer (ROB)** reconciles the contradiction the first two ideas create: instructions now *complete* in any order, yet software, interrupts, and exceptions must see architectural state change *in program order*. The ROB is the program-order queue that funnels out-of-order results back into in-order **commit**, which is the single point where speculation becomes architectural fact (precise state).
-- **Superscalar width** raises the issue rate above one per cycle by widening fetch/decode/issue to $W$. Its cost is the $O(W^{2})$ dependency-check and rename-port growth (every one of $W$ instructions may depend on the others in its group), which — together with the port-cost walls in [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §2–§4 — is why real cores rarely exceed 6–8-wide.
+- **Superscalar width** raises the issue rate above one per cycle by widening fetch/decode/issue to $W$. Its cost is the $O(W^{2})$ dependency-check and rename-port growth (every one of $W$ instructions may depend on the others in its group), which — together with the port-cost walls in [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §2–§4 — is why real cores rarely exceed 6–8-wide.
 
 **Micro-op fusion** is the cheap complement to width: the decoder fuses an adjacent compare-and-branch (or a load-and-op) into a single internal op that occupies one ROB slot, one issue slot, and one scheduler entry, splitting only at the execution ports. It raises *effective* ROB capacity and issue width at no window-storage cost — Golden Cove fuses ~5–7 % of dynamic instructions for an ~8–10 % effective-ROB gain, and Apple's very wide cores lean on aggressive fusion to feed their back ends. It is an ISA-efficiency lever (x86's memory-operand instructions create more fusion opportunities), not a new structure.
 
@@ -376,7 +366,7 @@ where ILP = the instruction-level parallelism the window exposes. General-purpos
 **The cost grows as $w^{2}$ (a pairing bound).** Three structures scale quadratically in width:
 - *Intra-group dependency check* — each of the $w$ instructions renamed together is compared against the other $w{-}1$ to catch a producer in the same group: $\binom{w}{2} = w(w{-}1)/2 = O(w^{2})$ comparators.
 - *Bypass network* — $w$ results this cycle may each feed any of the $w$ ALU inputs next cycle, so every input mux selects among $\sim w$ result buses: $O(w^{2})$ paths, and the added wire/mux load lengthens the very ALU-to-ALU path forwarding (§3) sits on.
-- *Wakeup/select and RF ports* — a $w$-wide issue broadcasts $w$ result tags to the window and needs $2w$ read + $w$ write register-file ports; both the CAM match and the port-count area go as $O(w^{2})$ — the tag-broadcast wakeup of [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §4 is exactly this $w^{2}$ made dynamic.
+- *Wakeup/select and RF ports* — a $w$-wide issue broadcasts $w$ result tags to the window and needs $2w$ read + $w$ write register-file ports; both the CAM match and the port-count area go as $O(w^{2})$ — the tag-broadcast wakeup of [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §4 is exactly this $w^{2}$ made dynamic.
 
 *Worked number.* Take an ILP-limited workload whose sustained IPC saturates toward ≈ 2.6 and normalize the quadratic cost to $w^{2}$:
 
@@ -401,13 +391,13 @@ $$
 P_{\text{miss}} = t_{\text{hit}}^{(L2)} + m^{(L2)}\big(t_{\text{hit}}^{(L3)} + m^{(L3)}\,t_{\text{mem}}\big)
 $$
 
-where $t_{\text{hit}}$ = hit time of a level, $m$ = its miss rate, $P_{\text{miss}}$ = penalty (the AMAT of the next level down). The recursion is why hierarchy works: a small fast L1 catches most accesses, and each deeper level only pays for the traffic the level above missed. A typical modern stack — L1 4 cyc, L2 ~14 cyc, L3 ~40 cyc, DRAM ~200 cyc at L1/L2/L3 miss rates of ~10 %/2 %/20 % of the level above — yields an AMAT of ~5–6 cycles, versus ~24 cycles for L1-then-DRAM: a $\sim 4\times$ swing bought entirely by the middle levels. Cache internals (geometry, replacement, write policy, the three-Cs miss taxonomy) are the subject of [Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md); here only the latency they expose matters.
+where $t_{\text{hit}}$ = hit time of a level, $m$ = its miss rate, $P_{\text{miss}}$ = penalty (the AMAT of the next level down). The recursion is why hierarchy works: a small fast L1 catches most accesses, and each deeper level only pays for the traffic the level above missed. A typical modern stack — L1 4 cyc, L2 ~14 cyc, L3 ~40 cyc, DRAM ~200 cyc at L1/L2/L3 miss rates of ~10 %/2 %/20 % of the level above — yields an AMAT of ~5–6 cycles, versus ~24 cycles for L1-then-DRAM: a $\sim 4\times$ swing bought entirely by the middle levels. Cache internals (geometry, replacement, write policy, the three-Cs miss taxonomy) are the subject of [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md); here only the latency they expose matters.
 
 ### 6.1 Memory-level parallelism: overlap, applied to misses
 
 AMAT quietly assumes misses are *serial*. The escape is the same idea as pipelining — overlap. If the core can keep $N$ independent misses outstanding at once, their latencies overlap and the *effective* per-miss cost falls toward $t_{\text{miss}}/N$. This is **memory-level parallelism (MLP)**, and by Little's law the outstanding count the machine needs is the bandwidth–delay product $N = \lambda_{\text{miss}} \times t_{\text{miss}}$, where $\lambda_{\text{miss}}$ is the miss **rate per cycle** — misses per instruction times IPC — not misses per access. The units have to work: an occupancy is a rate times a latency, so a per-access miss ratio must first be converted into misses per unit time. (A loop at IPC 3 missing once every 50 instructions has $\lambda_{\text{miss}} = 3/50 = 0.06$ misses/cycle, so covering a 200-cycle miss needs $N = 12$ outstanding.) MLP is a distinct axis from instruction-level parallelism: a dependency-bound loop has low ILP but a strided access pattern can still expose high MLP.
 
-MLP is capped by hardware that tracks outstanding misses — **MSHRs** (miss-status holding registers), typically 8–16 at L1 — and generated by three mechanisms: out-of-order execution (issue independent loads past a miss), the hardware **prefetcher** (the dominant source in practice — a stride detector fires requests ahead of demand, converting would-be serial misses into parallel hits), and a deep enough window to expose the independent loads (the ROB-sizing argument of [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §3). Pointer-chasing workloads (graph traversal, sparse linear algebra) defeat all three — their addresses are data-dependent, so neither prefetcher nor OoO can find parallelism the program does not contain.
+MLP is capped by hardware that tracks outstanding misses — **MSHRs** (miss-status holding registers), typically 8–16 at L1 — and generated by three mechanisms: out-of-order execution (issue independent loads past a miss), the hardware **prefetcher** (the dominant source in practice — a stride detector fires requests ahead of demand, converting would-be serial misses into parallel hits), and a deep enough window to expose the independent loads (the ROB-sizing argument of [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §3). Pointer-chasing workloads (graph traversal, sparse linear algebra) defeat all three — their addresses are data-dependent, so neither prefetcher nor OoO can find parallelism the program does not contain.
 
 This overlap-memory-with-compute principle is general: it is also what GPU warp scheduling (run one warp while another waits on memory) and tiled kernels like FlashAttention (load the next tile while computing the current one) exploit. A CPU reaches it dynamically through OoO + prefetch rather than by explicit software staging.
 
@@ -419,7 +409,7 @@ Stores need a buffer between the pipeline and the L1 for three independent reaso
 2. **Decoupling** — a store should not stall the pipeline waiting for a busy cache write port (e.g. behind a line fill); the buffer absorbs it.
 3. **Out-of-order data readiness** — a store's address and data can be produced before older instructions retire; the buffer holds the result until in-order commit.
 
-A buffered store is invisible to memory but *must* be visible to a younger load from the same address in the same thread — otherwise the thread would not see its own writes. So a load checks the store buffer and, on an address match, takes the data directly (**store-to-load forwarding**) instead of reading a stale cache. The hard cases are timing (the store address may resolve after the load) and *partial overlap* (a load spanning bytes from several stores plus the cache), which forces a per-byte merge or a stall until the stores commit — a documented 5–10 % of cycles on store-forwarding-heavy integer code. Store-buffer capacity is a real limiter for write-heavy code (memcpy/memset): **~32 (Cortex-X2), ~40 (Apple M1), ~48 (Zen 4), ~60 (Raptor Lake)**. The dynamic disambiguation of loads against older unknown-address stores — the store-set predictor and violation recovery — is the LSQ's job, in [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §5.
+A buffered store is invisible to memory but *must* be visible to a younger load from the same address in the same thread — otherwise the thread would not see its own writes. So a load checks the store buffer and, on an address match, takes the data directly (**store-to-load forwarding**) instead of reading a stale cache. The hard cases are timing (the store address may resolve after the load) and *partial overlap* (a load spanning bytes from several stores plus the cache), which forces a per-byte merge or a stall until the stores commit — a documented 5–10 % of cycles on store-forwarding-heavy integer code. Store-buffer capacity is a real limiter for write-heavy code (memcpy/memset): **~32 (Cortex-X2), ~40 (Apple M1), ~48 (Zen 4), ~60 (Raptor Lake)**. The dynamic disambiguation of loads against older unknown-address stores — the store-set predictor and violation recovery — is the LSQ's job, in [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §5.
 
 ---
 
@@ -427,7 +417,7 @@ A buffered store is invisible to memory but *must* be visible to a younger load 
 
 Every load and store issues a *virtual* address that must be translated to a physical one before it can touch a cache tag or memory. The page table that holds the mapping is itself in memory and, on x86-64, is a four-level tree — so a naive translation costs four dependent memory accesses *before* the one the program wanted. That is intolerable on the pipeline's critical path, so the mapping is cached: the **TLB** is a small, fast associative memory holding recently used page translations, turning the common case into a one-cycle lookup.
 
-Three ideas carry the topic; the microarchitecture (multi-level TLBs, page-walk caches, ASIDs, the Sv39/48 formats) is [TLB_and_Virtual_Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md).
+Three ideas carry the topic; the microarchitecture (multi-level TLBs, page-walk caches, ASIDs, the Sv39/48 formats) is [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md).
 
 - **The TLB is a cache of translations,** so it has the same hit/miss/AMAT structure as §6. A hit is ~1 cycle; a miss triggers a page-table walk of ~10–60 cycles (walk entries usually themselves cached), or hundreds if the walk itself misses to DRAM, or millions on a true page fault (disk).
 - **VIPT hides the TLB in the shadow of the cache.** If the cache is *indexed by virtual bits that lie within the page offset* (which translation never changes) and *tagged by the physical address* (from the TLB), then the TLB lookup and the cache-set access proceed **in parallel** — one cycle total instead of two serialized. The constraint is that index+offset bits must fit within the page-offset width; exceeding it (a too-large cache) reintroduces aliasing, resolved by higher associativity or page colouring. This is the standard L1 organization precisely because it removes translation from the load-use critical path.
@@ -437,7 +427,7 @@ Three ideas carry the topic; the microarchitecture (multi-level TLBs, page-walk 
 
 ## 8. Cache coherence: the single-writer invariant
 
-*This page owns the architectural contract and stable MESI/MOESI view. [Cache_Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) turns those stable permissions into a correct controller—transient states, TBEs, races, acknowledgement proofs, atomics/DMA, safety, liveness, and verification. [Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) owns the cache arrays/MSHRs/inclusion; [ACE_and_CHI](../06_Coherence_and_Consistency/03_ACE_and_CHI.md) owns the fabric realization.*
+*This page owns the architectural contract and stable MESI/MOESI view. [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) turns those stable permissions into a correct controller—transient states, TBEs, races, acknowledgement proofs, atomics/DMA, safety, liveness, and verification. [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) owns the cache arrays/MSHRs/inclusion; [ACE and CHI](../06_Coherence_and_Consistency/03_ACE_and_CHI.md) owns the fabric realization.*
 
 Private per-core caches create a correctness problem the single-core machine never had: the same memory line can sit in several caches at once, and one core's write must not leave another core reading a stale copy. Coherence is the protocol that preserves, across all those private copies, the illusion of **one shared memory**. Precisely, it maintains two invariants:
 
@@ -623,7 +613,7 @@ The line never reaches S (neither core ever merely reads), so each cache oscilla
 
 **False sharing** is that identical cost with none of the intent: two cores write *different* variables that merely occupy the *same* line. Coherence tracks state per line (typically 64 B), not per byte, so the protocol cannot distinguish independent accesses from a genuine conflict — the line ping-pongs though the data never overlaps. The fix is layout, not protocol: pad or align the two variables onto separate lines.
 
-*Worked number.* Two cores in a tight loop alternating writes to one line, with a cache-to-cache coherence miss $\approx 100$ cycles at 3 GHz. Private-cache throughput would be ~1 write/cycle; ping-pong throughput is ~1 write / 100 cycles — a **100× slowdown**. For $N = 10^{6}$ writes that is ~$10^{6}$ ownership transactions and $\approx 10^{8}$ cycles $\approx 33$ ms, versus $\approx 0.33$ ms had the line stayed local. In MESI the M→S/M→I transfer routes the dirty data through memory (writeback + refill), pushing the constant nearer 150–200 cycles; MOESI's Owned state (§8.2) supplies it cache-to-cache and roughly halves that — the concrete payoff of the extra state. When the sharing is *false*, the entire cost is pure waste that 64-B alignment removes for free — the first thing to check when a parallel loop refuses to scale. (Line geometry is [Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md); the transactions on the wire are [ACE_and_CHI](../06_Coherence_and_Consistency/03_ACE_and_CHI.md).)
+*Worked number.* Two cores in a tight loop alternating writes to one line, with a cache-to-cache coherence miss $\approx 100$ cycles at 3 GHz. Private-cache throughput would be ~1 write/cycle; ping-pong throughput is ~1 write / 100 cycles — a **100× slowdown**. For $N = 10^{6}$ writes that is ~$10^{6}$ ownership transactions and $\approx 10^{8}$ cycles $\approx 33$ ms, versus $\approx 0.33$ ms had the line stayed local. In MESI the M→S/M→I transfer routes the dirty data through memory (writeback + refill), pushing the constant nearer 150–200 cycles; MOESI's Owned state (§8.2) supplies it cache-to-cache and roughly halves that — the concrete payoff of the extra state. When the sharing is *false*, the entire cost is pure waste that 64-B alignment removes for free — the first thing to check when a parallel loop refuses to scale. (Line geometry is [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md); the transactions on the wire are [ACE and CHI](../06_Coherence_and_Consistency/03_ACE_and_CHI.md).)
 
 ---
 
@@ -635,7 +625,7 @@ Coherence (§8) governs a *single* address across caches. **Consistency** govern
 - **Total store order (TSO — x86):** relaxes exactly *one* pair — a load may pass an older store to a *different* address (store→load reordering). This is precisely what the store buffer of §6.2 does naturally: a store sits in the buffer while younger loads to other addresses proceed, and same-address loads are covered by store-to-load forwarding. TSO is "the store buffer, made architectural."
 - **Weak ordering (ARM, RISC-V default):** permits all four reorderings by default; software inserts **fences** or uses **acquire/release** annotations where ordering matters. A store-release orders all prior accesses before it (lock release); a load-acquire orders all subsequent accesses after it (lock acquire) — together they build a critical section without a full fence, which is cheaper because the LSQ enforces per-instruction ordering bits locally instead of draining the whole pipeline.
 
-The design lesson is the direct trade: **stronger models cost performance** (less reordering freedom, more stalling) but **ease software reasoning**; weaker models expose more parallelism but push the ordering burden onto programmers and compilers. The LSQ machinery that actually enforces these constraints — speculating loads past unresolved stores and replaying on a violation — is in [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §5; the fence encodings (`fence rw,rw`, `fence.i`, `sfence.vma`, `.aq`/`.rl`) are in [RISC_V_ISA](02_RISC_V_ISA.md).
+The design lesson is the direct trade: **stronger models cost performance** (less reordering freedom, more stalling) but **ease software reasoning**; weaker models expose more parallelism but push the ordering burden onto programmers and compilers. The LSQ machinery that actually enforces these constraints — speculating loads past unresolved stores and replaying on a violation — is in [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §5; the fence encodings (`fence rw,rw`, `fence.i`, `sfence.vma`, `.aq`/`.rl`) are in [RISC-V ISA](02_RISC_V_ISA.md).
 
 ---
 
@@ -837,7 +827,7 @@ The enduring lesson for an architect: **a speculative optimization is only safe 
 
 ---
 
-## 13. Numbers to memorize
+## 13. Estimates and design rules
 
 | Parameter | Typical | Range | Why this value (section) |
 |---|---|---|---|
@@ -882,13 +872,78 @@ The enduring lesson for an architect: **a speculative optimization is only safe 
 
 ---
 
+## Design check
+
+Draw the producer’s result time and the consumer’s operand deadline. An EX-to-EX bypass works if the result arrives in time. Repeat with a load whose data returns a stage later.
+
+**Read next**
+
+- [RISC-V ISA](02_RISC_V_ISA.md)
+- [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md)
+- [Branch Prediction Deep Dive](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md)
+- [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md)
+- [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md)
+- [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ACE | AXI Coherency Extensions |
+| ALU | arithmetic logic unit |
+| AMAT | average memory access time |
+| ASID | address-space identifier |
+| BTB | branch target buffer |
+| CAM | content-addressable memory |
+| CHI | Coherent Hub Interface |
+| CMOS | complementary metal-oxide-semiconductor |
+| CPI | cycles per instruction |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| DSE | design-space exploration |
+| FO4 | fan-out-of-four |
+| FSM | finite-state machine |
+| GHz | gigahertz |
+| GPU | graphics processing unit |
+| ILP | instruction-level parallelism |
+| IPC | instructions per cycle |
+| IQ | issue queue |
+| ISA | instruction set architecture |
+| KB | kilobyte |
+| L1 | level-one cache |
+| L2 | level-two cache |
+| L3 | level-three cache |
+| LSQ | load-store queue |
+| MB | megabyte |
+| MESI | Modified, Exclusive, Shared, Invalid |
+| MESIF | Modified, Exclusive, Shared, Invalid, Forward |
+| MLP | memory-level parallelism |
+| MOESI | Modified, Owned, Exclusive, Shared, Invalid |
+| MSHR | miss status holding register |
+| OoO | out-of-order |
+| PC | program counter |
+| PRF | physical register file |
+| RAS | reliability, availability, and serviceability |
+| RAT | register alias table |
+| RAW | read after write |
+| RF | register file |
+| RISC | reduced instruction set computer |
+| ROB | reorder buffer |
+| SIMD | single instruction, multiple data |
+| SMT | simultaneous multithreading |
+| TAGE | tagged geometric-history-length predictor |
+| TLB | translation lookaside buffer |
+| VIPT | virtually indexed, physically tagged |
+| WAR | write after read |
+| WAW | write after write |
+
 ## Cross-references
 
 - **Advanced CPU microarchitecture:** [Speculative Execution](../02_Frontend_and_Prediction/03_Speculative_Execution.md) defines prediction, validation, recovery, and transient state; [Advanced Scheduling, Wakeup, and Replay](../03_Out_of_Order_Backend/04_Advanced_Scheduling_Wakeup_and_Replay.md) develops distributed issue, early wakeup/cancel, writeback conflicts, and replay.
 
-- **Down the stack (what this machine is built from):** [CMOS_Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the FO4 unit and $t_{\text{ovh}}$ behind §1.3), [Logic_Building_Blocks](../../../00_Fundamentals/02_Logic_Building_Blocks.md), [Adders_and_Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md) (the EX-stage ALU whose delay sets $t_{\text{logic}}$).
-- **Up the stack (what builds on it):** [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) (the renaming, dynamic scheduling, ROB, and LSQ of §5 in full — the machine this in-order pipe becomes), [Branch_Prediction_Deep_Dive](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md) (the TAGE/perceptron/BTB/RAS realization of §4), [Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (the cache internals of §6), [Cache_Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) (the transient controller, same-line races, directory formats, false sharing, atomics/DMA, and safety/liveness behind §8), [TLB_and_Virtual_Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (the translation microarchitecture of §7), [ACE_and_CHI](../06_Coherence_and_Consistency/03_ACE_and_CHI.md) (the interconnect that carries the coherence protocol of §8 — this page owns the MESI/MOESI/MESIF stable-state view, while that page owns its message-set dual and snoop-vs-directory scaling), [Xiangshan_CPU_Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a complete open core composing all of this).
-- **Adjacent:** [RISC_V_ISA](02_RISC_V_ISA.md) (the instruction set, trap model, and fence encodings referenced in §5/§9), [SoC DMA implementation](../../04_SoC_and_Chiplet_Architecture/08_Implementation_Blueprints/01_Address_Map_Protocols_and_Memory_Integration_Blueprint.md#6-direct-memory-access-engine-from-descriptor-to-visible-completion) (the generic engine behind the CPU-facing contract of §10), [CPU workload and performance methods](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md) (Amdahl's law and the CPI stack — the iron law of §1 and the additive hazard-CPI of §2 are the same decomposition, built bottom-up here from the pipeline and read top-down there as a modeling kernel).
+- **Down the stack (what this machine is built from):** [CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the FO4 unit and $t_{\text{ovh}}$ behind §1.3), [Logic Building Blocks](../../../00_Fundamentals/02_Logic_Building_Blocks.md), [Adders and Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md) (the EX-stage ALU whose delay sets $t_{\text{logic}}$).
+- **Up the stack (what builds on it):** [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) (the renaming, dynamic scheduling, ROB, and LSQ of §5 in full — the machine this in-order pipe becomes), [Branch Prediction Deep Dive](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md) (the TAGE/perceptron/BTB/RAS realization of §4), [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (the cache internals of §6), [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) (the transient controller, same-line races, directory formats, false sharing, atomics/DMA, and safety/liveness behind §8), [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (the translation microarchitecture of §7), [ACE and CHI](../06_Coherence_and_Consistency/03_ACE_and_CHI.md) (the interconnect that carries the coherence protocol of §8 — this page owns the MESI/MOESI/MESIF stable-state view, while that page owns its message-set dual and snoop-vs-directory scaling), [Xiangshan CPU Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a complete open core composing all of this).
+- **Adjacent:** [RISC-V ISA](02_RISC_V_ISA.md) (the instruction set, trap model, and fence encodings referenced in §5/§9), [SoC DMA implementation](../../04_SoC_and_Chiplet_Architecture/08_Implementation_Blueprints/01_Address_Map_Protocols_and_Memory_Integration_Blueprint.md#6-direct-memory-access-engine-from-descriptor-to-visible-completion) (the generic engine behind the CPU-facing contract of §10), [CPU workload and performance methods](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md) (Amdahl's law and the CPI stack — the iron law of §1 and the additive hazard-CPI of §2 are the same decomposition, built bottom-up here from the pipeline and read top-down there as a modeling kernel).
 
 ---
 
@@ -901,8 +956,8 @@ The enduring lesson for an architect: **a speculative optimization is only safe 
 5. Tomasulo, R.M., "An Efficient Algorithm for Exploiting Multiple Arithmetic Units," *IBM J. R&D*, 11(1), 1967. The dynamic scheduling of §5.
 6. Tullsen, D.M., Eggers, S.J., and Levy, H.M., "Simultaneous Multithreading: Maximizing On-Chip Parallelism," *ISCA*, 1995. The SMT model of §11.
 7. Kocher, P. et al., "Spectre Attacks: Exploiting Speculative Execution," *IEEE S&P*, 2019; Lipp, M. et al., "Meltdown: Reading Kernel Memory from User Space," *USENIX Security*, 2018. The attacks of §12.
-8. Intel, *Intel Data Streaming Accelerator Architecture Specification*. [[official specification]](https://www.intel.com/content/www/us/en/content-details/857060/intel-data-streaming-accelerator-architecture-specification.html) — queue/portal submission, descriptors, PASID-based virtual addressing, completion records, and faults for the integrated-data-mover example in §10.5.
-9. RISC-V International, *RISC-V IOMMU Architecture Specification*. [[official specification]](https://github.com/riscv-non-isa/riscv-iommu/releases) — device/process contexts, address translation, protection, invalidation, and fault reporting used in §10.4.
+8. Intel, *Intel Data Streaming Accelerator Architecture Specification*. [Official specification](https://www.intel.com/content/www/us/en/content-details/857060/intel-data-streaming-accelerator-architecture-specification.html) — queue/portal submission, descriptors, PASID-based virtual addressing, completion records, and faults for the integrated-data-mover example in §10.5.
+9. RISC-V International, *RISC-V IOMMU Architecture Specification*. [Official specification](https://github.com/riscv-non-isa/riscv-iommu/releases) — device/process contexts, address translation, protection, invalidation, and fault reporting used in §10.4.
 
 ---
 

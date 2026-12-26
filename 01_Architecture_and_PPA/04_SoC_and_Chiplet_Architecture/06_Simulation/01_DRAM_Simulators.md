@@ -1,24 +1,22 @@
 # Dynamic Random-Access Memory (DRAM) Simulators — Timing, Scheduling, and Power
 
-> **First-time reader orientation:** A DRAM simulator applies memory command timing rules to queued requests, tracks banks and open rows, and estimates latency or bandwidth. Some tools also estimate power. A fixed trace can evaluate controller policies, but it cannot reproduce feedback in which a slower memory fills CPU queues and changes the future request stream.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); instructions per cycle (IPC); out-of-order (OoO); reorder buffer (ROB);
-> high-bandwidth memory (HBM); double data rate (DDR); level-two cache (L2); last-level cache (LLC); translation lookaside buffer (TLB); virtual address (VA); physical address (PA); network on chip (NoC); first come, first served (FCFS);
-> reliability, availability, and serviceability (RAS); finite-state machine (FSM); exclusive OR (XOR); input/output (I/O); kilobyte (KB);
-> gigabyte (GB).
+**What does replaying a fixed DRAM request trace miss?**
 
-> **Prerequisites:** [SoC/chiplet simulation methodology](../00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md) (the discrete-event engine and queueing backbone in §3.1, trace- vs execution-driven in §3), [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) (the 1T1C cell, sense amp, and refresh *physics* these tools abstract), [DDR_Controller](../02_Shared_Memory/01_DDR_Controller.md) (Joint Electron Device Engineering Council (JEDEC) timing, row-buffer policies, first-ready, first-come, first-served (FR-FCFS), and bandwidth math).
-> **Hands off to:** [Full_Chip_Modeling](../01_System_Modeling/01_Full_Chip_Modeling.md) (how a DRAM model plugs into a perf→power→thermal chip flow), and the gem5 / GPU / accelerator pages that consume a DRAM model as their memory backend.
+A DRAM simulator applies memory command timing rules to queued requests, tracks banks and open rows, and estimates latency or bandwidth. Some tools also estimate power. A fixed trace can evaluate controller policies, but it cannot reproduce feedback in which a slower memory fills CPU queues and changes the future request stream.
+
+> **Prerequisites** · [SoC/chiplet simulation methodology](../00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md) (the discrete-event engine and queueing backbone in §3.1, trace- vs execution-driven in §3), [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) (the 1T1C cell, sense amp, and refresh *physics* these tools abstract), [DDR Controller](../02_Shared_Memory/01_DDR_Controller.md) (Joint Electron Device Engineering Council (JEDEC) timing, row-buffer policies, first-ready, first-come, first-served (FR-FCFS), and bandwidth math).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 For most modern workloads the memory system, not the core, sets performance — so the credibility of a whole study often rests on one component: the DRAM model. A fixed-latency memory ("every access costs 100 ns") has *no queue*, so it cannot show bandwidth saturation and is optimistic by construction ([SoC/chiplet simulation methodology](../00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md)). A cycle-level DRAM simulator exists to compute the one thing that model cannot: **achieved bandwidth and access latency as *outputs* of contention** for banks, buses, and the row buffer, under real JEDEC timing and a real scheduler.
 
 **Why a constant cannot work — the error is unbounded, not merely large.** Make the flat model's failure quantitative. The device latency of one read is already a random variable set by state: $t_{CL}$ on a row hit, $t_{RCD}+t_{CL}$ on an empty bank, $t_{RP}+t_{RCD}+t_{CL}$ on a conflict (§4) — a **3× spread** ($14$ vs $42$ ns at DDR5 timings) *before any request queues*. Contention then multiplies that by the queueing factor $1/(1-\rho)$ (§8): at offered load $\rho$ the mean access obeys $\bar L \approx \bar L_{\text{svc}}/(1-\rho)$, which **diverges as $\rho\to1$**. A flat model commits to a single constant $L_0$, so its signed per-request error $L(\text{state},\rho)-L_0$ ranges over $[\,t_{CL}-L_0,\ \infty)$ — no finite $L_0$ bounds it. Concretely, calibrate $L_0$ to the *unloaded* mean $\approx 28$ ns and drive the channel to $\rho=0.85$: the true mean is $28/(1-0.85)=187$ ns, so the flat model under-reports latency by $187/28\approx 6.7\times$, and the gap grows without limit as the workload leans harder on the channel. This is why a flat model's error cannot honestly be quoted as a single "±X %": it is a *function of load* — smallest exactly where memory is idle and does not matter, largest exactly at the saturation where the study is decided. Everything below is the machinery that replaces $L_0$ with the state- and load-dependent $L$ it throws away.
 
-This page is not a second copy of the [DDR_Controller](../02_Shared_Memory/01_DDR_Controller.md) page. That page derives the timing parameters and explains the *hardware* controller; this page explains how four simulators — **Ramulator (1.0/2.0), DRAMSim3, DRAMPower, and USIMM** — turn those same constraints into an *executable state machine* whose statistics you can trust to a known error bar. The division of labor: [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) = device physics, [DDR_Controller](../02_Shared_Memory/01_DDR_Controller.md) = the real controller, *this page* = the model of both.
+This page is not a second copy of the [DDR Controller](../02_Shared_Memory/01_DDR_Controller.md) page. That page derives the timing parameters and explains the *hardware* controller; this page explains how four simulators — **Ramulator (1.0/2.0), DRAMSim3, DRAMPower, and USIMM** — turn those same constraints into an *executable state machine* whose statistics you can trust to a known error bar. The division of labor: [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) = device physics, [DDR Controller](../02_Shared_Memory/01_DDR_Controller.md) = the real controller, *this page* = the model of both.
 
 ### System view — an address becomes a legal command schedule
 
@@ -159,7 +157,7 @@ Both simulators make the mapping fully programmable. DRAMSim3 exposes "a locatio
 [ column | channel | bank | bank_group | rank | row ]
 ```
 
-Real controllers and these models also **XOR-hash** bank bits with row bits (`bank ^= row_bits`) to break pathological strides that would otherwise hammer one bank — the same permutation-diffusion trick GPUs use on L2 slices and NoCs use on home nodes ([Network_on_Chip](../04_On_Chip_Networks/01_Network_on_Chip.md)). Because the mapping is swappable, the simulator is the tool you use to *choose* it for a workload — a canonical DRAM-simulator study.
+Real controllers and these models also **XOR-hash** bank bits with row bits (`bank ^= row_bits`) to break pathological strides that would otherwise hammer one bank — the same permutation-diffusion trick GPUs use on L2 slices and NoCs use on home nodes ([Network on Chip](../04_On_Chip_Networks/01_Network_on_Chip.md)). Because the mapping is swappable, the simulator is the tool you use to *choose* it for a workload — a canonical DRAM-simulator study.
 
 ---
 
@@ -393,7 +391,7 @@ The ladder spans **two orders of magnitude**: one all-bank refresh (57 nJ) costs
 
 **What "validated" actually proves — and what it doesn't.** The last column's validation claims have a precise content: the simulator's command stream is replayed against the vendor's **cycle-accurate Verilog golden model** (Micron's DDR4 model for Ramulator 2.0; both DDR3 *and* DDR4 for DRAMSim3) and checked two ways — (a) *legality*, no issued command ever violates a JEDEC guard (the Verilog model asserts if one does), and (b) *timing agreement*, every command lands on the same cycle. Passing (a)+(b) certifies that the $\max$-of-guards engine (§1) is a faithful executable of the JEDEC state machine — it drives *model* error toward zero. It does **not** certify *workload* error: whether the trace, address map, and scheduler you chose represent the real system (the §7 provenance question). So "validated DRAM simulator" means the timing engine is exact; the achieved-BW number it emits is only as good as the stimulus — which is why the tool differences are really *fit to purpose*: Ramulator 2.0 for new-mechanism breadth (plugin scheduler/refresh/RowHammer, §6), DRAMSim3 for the perf→power→**thermal** loop (below), DRAMPower for energy sign-off (§9), USIMM for teaching the scheduler-as-policy (§10a). One JEDEC physics; a different question each answers best.
 
-**DRAMSim3's thermal path** is its distinctive feature: it distributes each command's energy (§9) to physical die locations via an address→location map and solves the compact transient heat equation $C\,\tfrac{d\mathbf{T}}{dt} = P - G\mathbf{T}$ (equivalently $C\dot{\mathbf{T}}+G\mathbf{T}=P$) per epoch — where $\mathbf{T}$ = node-temperature vector (rise over ambient), $P$ = per-node power from §9, and $C,\,G$ = the thermal capacitance and conductance matrices of the RC network; at steady state $\dot{\mathbf{T}}=0$ gives $\mathbf{T}=G^{-1}P$ (temperature rise $\propto$ power). This closes a performance→power→temperature loop *inside* the DRAM model, the memory-side analogue of the chip-level loop in [Full_Chip_Modeling](../01_System_Modeling/01_Full_Chip_Modeling.md). It matters because $t_{REFI}$ *halves* above 85 °C, so temperature feeds back into refresh overhead and thus $\mu_{\text{eff}}$ (§8).
+**DRAMSim3's thermal path** is its distinctive feature: it distributes each command's energy (§9) to physical die locations via an address→location map and solves the compact transient heat equation $C\,\tfrac{d\mathbf{T}}{dt} = P - G\mathbf{T}$ (equivalently $C\dot{\mathbf{T}}+G\mathbf{T}=P$) per epoch — where $\mathbf{T}$ = node-temperature vector (rise over ambient), $P$ = per-node power from §9, and $C,\,G$ = the thermal capacitance and conductance matrices of the RC network; at steady state $\dot{\mathbf{T}}=0$ gives $\mathbf{T}=G^{-1}P$ (temperature rise $\propto$ power). This closes a performance→power→temperature loop *inside* the DRAM model, the memory-side analogue of the chip-level loop in [Full Chip Modeling](../01_System_Modeling/01_Full_Chip_Modeling.md). It matters because $t_{REFI}$ *halves* above 85 °C, so temperature feeds back into refresh overhead and thus $\mu_{\text{eff}}$ (§8).
 
 ## 10a. USIMM in one paragraph
 
@@ -628,9 +626,9 @@ R 0,0,1,2,4096,0
 
 The `SimpleO3` form matters most, and its first field is what makes it more than a replay: the count of **non-memory instructions before this memory instruction**, so the core consumes the trace at its issue width, fills its window, and stalls when a load's result is needed — how a trace-driven run reproduces *part* of the injection feedback a fixed timestamp cannot (§7.3). `ReadWriteTrace` names the coordinate vector directly and so bypasses the address mapper: a unit-test instrument, not a workload format. **All three frontends wrap to the start of the trace at the end**, so a short trace does not end the run; it becomes a periodic workload with a near-perfect row-hit rate on the second lap.
 
-**Producing a trace from a real program**, in increasing fidelity. `valgrind --tool=lackey --trace-mem=yes ./prog` gives every fetch, load, and store at zero setup and ~100× slowdown, but with **virtual** addresses and **no cache filtering** — the raw top of §7.1's pipeline, needing both repairs below; **Intel Pin**'s `pinatrace` example tool is the same content, faster. **DynamoRIO's `drcachesim`/`drmemtrace`** (`drrun -t drcachesim -offline -- ./prog`) is the useful one, because it can run the stream through a *simulated cache hierarchy* and emit the misses — §7.1's LLC filter done for you, and the difference between the right request count and one that overstates DRAM traffic by an order of magnitude ([Cache_Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md)). Highest fidelity is **a gem5 memory-trace probe**: a `CommMonitor` on the port between the last-level cache and the memory controller, carrying a `MemTraceProbe` with a `trace_file`. Its output sits exactly at the memory-controller boundary — physical addresses, writebacks, and prefetches included, produced by the machine that will later consume it.
+**Producing a trace from a real program**, in increasing fidelity. `valgrind --tool=lackey --trace-mem=yes ./prog` gives every fetch, load, and store at zero setup and ~100× slowdown, but with **virtual** addresses and **no cache filtering** — the raw top of §7.1's pipeline, needing both repairs below; **Intel Pin**'s `pinatrace` example tool is the same content, faster. **DynamoRIO's `drcachesim`/`drmemtrace`** (`drrun -t drcachesim -offline -- ./prog`) is the useful one, because it can run the stream through a *simulated cache hierarchy* and emit the misses — §7.1's LLC filter done for you, and the difference between the right request count and one that overstates DRAM traffic by an order of magnitude ([Cache Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md)). Highest fidelity is **a gem5 memory-trace probe**: a `CommMonitor` on the port between the last-level cache and the memory controller, carrying a `MemTraceProbe` with a `trace_file`. Its output sits exactly at the memory-controller boundary — physical addresses, writebacks, and prefetches included, produced by the machine that will later consume it.
 
-**Trap 1 — virtual addresses where the model expects physical.** Every mapping in §5 slices *physical* bits. Replaying virtual addresses as physical gives the bank and row distribution of the *virtual* layout, nearly contiguous for a large heap: row-hit rate over-estimated and bank conflicts under-estimated, **in the optimistic direction**, by an amount set by the page size and the allocator rather than by anything about the memory system. Two honest repairs: capture physical addresses (a gem5 probe, or a kernel-assisted tracer), or apply an explicit page-granularity translation and *say so* — Ramulator's `RandomTranslation` is exactly this, and randomizing frames is a *conservative* model of a fragmented system, not a neutral one. Feeding virtual addresses through `NoTranslation` and reporting a row-hit rate is never acceptable ([TLB_and_Virtual_Memory](../../01_CPU_Architecture/05_Virtual_Memory/01_TLB_and_Virtual_Memory.md)).
+**Trap 1 — virtual addresses where the model expects physical.** Every mapping in §5 slices *physical* bits. Replaying virtual addresses as physical gives the bank and row distribution of the *virtual* layout, nearly contiguous for a large heap: row-hit rate over-estimated and bank conflicts under-estimated, **in the optimistic direction**, by an amount set by the page size and the allocator rather than by anything about the memory system. Two honest repairs: capture physical addresses (a gem5 probe, or a kernel-assisted tracer), or apply an explicit page-granularity translation and *say so* — Ramulator's `RandomTranslation` is exactly this, and randomizing frames is a *conservative* model of a fragmented system, not a neutral one. Feeding virtual addresses through `NoTranslation` and reporting a row-hit rate is never acceptable ([TLB and Virtual Memory](../../01_CPU_Architecture/05_Virtual_Memory/01_TLB_and_Virtual_Memory.md)).
 
 **Trap 2 — timestamps that cannot respond to the change you are studying.** §7.3, operationally. A trace carries arrival cycles captured under *one* memory configuration; change the mapping, the speed bin, or the scheduler and the real machine's future arrivals move, because a slower memory backs up the miss-status registers and the instruction window. A fixed-timestamp trace cannot. The error is directional: **the replay over-states the offered load of whichever configuration you made slower**, exaggerating the queueing term and reporting a worse result than the closed-loop machine would. Three defensible responses, in order of cost: make the load explicitly saturating and report **achieved bandwidth at saturation**, which does not pretend to be application throughput (§12 does this); use a dependency-aware frontend (`SimpleO3`); or couple to a full core model (§11.7) when the claim is runtime or IPC. State which. "We replayed a trace" is not a method; "we replayed a trace at saturation and report achieved bandwidth, not runtime" is.
 
@@ -837,7 +835,13 @@ The sequential arm moves **1.8× across the sweep**; the strided arms move **≤
 
 ---
 
-## Numbers to memorize
+## Why trace replay and a live model disagree
+
+A trace reader injects requests at recorded times or whenever capacity permits. A closed-loop client waits for designated responses before generating dependent requests. Slower memory can change both arrival rate and scheduling order in the second model.
+
+**Try it.** Run a pointer chase with one outstanding load and double the response time. A dependent client should roughly halve its issue rate when memory dominates. If the injected rate stays fixed, identify what the trace driver is holding constant.
+
+## Estimates and design rules
 
 | Quantity | Value / form | Why it matters |
 |---|---|---|
@@ -866,12 +870,43 @@ The sequential arm moves **1.8× across the sweep**; the strided arms move **≤
 
 ---
 
+## Design check
+
+A new latency can change when the core generates later requests. Compare an open-loop trace with a feedback-driven run before extrapolating application speedup.
+
+**Read next** · [Full Chip Modeling](../01_System_Modeling/01_Full_Chip_Modeling.md) (how a DRAM model plugs into a perf→power→thermal chip flow), and the gem5 / GPU / accelerator pages that consume a DRAM model as their memory backend.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CPU | central processing unit |
+| DDR | double data rate |
+| FCFS | first come, first served |
+| FSM | finite-state machine |
+| GB | gigabyte |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| I/O | input/output |
+| IPC | instructions per cycle |
+| KB | kilobyte |
+| L2 | level-two cache |
+| LLC | last-level cache |
+| NoC | network on chip |
+| OoO | out-of-order |
+| PA | physical address |
+| RAS | reliability, availability, and serviceability |
+| ROB | reorder buffer |
+| TLB | translation lookaside buffer |
+| VA | virtual address |
+| XOR | exclusive OR |
+
 ## Cross-references
 
-- **Down the stack:** [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) (the 1T1C cell, sense amp, and refresh physics collapsed into these timing constants), [DDR_Controller](../02_Shared_Memory/01_DDR_Controller.md) (§2.2 the three-case FSM latencies this page *computes* as timestamp differences, §3 timing derivations + the $t_{FAW}$ power-grid physics, §4 row-buffer policy math, §5 the $\bar L(h)$ FR-FCFS payoff, §6 the refresh density tax this page re-derives in joules, §7.2 the bank-parallelism Little's law, §7.3 the loaded-latency $1/(1-\rho)$ law — this page *runs* what those sections *derive*), [OoO_Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (the ROB whose stalls turn memory latency into system time).
-- **Up the stack:** [SoC/chiplet simulation methodology](../00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md) (the discrete-event engine §3.1, trace-vs-execution §3, and the queueing backbone §3.1 this page instantiates), [gem5](../../01_CPU_Architecture/08_Simulation/01_gem5.md) (which mounts Ramulator/DRAMSim3 as its memory backend), [Full_Chip_Modeling](../01_System_Modeling/01_Full_Chip_Modeling.md) (composing the DRAM model into a perf→power→thermal chip flow; its McPAT §1.1 is the logic-side twin of the §9 activity × per-event-energy method), [Block_Activity_and_Power](../../../02_Power_and_Low_Power/02_Block_Activity_and_Power.md) (the same time-in-state × current accounting applied to logic blocks), [Root Index](../../../Index.md).
-- **Method and evidence:** [Research-Depth and Evidence Standard](../../../Research_Depth_and_Evidence_Standard.md) (§3 performance-result and §4 simulator-result contracts — the reporting rules §11.6 and §12.8 are written against), [Cache_Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (the last-level-cache filter a DRAM trace must pass through, §11.4), [TLB_and_Virtual_Memory](../../01_CPU_Architecture/05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (why a virtual-address trace is not a DRAM trace, §11.4).
-- **Sibling:** [GPU_Simulators](../../02_GPU_Architecture/04_Simulation/01_GPU_Simulators.md) (whose GDDR/HBM tier is the same kind of model, wider and hotter).
+- **Down the stack:** [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) (the 1T1C cell, sense amp, and refresh physics collapsed into these timing constants), [DDR Controller](../02_Shared_Memory/01_DDR_Controller.md) (§2.2 the three-case FSM latencies this page *computes* as timestamp differences, §3 timing derivations + the $t_{FAW}$ power-grid physics, §4 row-buffer policy math, §5 the $\bar L(h)$ FR-FCFS payoff, §6 the refresh density tax this page re-derives in joules, §7.2 the bank-parallelism Little's law, §7.3 the loaded-latency $1/(1-\rho)$ law — this page *runs* what those sections *derive*), [OoO Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (the ROB whose stalls turn memory latency into system time).
+- **Up the stack:** [SoC/chiplet simulation methodology](../00_Design_Methodology/03_SoC_Chiplet_Simulation_Methodology_and_Evidence.md) (the discrete-event engine §3.1, trace-vs-execution §3, and the queueing backbone §3.1 this page instantiates), [gem5](../../01_CPU_Architecture/08_Simulation/01_gem5.md) (which mounts Ramulator/DRAMSim3 as its memory backend), [Full Chip Modeling](../01_System_Modeling/01_Full_Chip_Modeling.md) (composing the DRAM model into a perf→power→thermal chip flow; its McPAT §1.1 is the logic-side twin of the §9 activity × per-event-energy method), [Block Activity and Power](../../../02_Power_and_Low_Power/02_Block_Activity_and_Power.md) (the same time-in-state × current accounting applied to logic blocks), [Root Index](../../../Index.md).
+- **Method and evidence:** [Research-Depth and Evidence Standard](../../../Research_Depth_and_Evidence_Standard.md) (§3 performance-result and §4 simulator-result contracts — the reporting rules §11.6 and §12.8 are written against), [Cache Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (the last-level-cache filter a DRAM trace must pass through, §11.4), [TLB and Virtual Memory](../../01_CPU_Architecture/05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (why a virtual-address trace is not a DRAM trace, §11.4).
+- **Sibling:** [GPU Simulators](../../02_GPU_Architecture/04_Simulation/01_GPU_Simulators.md) (whose GDDR/HBM tier is the same kind of model, wider and hotter).
 
 ---
 

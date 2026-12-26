@@ -1,6 +1,6 @@
 # Graphics Processing Unit (GPU) Architecture › Memory System
 
-> **Abbreviation key — skim now and return as needed:** high-bandwidth memory (HBM).
+[Architecture](../../00_Index.md) · [First chapter](01_Coalescing_Caches_and_Shared_Memory.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Follow one GPU memory instruction from lane addresses through on-chip storage and caches to stacked high-bandwidth memory.
 
@@ -27,3 +27,9 @@
 ---
 
 [GPU Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| HBM | high-bandwidth memory |

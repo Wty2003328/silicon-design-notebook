@@ -1,15 +1,18 @@
 # Standard-Cell Libraries and Timing Characterization — the instruction set synthesis compiles to
 
-> **Prerequisites:** [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (transistor sizing, threshold voltage, leakage, and the load/slew dependence of delay — the physics every table here tabulates), [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the gates and flip-flops the library packages, and the setup/hold aperture this page shows how to *measure*).
-> **Hands off to:** [Synthesis_and_Optimization](01_Synthesis_and_Optimization.md) (which treats this library as its instruction set and cost model), [STA](../06_Signoff/01_STA.md) (which reads these tables as the delay oracle behind every timing arc), [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md) (which places these cells and routes to the pins LEF declares).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A cell’s delay table brackets the input slew and output load. How do you recover the delay?**
+
+> **Prerequisites** · [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (transistor sizing, threshold voltage, leakage, and the load/slew dependence of delay — the physics every table here tabulates), [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the gates and flip-flops the library packages, and the setup/hold aperture this page shows how to *measure*).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Every page downstream of RTL leans on objects it never defines. Synthesis "maps to cells" and "swaps Vt flavors." STA "looks up an NLDM table" at "the SS corner." Physical design "abuts rows" and "inserts tap cells." All of it comes from one artifact — the **standard-cell library** — and that artifact is not a fact of nature. It is a *measurement campaign*: millions of SPICE simulations run by a characterization team months before you see the files, reduced to lookup tables plus a set of declared conventions.
 
-The library sits in a uniquely unfalsifiable position. [Constraints_SDC](02_Constraints_SDC.md) makes the same argument about SDC — every tool reads it identically, so no cross-tool comparison catches a bad constraint. The library is worse. SDC is a few hundred lines you wrote and can read; a library is gigabytes of generated tables you did not write, cannot read, and whose errors do not produce error messages. They produce *plausible numbers*. A `.lib` that is 15% optimistic does not crash anything: it closes timing, passes signoff, tapes out, and returns as silicon that runs 15% slow.
+The library sits in a uniquely unfalsifiable position. [Constraints SDC](02_Constraints_SDC.md) makes the same argument about SDC — every tool reads it identically, so no cross-tool comparison catches a bad constraint. The library is worse. SDC is a few hundred lines you wrote and can read; a library is gigabytes of generated tables you did not write, cannot read, and whose errors do not produce error messages. They produce *plausible numbers*. A `.lib` that is 15% optimistic does not crash anything: it closes timing, passes signoff, tapes out, and returns as silicon that runs 15% slow.
 
 So: what a cell physically is (§1), what its five views are and which tool consumes each (§2), how a timing number is manufactured from SPICE (§3), why the simple delay model broke (§4), what a "setup time" actually means given it is defined by a measurement convention (§5), why the corner list explodes and how to prune it defensibly (§6), what Vt and channel-length families cost in library count (§7), what else ships (§8), how libraries go wrong (§9), and how to read one (§10).
 
@@ -42,47 +45,17 @@ Width is quantized by the **contacted poly pitch (CPP)** — roughly 57 nm at 7 
 
 Within one function the library ships several sizes, referenced to the **unit drive X1**: the smallest cell sized to roughly match a minimum inverter's drive. An X2 has about twice the output current, input capacitance, and area. The sizing that defines it:
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.95,transform shape]
-  \draw (1.3,4.7) node[vcc]{$V_{DD}$};
-  \draw (1.3,4.1) -- (1.3,4.45);
-  \draw (0,4.1) -- (2.6,4.1);
-  \draw (0,3.4) node[pmos,anchor=S](PA){};
-  \draw (PA.S) -- (0,4.1);
-  \draw (2.6,3.4) node[pmos,anchor=S,xscale=-1](PB){};
-  \draw (PB.S) -- (2.6,4.1);
-  \draw (PA.D) -- (0,2.4) coordinate(YL);
-  \draw (PB.D) -- (2.6,2.4) coordinate(YR);
-  \draw (YL) -- (YR);
-  \draw (1.3,2.4) node[circ]{};
-  \draw (1.3,1.5) node[nmos,anchor=S,yscale=-1](NA){};
-  \draw (NA.D) -- (1.3,2.4);
-  \draw (1.3,0.4) node[nmos,anchor=S,yscale=-1](NB){};
-  \draw (NB.D) -- (NA.S);
-  \draw (NB.S) -- (1.3,-0.3) node[ground]{};
-  \draw (PA.G) -- (-1.6,3.4) -- (-1.6,1.5) -- (NA.G);
-  \draw (-1.6,2.45) node[circ]{} -- (-2.5,2.45) node[left]{$A$};
-  \draw (PB.G) -- (4.4,3.4) -- (4.4,-1.4) -- (0.2,-1.4) -- (0.2,0.4) -- (NB.G);
-  \draw (4.4,1.5) node[circ]{} -- (5.3,1.5) node[right]{$B$};
-  \draw (YR) -- (3.4,2.4) node[right]{$Y$};
-  \node[font=\small] at (1.3,3.4) {$2u \parallel 2u$};
-  \node[font=\small,anchor=west] at (1.45,1.35) {$n_1$};
-  \node[font=\small,anchor=west] at (2.0,0.95) {$2u$ in series};
-\end{circuitikz}
-\end{document}
-```
+![Parallel PMOS and series NMOS devices form a NAND](../figures/circuits/nand-sizing.png)
 
 The figure's contract is *equal worst-case drive to the reference inverter in both directions*. Take the unit inverter as NMOS $1u$, PMOS $2u$ (hole mobility is roughly half, so equal current needs double width). The NAND2 pull-down is two NMOS **in series**, so each must be $2u$ for the pair to match one $1u$ device; the pull-up is two PMOS **in parallel** whose worst case is one conducting, so each matches the inverter's PMOS at $2u$.
 
-Trace it. $A=B=1$: both NMOS conduct, the stack has the conductance of $1u$, and $Y$ discharges through $n_1$ at the reference rate. $A=0,B=1$: PA conducts alone at $2u$, matching the inverter pull-up. Input capacitance at $A$ is $2u+2u = 4u$ against the inverter's $3u$, giving logical effort $g = 4/3$; the same construction for NOR2 puts *PMOS* in series at $4u$ each for $g = 5/3$, the reason NAND is the preferred primitive ([Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) §1).
+Trace it. $A=B=1$: both NMOS conduct, the stack has the conductance of $1u$, and $Y$ discharges through $n_1$ at the reference rate. $A=0,B=1$: PA conducts alone at $2u$, matching the inverter pull-up. Input capacitance at $A$ is $2u+2u = 4u$ against the inverter's $3u$, giving logical effort $g = 4/3$; the same construction for NOR2 puts *PMOS* in series at $4u$ each for $g = 5/3$, the reason NAND is the preferred primitive ([Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) §1).
 
 The failure at advanced nodes: **width is quantized too.** In FinFET or nanosheet you choose a **fin count**, and a 6T row fits two, maybe three fins per device — "$2u$" is two fins and the next size is three, a 50% jump. So the classic 2:1 P:N ratio is unrealizable; FinFET libraries run 1:1 or 2:2 fin ratios with process-level PMOS boosting, which is why rise and fall delays in a modern `.lib` are far closer than the textbook 2× predicts. And the drive ladder is *not* powers of two: real libraries ship X1, X2, X3, X4, X6, X8 at irregular ratios, and past a point extra drive needs parallel fingers, widening the cell. Synthesis's "sizing" knob is a discrete menu lookup, not a continuous optimization.
 
 ### 1.3 Pin access, multi-height cells
 
-A cell is useless if the router cannot land a via on its pins. At advanced nodes M1/M2 are unidirectional gratings on fixed pitch, vias land on grid, and a 6T cell has few internal tracks — legal **pin-access points** can fall to one or two per pin. The failure is that a legally placed, legally connected cell becomes **unroutable in context**, its access point blocked by the neighbor beside it; that surfaces not as a cell DRC error but as unroutable nets late in place-and-route, where the fix is rip-up and re-place. Libraries respond with redundant pin shapes, explicit access-point declarations in LEF, and placement-compatibility rules. This is the strongest reason 6T libraries arrived later than track arithmetic suggested, and why [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md) treats pin access as a placement objective.
+A cell is useless if the router cannot land a via on its pins. At advanced nodes M1/M2 are unidirectional gratings on fixed pitch, vias land on grid, and a 6T cell has few internal tracks — legal **pin-access points** can fall to one or two per pin. The failure is that a legally placed, legally connected cell becomes **unroutable in context**, its access point blocked by the neighbor beside it; that surfaces not as a cell DRC error but as unroutable nets late in place-and-route, where the fix is rip-up and re-place. Libraries respond with redundant pin shapes, explicit access-point declarations in LEF, and placement-compatibility rules. This is the strongest reason 6T libraries arrived later than track arithmetic suggested, and why [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) treats pin access as a placement objective.
 
 Cells that cannot fit one row — a high-drive scan flop, a large clock buffer, a two-supply level shifter — ship as **double-height** cells. Because rows alternate orientation these carry a **row-parity** constraint, legal only where well and rail polarity match, which halves their legal positions and fragments rows around them. The cost is placement quality; the benefit is a device stack twice as tall, the only way to get large drive without going wide. Clock trees are the dominant consumer.
 
@@ -99,7 +72,7 @@ Roughly a third of the instances in a finished block implement no logic. Each ex
 | **End-cap / boundary** | Wells and implants must terminate with correct spacing at row ends and block edges; a bare row end is a DRC violation | Correct row termination | Fixed area at every row end |
 | **Tie-high / tie-low** | A gate wired straight to a rail sees the full rail transient and every ESD event, stressing thin oxide over the product's life; it also confuses LVS and antenna checking | Small transistor pair that *drives* a constant through a current-limited path | One cell per tie net, plus its leakage |
 
-Two are commonly mistaught. Tap spacing is not style — it bounds the substrate resistance between any transistor and the nearest tie, hence the voltage a substrate current can develop, which is what triggers latch-up; many 7 nm and below libraries are **tapless**, paying a few percent of area everywhere to be free of the placement rule. And tie cells exist for *aging and ESD* reasons, not functional ones: the circuit works fine on day one, which is exactly why the rule gets violated. Mechanisms in [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md).
+Two are commonly mistaught. Tap spacing is not style — it bounds the substrate resistance between any transistor and the nearest tie, hence the voltage a substrate current can develop, which is what triggers latch-up; many 7 nm and below libraries are **tapless**, paying a few percent of area everywhere to be free of the placement rule. And tie cells exist for *aging and ESD* reasons, not functional ones: the circuit works fine on day one, which is exactly why the rule gets violated. Mechanisms in [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md).
 
 ---
 
@@ -243,7 +216,7 @@ If a voltage-source-into-a-lump model cannot reproduce waveforms on a real RC ne
 | NLDM + $C_{eff}$ | ±10–20% on resistive nets (±2–5% on capacitive nets at older nodes) | 10–50 MB | 1× |
 | CCS or ECSM | ±2–3% | 100–500 MB | 2–4× |
 
-The cost shapes flow practice: many teams run **NLDM in synthesis and early PnR** and **CCS/ECSM only at signoff**. That buys runtime and creates a *correlation gap* — synthesis believes a path is several percent faster than signoff will say — which must then be absorbed by over-constraining synthesis, which wastes area ([Synthesis_and_Optimization](01_Synthesis_and_Optimization.md) §7.4). CCS everywhere costs 2–4× on every iteration. There is no free option, only a decision about where to spend.
+The cost shapes flow practice: many teams run **NLDM in synthesis and early PnR** and **CCS/ECSM only at signoff**. That buys runtime and creates a *correlation gap* — synthesis believes a path is several percent faster than signoff will say — which must then be absorbed by over-constraining synthesis, which wastes area ([Synthesis and Optimization](01_Synthesis_and_Optimization.md) §7.4). CCS everywhere costs 2–4× on every iteration. There is no free option, only a decision about where to spend.
 
 ### 4.3 `related_pin` capacitance: the input cap is per-arc
 
@@ -294,20 +267,13 @@ Sequential arcs produce no delay. They produce a **required-time offset** that S
 
 There is no measurable instant at which a flip-flop's setup requirement is "met." There is a continuum: as data arrives closer to the clock edge, the internal node starts nearer the metastable point and takes longer to resolve, so **clock-to-Q grows**. The curve is smooth and asymptotic and never has a corner. Setup time is *defined* as the point where clock-to-Q has degraded by a chosen fraction.
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",        "wave": "0.....1.....", "node": "......a" },
-  { "name": "D trial 1",  "wave": "x.3.........", "node": "..b" },
-  { "name": "Q trial 1",  "wave": "x.......3..." },
-  { "name": "D trial 2",  "wave": "x....4......", "node": ".....c" },
-  { "name": "Q trial 2",  "wave": "x........4.." },
-  { "name": "D trial 3",  "wave": "x.....5.....", "node": "......d" },
-  { "name": "Q trial 3",  "wave": "x..........5" }
- ],
- "edge": ["b->a wide separation: nominal clk-to-Q", "c->a declared t_su: clk-to-Q up 10 percent", "d->a inside the aperture: no resolution"],
- "head": {"text": "Setup characterization: shrink the D-to-clock separation and watch clock-to-Q degrade"}
-}
-```
+![Setup characterization: shrink the D-to-clock separation and watch clock-to-Q degrade](../figures/timing/090-standard-cell-libraries-and-charact.svg)
+
+Setup characterization: shrink the D-to-clock separation and watch clock-to-Q degrade
+
+- `b->a` wide separation: nominal clk-to-Q
+- `c->a` declared t_su: clk-to-Q up 10 percent
+- `d->a` inside the aperture: no resolution
 
 Each trial is an independent SPICE run at one (clock slew, data slew) pair, differing only in when D changes. The trace that matters is trial 2 → trial 3: moving D twelve picoseconds later — from 36 ps of separation to 24 ps — takes Q from "46 ps after the edge" to "never resolves." The measured sweep:
 
@@ -345,7 +311,7 @@ A `.lib` is characterized at **exactly one** process-voltage-temperature point. 
 
 The foundry publishes SPICE decks at named **skew corners**. **TT** is the center, used for power and typical reporting, never for timing signoff. **SS** and **FF** have both device types slow or both fast and bracket ordinary complementary logic, owning setup and hold signoff. **SF** and **FS** have one type slow and the other fast, and exist because some circuits depend on the **ratio** of N to P strength rather than the sum: ratioed logic, SRAM bitcells, single-ended sense amps, level shifters, and — the one that catches digital designers — anything sensitive to **duty cycle**. A long inverter chain at SF has systematically longer falls than rises, and a deep clock tree accumulates that into duty drift, interacting with `min_pulse_width` (§5.2) and with any circuit clocked on both edges. With a DDR interface, a half-rate clock, or a divider, SF/FS are not optional.
 
-At advanced nodes a second, independent process axis appears: **interconnect**. Metal width, thickness, and dielectric vary separately from the transistors, so extraction produces several RC corners — typically `Cworst`, `Cbest`, `RCworst`, `RCbest`, and a typical — differing in whether coupling capacitance or wire resistance is maximized. They multiply against device corners rather than collapsing into them, and are the main reason corner counts *grew* at 16 nm and below ([Routing_and_Parasitic_Extraction](../05_Backend_Physical_Design/06_Routing_and_Parasitic_Extraction.md)).
+At advanced nodes a second, independent process axis appears: **interconnect**. Metal width, thickness, and dielectric vary separately from the transistors, so extraction produces several RC corners — typically `Cworst`, `Cbest`, `RCworst`, `RCbest`, and a typical — differing in whether coupling capacitance or wire resistance is maximized. They multiply against device corners rather than collapsing into them, and are the main reason corner counts *grew* at 16 nm and below ([Routing and Parasitic Extraction](../05_Backend_Physical_Design/06_Routing_and_Parasitic_Extraction.md)).
 
 ### 6.2 Temperature inversion, and why "slow corner = hot" stopped being true
 
@@ -399,7 +365,7 @@ The residual cost is still large. Nine corners × four Vt flavors (§7) = 36 `.l
 
 ### 7.1 A flavor is a complete separate library
 
-[Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) §5 derives the physics — leakage exponential in $V_{th}$, delay only polynomial — and tabulates the ratios. The *library* consequences belong here.
+[Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) §5 derives the physics — leakage exponential in $V_{th}$, delay only polynomial — and tabulates the ratios. The *library* consequences belong here.
 
 LVT, RVT/SVT, HVT, and ULVT versions of one NAND2 are four different cells with four names, four `.lib` entries per corner, and four GDS layouts differing in an implant or work-function-metal layer. But **they share one LEF**: identical outline, pin shapes, blockages, site count.
 
@@ -415,7 +381,7 @@ The critical difference is **footprint**. The extra length must fit, and at fixe
 
 ### 7.3 The mix, and where its leakage lives
 
-Synthesis starts with the low-leakage flavor as default (often with `set_dont_use` on ULVT until proven necessary), maps, then swaps *up* only on violating paths worst-first; place-and-route repeats against real parasitics and then runs **leakage recovery**, swapping back *down* wherever slack allows. The converged mix quoted in [Synthesis_and_Optimization](01_Synthesis_and_Optimization.md) §7.2 hides the number that matters for power budgeting. Take a 100k-cell block at a 72 / 20 / 8 percent HVT / SVT / LVT split, relative leakages 0.2 / 1.0 / 5.0 — an LVT/HVT ratio of 25×, mid-band for the **10–30×** real libraries actually show ([CMOS_Fundamentals §4.3](../00_Fundamentals/01_CMOS_Fundamentals.md), which also explains why the subthreshold-only model's ~100× overstates it):
+Synthesis starts with the low-leakage flavor as default (often with `set_dont_use` on ULVT until proven necessary), maps, then swaps *up* only on violating paths worst-first; place-and-route repeats against real parasitics and then runs **leakage recovery**, swapping back *down* wherever slack allows. The converged mix quoted in [Synthesis and Optimization](01_Synthesis_and_Optimization.md) §7.2 hides the number that matters for power budgeting. Take a 100k-cell block at a 72 / 20 / 8 percent HVT / SVT / LVT split, relative leakages 0.2 / 1.0 / 5.0 — an LVT/HVT ratio of 25×, mid-band for the **10–30×** real libraries actually show ([CMOS_Fundamentals §4.3](../00_Fundamentals/01_CMOS_Fundamentals.md), which also explains why the subthreshold-only model's ~100× overstates it):
 
 $$
 72{,}000(0.2) + 20{,}000(1.0) + 8{,}000(5.0) = 14{,}400 + 20{,}000 + 40{,}000 = 74{,}400\ \text{units}
@@ -429,17 +395,17 @@ An all-LVT build of the same block leaks $100{,}000 \times 5.0 = 500{,}000$ unit
 
 Logic cells are the smallest part of a library release by volume. Everything below ships with the same five views and the same corner obligations, and each exists because logic cells cannot do its job.
 
-**Memory macros, from a compiler.** SRAM is not instantiated from the cell library — a **memory compiler** takes (depth, width, column-mux factor, banking, options) and *generates* a complete view set including a `.lib` per corner. So a design with 300 distinct SRAM configurations has 300 × (corner count) generated `.lib` files; macro `.lib`s carry constructs logic cells do not (`minimum_period`, per-pin `min_pulse_width`, large `internal_power` groups); and many compilers ship **NLDM only**, forcing a mixed-model STA run with the macro at NLDM inside logic at CCS ([Memory_Circuits_and_Technologies](../00_Fundamentals/06_Memory_Circuits_and_Technologies.md)).
+**Memory macros, from a compiler.** SRAM is not instantiated from the cell library — a **memory compiler** takes (depth, width, column-mux factor, banking, options) and *generates* a complete view set including a `.lib` per corner. So a design with 300 distinct SRAM configurations has 300 × (corner count) generated `.lib` files; macro `.lib`s carry constructs logic cells do not (`minimum_period`, per-pin `min_pulse_width`, large `internal_power` groups); and many compilers ship **NLDM only**, forcing a mixed-model STA run with the macro at NLDM inside logic at CCS ([Memory Circuits and Technologies](../00_Fundamentals/06_Memory_Circuits_and_Technologies.md)).
 
-**I/O cells and level shifters.** I/O cells use thick-oxide devices on a higher supply, with their own row/site definition and ESD structures, characterized against pad capacitance rather than gate load. **Level shifters** straddle two supplies, so their `.lib` declares two `related_power_pin` groups and timing depends on **both** rails — their corner space is indexed by a voltage *pair*. A three-voltage design needs shifter characterization at up to six ordered pairs per process/temperature point, a multiplier routinely forgotten in corner planning ([UPF_and_CPF_Power_Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) §4).
+**I/O cells and level shifters.** I/O cells use thick-oxide devices on a higher supply, with their own row/site definition and ESD structures, characterized against pad capacitance rather than gate load. **Level shifters** straddle two supplies, so their `.lib` declares two `related_power_pin` groups and timing depends on **both** rails — their corner space is indexed by a voltage *pair*. A three-voltage design needs shifter characterization at up to six ordered pairs per process/temperature point, a multiplier routinely forgotten in corner planning ([UPF and CPF Power Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) §4).
 
 **Integrated clock-gating (ICG) cells.** A latch plus an AND in one cell, with a `clock_gating_check` arc constraining the enable against the clock's *inactive* edge. It is a cell rather than synthesized RTL for a physical reason: built from discrete cells, the placer may separate latch from AND and route the enable through arbitrary delay, at which point the enable can change while the clock is high and a **runt pulse** escapes into the gated domain. Packaging makes the internal path a manufacturing constant and the glitch condition a checkable arc. Cost: about two gate delays of clock insertion plus a setup requirement on the enable.
 
-**Retention and isolation cells.** A retention flop is a normal flop plus a shadow latch on an always-on supply, so its `.lib` declares two `related_power_pin` entries, a `retention_cell` attribute, and SAVE/RESTORE arcs; isolation cells carry `is_isolation_cell` and a clamp value. These **attributes are the interface** UPF-aware synthesis keys on — a library whose transistors are correct but whose attributes are missing cannot be used in a power-gated design at all, because no tool can recognize which cells satisfy which strategy ([UPF_and_CPF_Power_Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) §3, §5).
+**Retention and isolation cells.** A retention flop is a normal flop plus a shadow latch on an always-on supply, so its `.lib` declares two `related_power_pin` entries, a `retention_cell` attribute, and SAVE/RESTORE arcs; isolation cells carry `is_isolation_cell` and a clamp value. These **attributes are the interface** UPF-aware synthesis keys on — a library whose transistors are correct but whose attributes are missing cannot be used in a power-gated design at all, because no tool can recognize which cells satisfy which strategy ([UPF and CPF Power Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) §3, §5).
 
 **Spare cells and ECO cells.** Both make a post-tape-out fix possible with a **metal-only** mask change — at 7 nm roughly 15–20 masks of a 70-plus set and 8–12 weeks to new silicon, against a full-layer respin at every mask and 21–30 weeks ([Signoff_Orchestration §4](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md)). That ratio is the entire budget justification. **Spare cells** are real functional cells scattered at 0.3–1% of block area with inputs tied off, rewired using existing metal; they cost area *and* leakage on every die for the life of the product, used or not. **ECO / gate-array filler cells** hold unconnected transistors in a regular pattern, personalized later by metal only — cheaper, with near-zero leakage since nothing is biased into conduction, but they need a personalization library and tool support.
 
-**The clock-tree subset.** CTS uses a curated subset with three properties: **balanced rise/fall delay**, so a deep tree does not accumulate duty drift into a `min_pulse_width` failure (§5.2); high drive relative to input capacitance, since the clock is the highest-activity net; and low delay *variation*, which is what OCV punishes hardest. Advanced-node trees are frequently **inverter-only** — an inverter pair's rise/fall imbalance cancels pairwise, whereas a buffer is two inverters inside one cell at a fixed internal ratio CTS cannot re-balance. The subset is marked (`is_clock_cell` and vendor attributes) and the CTS setup is an allow-list, not the complement of a `set_dont_use` ([Clock_Tree_Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md)). Scan and DFT cells follow the same attribute-is-the-interface rule ([DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md)).
+**The clock-tree subset.** CTS uses a curated subset with three properties: **balanced rise/fall delay**, so a deep tree does not accumulate duty drift into a `min_pulse_width` failure (§5.2); high drive relative to input capacitance, since the clock is the highest-activity net; and low delay *variation*, which is what OCV punishes hardest. Advanced-node trees are frequently **inverter-only** — an inverter pair's rise/fall imbalance cancels pairwise, whereas a buffer is two inverters inside one cell at a fixed internal ratio CTS cannot re-balance. The subset is marked (`is_clock_cell` and vendor attributes) and the CTS setup is an allow-list, not the complement of a `set_dont_use` ([Clock Tree Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md)). Scan and DFT cells follow the same attribute-is-the-interface rule ([DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md)).
 
 ---
 
@@ -593,7 +559,13 @@ Read it in the order that matters.
 
 ---
 
-## Numbers to memorize
+## How characterization finds a constraint
+
+A characterization run sweeps the separation between a data transition and a clock edge. Bracket a passing and a failing separation under a stated clock-to-Q or capture criterion, then refine the bracket. Repeat over the library’s slew and corner grid.
+
+**Try it.** With failure at 20 ps and pass at 60 ps, test 40 ps. If it passes, the boundary is between 20 and 40 ps for a monotone response. Inspect anomalous samples before trusting a binary search or interpolated table.
+
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -671,12 +643,22 @@ Total $= 31.0 + 50.0 = \mathbf{81.0}$ **ps**. (SPICE at the same two points: 31.
 
 ---
 
+## Design check
+
+Interpolate along one axis at each bounding point, then interpolate between those results on the other axis. Check the table indices, transition direction and units.
+
+**Read next**
+
+- [Synthesis and Optimization](01_Synthesis_and_Optimization.md) (which treats this library as its instruction set and cost model)
+- [STA](../06_Signoff/01_STA.md) (which reads these tables as the delay oracle behind every timing arc)
+- [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) (which places these cells and routes to the pins LEF declares)
+
 ## Cross-references
 
-- **Down the stack (what this consumes):** [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the device physics behind every table), [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the gate and flop topologies §1 packages and §5 characterizes), [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (latch-up, antenna, and implant layers motivating §1.4), [Memory_Circuits_and_Technologies](../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) (the §8 macros and their compiler-generated views).
-- **Up the stack (what consumes this):** [Synthesis_and_Optimization](01_Synthesis_and_Optimization.md) (mapping, sizing, and Vt swap are this library's degrees of freedom), [Constraints_SDC](02_Constraints_SDC.md) (`set_max_transition` authored against §3.3's table boundary), [Synthesis_Flow_and_QoR_Closure](04_Synthesis_Flow_and_QoR_Closure.md) (the flow consuming §6's corner set), [STA](../06_Signoff/01_STA.md) (the delay oracle of §3–§4, the arcs of §5, the derating of §6.3), [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md) (rows, pin access, and the LEF view), [Clock_Tree_Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) (§8's balanced-rise/fall subset), [Routing_and_Parasitic_Extraction](../05_Backend_Physical_Design/06_Routing_and_Parasitic_Extraction.md) (§6.1's RC corners and the networks CCS drives), [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (the GDS and CDL views), [Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) (the Verilog view and SDF annotation).
-- **Adjacent:** [Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (the multi-$V_t$ physics whose library cost §7 prices), [UPF_and_CPF_Power_Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) (isolation, level-shifter, and retention cells and the attributes that make them usable), [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md) (scan cells and their attributes).
-- **Section index:** [00_Index](00_Index.md).
+- **Down the stack (what this consumes):** [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the device physics behind every table), [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the gate and flop topologies §1 packages and §5 characterizes), [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (latch-up, antenna, and implant layers motivating §1.4), [Memory Circuits and Technologies](../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) (the §8 macros and their compiler-generated views).
+- **Up the stack (what consumes this):** [Synthesis and Optimization](01_Synthesis_and_Optimization.md) (mapping, sizing, and Vt swap are this library's degrees of freedom), [Constraints SDC](02_Constraints_SDC.md) (`set_max_transition` authored against §3.3's table boundary), [Synthesis Flow and QoR Closure](04_Synthesis_Flow_and_QoR_Closure.md) (the flow consuming §6's corner set), [STA](../06_Signoff/01_STA.md) (the delay oracle of §3–§4, the arcs of §5, the derating of §6.3), [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) (rows, pin access, and the LEF view), [Clock Tree Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) (§8's balanced-rise/fall subset), [Routing and Parasitic Extraction](../05_Backend_Physical_Design/06_Routing_and_Parasitic_Extraction.md) (§6.1's RC corners and the networks CCS drives), [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (the GDS and CDL views), [Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) (the Verilog view and SDF annotation).
+- **Adjacent:** [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (the multi-$V_t$ physics whose library cost §7 prices), [UPF and CPF Power Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) (isolation, level-shifter, and retention cells and the attributes that make them usable), [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) (scan cells and their attributes).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 
@@ -695,5 +677,3 @@ Total $= 31.0 + 50.0 = \mathbf{81.0}$ **ps**. (SPICE at the same two points: 31.
 ---
 
 ⬅ prev [02 · Constraints (SDC)](02_Constraints_SDC.md) · [Section Index](00_Index.md) · [Root Index](../Index.md) · next ➡ [04 · Synthesis Flow and QoR Closure](04_Synthesis_Flow_and_QoR_Closure.md)
-
-

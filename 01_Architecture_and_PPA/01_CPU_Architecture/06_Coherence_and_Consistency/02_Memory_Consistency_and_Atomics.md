@@ -1,18 +1,18 @@
 # Memory Consistency — Which Cross-Core Observations Are Legal?
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**Does coherence of two separate locations guarantee a reader sees a payload before its ready flag?**
+
 > **Atomic operations moved.** This page once carried them; they now have their own page per architecture — [Atomic Operations](04_Atomic_Operations.md) for the core, [System Atomics and Exclusive Access](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/04_System_Atomics_and_Exclusive_Access.md) for the fabric, [GPU Atomics and Synchronization](../../02_GPU_Architecture/02_Memory_System/03_GPU_Atomics_and_Synchronization.md) for the GPU. What stays here is the ordering model those pages assume.
 
-> **First-time reader orientation:** Coherence concerns copies of one address; memory consistency constrains the order in which cores may observe accesses to different addresses. Litmus tests are tiny concurrent programs used to expose which observations a model permits, and fences forbid selected reorderings.
+Coherence concerns copies of one address; memory consistency constrains the order in which cores may observe accesses to different addresses. Litmus tests are tiny concurrent programs used to expose which observations a model permits, and fences forbid selected reorderings.
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); instruction set architecture (ISA); reduced instruction set computer (RISC); out-of-order (OoO); reorder buffer (ROB); load-store queue (LSQ); input-output memory management unit (IOMMU);
-> quality of service (QoS); direct memory access (DMA); AXI Coherency Extensions (ACE); Coherent Hub Interface (CHI); Modified, Exclusive, Shared, Invalid (MESI).
-
-> **Prerequisites:** [Cache Coherence](01_Cache_Coherence.md) (single-writer/multiple-reader permissions), [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md) §9, and [Load-Store Unit](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md).
-> **Hands off to:** ISA/compiler synchronization rules, language memory models, and coherent fabrics. This page owns the hardware ordering contract and its microarchitectural consequences.
+> **Prerequisites** · [Cache Coherence](01_Cache_Coherence.md) (single-writer/multiple-reader permissions), [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md) §9, and [Load-Store Unit](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Coherence guarantees a sensible order for writes to one cache line. Consistency constrains the order in which operations to **different** addresses may become visible. A coherent machine can still allow outcomes that surprise a programmer expecting sequential execution.
 
@@ -62,16 +62,7 @@ For each load, the LSQ therefore needs an age, address-valid bit, byte mask, exe
 
 The producer executes `data=42; release flag=1`; the consumer executes `acquire load flag; load data`. Suppose `data` misses in the producer's cache while `flag` could hit. Without release tracking, `flag=1` can become observable first and the consumer can read old `data=0`.
 
-```wavedrom
-{ "signal": [
-  { "name": "P:data_store_retire", "wave": "01.0........" },
-  { "name": "P:data_ordered",      "wave": "0....1......" },
-  { "name": "P:release_flag",     "wave": "0.1..|.10..." },
-  { "name": "C:acquire_flag",     "wave": "0.......10.." },
-  { "name": "C:data_load",        "wave": "0.........10" },
-  { "name": "C:observed_data",    "wave": "x.........=.", "data": ["42"] }
-] }
-```
+![Concrete trace: publish data, then a flag timing](../../../figures/timing/031-memory-consistency-and-atomics.svg)
 
 The release store may allocate early, but its visibility permission remains blocked while the older `data` store's obligation is outstanding. When `data` reaches the required coherence ordering point, the tracker clears that bit and permits `flag` to become visible. On the consumer, seeing the acquire value can unblock younger loads; an implementation may execute them earlier only if it retains enough state to validate and replay them before retirement.
 
@@ -373,7 +364,6 @@ That separation is the only thing about atomics this page owns. Everything else 
 
 > **→ [Atomic Operations](04_Atomic_Operations.md)** is the core-side home. For the fabric side (global exclusive monitors, far atomics on the wire, PCIe and CXL), see [System Atomics and Exclusive Access](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/04_System_Atomics_and_Exclusive_Access.md); for the GPU side, [GPU Atomics and Synchronization](../../02_GPU_Architecture/02_Memory_System/03_GPU_Atomics_and_Synchronization.md).
 
-
 ## 10. Compiler and language boundary
 
 Hardware orders dynamic machine instructions. Languages define races and atomic semantics at source level; compilers map them to ISA operations. A hardware fence cannot repair a compiler that removed/reordered unsynchronized source accesses, and a compiler barrier alone cannot order hardware visibility.
@@ -425,7 +415,7 @@ Microarchitectural assertions:
 
 An average atomic latency is insufficient; report by line sharing and contention because one hot lock dominates tails.
 
-## 14. Numbers to remember
+## 14. Estimates and design rules
 
 - Coherence orders writes per line; consistency constrains observations across addresses.
 - Store buffering commonly relaxes store→load ordering to different addresses.
@@ -445,7 +435,6 @@ In the store-buffering test, both loads reading zero is possible if each load by
 
 Moved, with its full derivation and the sharding follow-up, to [Atomic Operations](04_Atomic_Operations.md).
 
-
 ### Problem 3 — fence cost
 
 A release operation waits for six older stores. Four are already globally ordered; two take 35 and 60 cycles in parallel. Incremental drain cost is about 60 cycles, not $6\times$ average store latency. The implementation should track outstanding obligations, not serialize every store anew.
@@ -458,6 +447,28 @@ HTM belongs to the ordering story because its commit instant is an ordering even
 
 > **→ [Atomic Operations §12](04_Atomic_Operations.md)**.
 
+## Design check
+
+Coherence orders each location separately. Use the memory model’s synchronization rules, such as a matching release and acquire on the flag, and test the observed payload.
+
+**Read next** · ISA/compiler synchronization rules, language memory models, and coherent fabrics. This page owns the hardware ordering contract and its microarchitectural consequences.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ACE | AXI Coherency Extensions |
+| CHI | Coherent Hub Interface |
+| CPU | central processing unit |
+| DMA | direct memory access |
+| IOMMU | input-output memory management unit |
+| ISA | instruction set architecture |
+| LSQ | load-store queue |
+| MESI | Modified, Exclusive, Shared, Invalid |
+| OoO | out-of-order |
+| QoS | quality of service |
+| RISC | reduced instruction set computer |
+| ROB | reorder buffer |
 
 ## Cross-references
 

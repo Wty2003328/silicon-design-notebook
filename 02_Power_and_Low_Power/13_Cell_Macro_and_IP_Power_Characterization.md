@@ -1,13 +1,17 @@
 # Cell, Macro, and IP Power Characterization — Manufacturing the Power Model Before Using It
 
-> **Prerequisites:** [Power Fundamentals](01_Power_Fundamentals.md) (energy and leakage physics), [Block Activity and Power](02_Block_Activity_and_Power.md) (event counts and annotation), [Standard-Cell Libraries and Timing Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (library views, timing arcs, PVT and interpolation), [Power Gating, Retention, and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) (switches and special cells).
-> **Hands off to:** [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (the instance-level power and PG-current inputs); [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (per-mode and per-rail costs); [Runtime Power Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (energy and time to change states).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Two cells drive equal loads at equal rates. Why can their internal energy differ?**
+
+> **Prerequisites** · [Power Fundamentals](01_Power_Fundamentals.md) (energy and leakage physics), [Block Activity and Power](02_Block_Activity_and_Power.md) (event counts and annotation), [Standard-Cell Libraries and Timing Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (library views, timing arcs, PVT and interpolation), [Power Gating, Retention, and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) (switches and special cells).
+
 >
 > All numbers in worked examples below are constructed teaching inputs, not measured ASAP7, SRAM, or commercial-IP data. Nominal-voltage characterization, post-layout prediction, and actual measured silicon power are three different evidence classes.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A gate-level power tool does not simulate every transistor. It maps switching events and loading to precomputed energies and leakage powers. A power-integrity tool needs to go further: it needs the timings and shapes of currents entering the power grid. Where do these numbers come from? From a separate experiment, library characterization, that precedes every design using that library.
 
@@ -523,6 +527,16 @@ Do not use a universal percentage accuracy claim for library or chip power. Set 
 7. **A power decrease after a Vt swap is not as large as predicted. What does characterization predict and what else matters?** Vt-dependent stable leakage and event energy may differ from a scalar ratio; resizing/buffering to recover timing, changed slew/load, clocking and activity can remove the anticipated saving. Compare same netlist activity first to isolate cell substitution, then closed design with equal functional throughput and timing constraints.
 
 8. **What is the minimum characterization benchmark suite?** Single inverter device-model/supply sign sanity; small gate with output-held input arcs; flop with output stable and active clock; level shifter/retention or power switch if used; macro steady/active/transition with actual enabled accesses; held-out slew/load and PVT; small multi-cell SPICE vs tool trace and integrated/peak current comparison where the model promises waveform support.
+
+## Design check
+
+Match input slews, transition direction, side-input state and characterization conventions. Compare the relevant library arcs before scaling by event count.
+
+**Read next**
+
+- [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (the instance-level power and PG-current inputs)
+- [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (per-mode and per-rail costs)
+- [Runtime Power Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (energy and time to change states)
 
 ## Cross-references
 

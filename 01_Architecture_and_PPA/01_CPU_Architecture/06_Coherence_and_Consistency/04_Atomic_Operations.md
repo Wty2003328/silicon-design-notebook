@@ -1,15 +1,16 @@
 # Atomic Operations — Making a Read-Modify-Write Indivisible, and Paying for It
 
-> **First-time reader orientation:** An *atomic* read-modify-write reads a memory location, computes a new value from it, and writes the result back with no other write to that location in between. It is the hardware primitive underneath every lock, every counter, every reference count, and every lock-free queue in production software. This page is about *where in the machine* that indivisibility is enforced, what enforcing it costs in latency and throughput, how three real instruction sets chose differently, and how to tell on silicon that atomics are the thing making your program slow.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** read-modify-write (RMW); atomic memory operation (AMO); compare-and-swap (CAS); load-reserved and store-conditional (LR/SC); load-store unit (LSU); load queue (LQ); store queue (SQ); reorder buffer (ROB); instruction set architecture (ISA); translation-lookaside buffer (TLB); page-table entry (PTE); miss-status holding register (MSHR); Modified, Exclusive, Shared, Invalid (MESI); last-level cache (LLC); error-correcting code (ECC); hardware transactional memory (HTM); Large System Extensions (LSE, Arm v8.1 atomics); Transactional Synchronization Extensions (TSX, Intel); Hardware Lock Elision (HLE); Restricted Transactional Memory (RTM); Transactional Memory Extension (TME, Arm); Coherent Hub Interface (CHI); AXI Coherency Extensions (ACE); performance monitoring unit (PMU); simultaneous multithreading (SMT); point of coherency (PoC); exclusives reservation granule (ERG); Compute Express Link (CXL); non-uniform memory access (NUMA); sequentially consistent (SC — note the collision with store-conditional; this page always writes "store-conditional" in full when the SC instruction is meant).
+**Can software assume a store-conditional succeeds if no other core wrote the word?**
 
-> **Prerequisites:** [Cache Coherence](01_Cache_Coherence.md) (single-writer/multiple-reader permission states, and what it costs to move a line between cores), [Memory Consistency and Atomic Operations](02_Memory_Consistency_and_Atomics.md) (fences, acquire/release, and why atomicity and ordering are different properties), [Load-Store Unit and Memory Ordering](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md) (load/store queues, store-to-load forwarding, speculative-load validation).
-> **Hands off to:** [System Atomics and Exclusive Access](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/04_System_Atomics_and_Exclusive_Access.md) (exclusive monitors physically inside an interconnect, ACE/CHI far-atomic transactions on the wire, PCIe AtomicOps, CXL), [GPU Atomics and Synchronization](../../02_GPU_Architecture/02_Memory_System/03_GPU_Atomics_and_Synchronization.md) (warp aggregation, L2-resident atomics, scoped synchronization), [ACE and CHI](03_ACE_and_CHI.md) (the transaction encodings a far atomic actually uses).
+An *atomic* read-modify-write reads a memory location, computes a new value from it, and writes the result back with no other write to that location in between. It is the hardware primitive underneath every lock, every counter, every reference count, and every lock-free queue in production software. This page is about *where in the machine* that indivisibility is enforced, what enforcing it costs in latency and throughput, how three real instruction sets chose differently, and how to tell on silicon that atomics are the thing making your program slow.
+
+> **Prerequisites** · [Cache Coherence](01_Cache_Coherence.md) (single-writer/multiple-reader permission states, and what it costs to move a line between cores), [Memory Consistency and Atomic Operations](02_Memory_Consistency_and_Atomics.md) (fences, acquire/release, and why atomicity and ordering are different properties), [Load-Store Unit and Memory Ordering](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md) (load/store queues, store-to-load forwarding, speculative-load validation).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Coherence gives you one value per address. Consistency gives you a legal set of cross-address observations. Neither of them lets one core increment a counter without another core losing an increment. That gap is what an atomic operation fills, and it is the single narrowest, hottest, most contended point in a shared-memory machine: a lock word touched by 64 cores is one 8-byte object that every one of those cores wants exclusively, forever.
 
@@ -506,21 +507,13 @@ Three properties of this module are the design, and the rest is plumbing. **Clea
 
 ### 6.7 Losing a reservation, cycle by cycle
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",            "wave": "p........." },
-  { "name": "hart0 uop",      "wave": "x3.4.x.5.x", "data": ["lr.w a", "addi", "sc.w a"] },
-  { "name": "resv_valid",     "wave": "0.1...0...", "node": "..a...c..." },
-  { "name": "resv_tag",       "wave": "x.=...x...", "data": ["tag of a"] },
-  { "name": "snoop_inval a",  "wave": "0....10...", "node": ".....b...." },
-  { "name": "sc_probe",       "wave": "0......10.", "node": ".......d.." },
-  { "name": "sc_hit",         "wave": "0........." },
-  { "name": "t1 result",      "wave": "x.......=.", "data": ["1 = fail"] }
- ],
- "edge": ["a~>b window of exposure", "b->c clear beats everything", "c~>d SC probes a dead reservation"],
- "head": {"text": "LR arms at cycle 2, a remote invalidate lands at cycle 5, the monitor clears at 6, the SC at 7 fails"}
-}
-```
+![LR arms at cycle 2, a remote invalidate lands at cycle 5, the monitor clears at 6, the SC at 7 fails](../../../figures/timing/032-atomic-operations.svg)
+
+LR arms at cycle 2, a remote invalidate lands at cycle 5, the monitor clears at 6, the SC at 7 fails
+
+- `a~>b` window of exposure
+- `b->c` clear beats everything
+- `c~>d` SC probes a dead reservation
 
 **Contract.** `resv_valid` is armed by a retiring LR and cleared by the first qualifying event; `sc_hit` is the combinational AND of validity, tag match, and context match, sampled when `sc_probe` asserts. The SC's architectural result is `0` if and only if `sc_hit` was true at the probe *and* the subsequent ownership acquisition committed.
 
@@ -779,20 +772,12 @@ $$
 
 **If the same core wins the line more than about 38 % of the time, keep the atomic near the core; below that, send it to the home.** Substituting $h\approx 1/N$ gives $N^\star = 1/0.375 \approx 2.7$: **at three or more active sharers, far atomics win.** That is a memorable, derivable number, and it matches what real implementations do — which is why Arm cores select near or far from the local coherence state, and why the heuristic must be in hardware: only the cache knows whether the line is currently yours.
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",              "wave": "p..............." },
-  {},
-  { "name": "near line owner",  "wave": "3....4....5.....", "data": ["C0 M", "C1 M", "C2 M"] },
-  { "name": "near op done",     "wave": "0..10...10...10.", "node": "...a....b....c.." },
-  {},
-  { "name": "far home pipe",    "wave": "3..4..5..x......", "data": ["C0", "C1", "C2"] },
-  { "name": "far op done",      "wave": "0.10.10.10......", "node": "..d..e..f......." }
- ],
- "edge": ["a~>b transfer sits inside the service time", "d~>e only the array turnaround sits inside it"],
- "head": {"text": "Three atomics to one address, schematic: near-core serializes on line transfer, the home serializes on its own RMW pipeline"}
-}
-```
+![Three atomics to one address, schematic: near-core serializes on line transfer, the home serializes on its own RMW pipeline](../../../figures/timing/033-atomic-operations.svg)
+
+Three atomics to one address, schematic: near-core serializes on line transfer, the home serializes on its own RMW pipeline
+
+- `a~>b` transfer sits inside the service time
+- `d~>e` only the array turnaround sits inside it
 
 **Contract.** Both rows show the same three atomics from cores C0, C1, C2 to one address. The `op done` rows mark the instants at which each operation becomes globally performed; the spacing between marks *is* the service time $S$.
 
@@ -1060,7 +1045,7 @@ Litmus-test tooling closes the loop on the ordering side: `herd7` and `litmus7` 
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1126,13 +1111,57 @@ The diagnostic that separates them is the SC failure-cause histogram of §13.1: 
 
 ---
 
+## Design check
+
+A reservation can be lost for other permitted reasons. Test the returned status and retry using the architecture’s progress rules.
+
+**Read next**
+
+- [System Atomics and Exclusive Access](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/04_System_Atomics_and_Exclusive_Access.md) (exclusive monitors physically inside an interconnect, ACE/CHI far-atomic transactions on the wire, PCIe AtomicOps, CXL)
+- [GPU Atomics and Synchronization](../../02_GPU_Architecture/02_Memory_System/03_GPU_Atomics_and_Synchronization.md) (warp aggregation, L2-resident atomics, scoped synchronization)
+- [ACE and CHI](03_ACE_and_CHI.md) (the transaction encodings a far atomic actually uses)
+
+### Abbreviations
+
+- read-modify-write (RMW)
+- atomic memory operation (AMO)
+- compare-and-swap (CAS)
+- load-reserved and store-conditional (LR/SC)
+- load-store unit (LSU)
+- load queue (LQ)
+- store queue (SQ)
+- reorder buffer (ROB)
+- instruction set architecture (ISA)
+- translation-lookaside buffer (TLB)
+- page-table entry (PTE)
+- miss-status holding register (MSHR)
+- Modified, Exclusive, Shared, Invalid (MESI)
+- last-level cache (LLC)
+- error-correcting code (ECC)
+- hardware transactional memory (HTM)
+- Large System Extensions (LSE, Arm v8.1 atomics)
+- Transactional Synchronization Extensions (TSX, Intel)
+- Hardware Lock Elision (HLE)
+- Restricted Transactional Memory (RTM)
+- Transactional Memory Extension (TME, Arm)
+- Coherent Hub Interface (CHI)
+- AXI Coherency Extensions (ACE)
+- performance monitoring unit (PMU)
+- simultaneous multithreading (SMT)
+- point of coherency (PoC)
+- exclusives reservation granule (ERG)
+- Compute Express Link (CXL)
+- non-uniform memory access (NUMA)
+- sequentially consistent (SC — note the collision with store-conditional
+- this page always writes "store-conditional" in full when the SC instruction is meant)
+
 ## Cross-references
 
 - **Down the stack (what this consumes):** [Cache Coherence](01_Cache_Coherence.md) supplies the exclusive-ownership mechanism every serialization scheme is built on, and the invalidations the reservation monitor listens to; [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) supplies the L1 read-modify-write datapath, the line lock, and the ECC regeneration path; [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) and [Page Walkers, IOMMUs, and Virtualization](../05_Virtual_Memory/02_Page_Walkers_IOMMUs_and_Virtualization.md) supply the translation and dirty-bit update that must complete before any memory effect.
 - **Alongside (the same core, different contract):** [Memory Consistency and Atomic Operations](02_Memory_Consistency_and_Atomics.md) owns the cross-address ordering model and the fence ledger this page's acquire/release qualifiers reuse; [Load-Store Unit and Memory Ordering](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md) owns the load and store queues, forwarding, and speculative-load validation; [Retirement, Recovery, and Precise State](../03_Out_of_Order_Backend/03_Retirement_Recovery_and_Precise_State.md) owns the speculate/validate/recover discipline that §12's transactions generalize; [RISC-V ISA](../01_Core_Foundations/02_RISC_V_ISA.md) owns the base instruction encodings the A, Zacas, Zabha, and Zawrs extensions attach to.
 - **Up the stack (what consumes this):** [System Atomics and Exclusive Access](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/04_System_Atomics_and_Exclusive_Access.md) owns everything past the request port — global exclusive monitors inside an interconnect, far-atomic transactions on the wire, PCIe AtomicOps, and CXL; [ACE and CHI](03_ACE_and_CHI.md) owns the transaction encodings a far atomic actually uses; [GPU Atomics and Synchronization](../../02_GPU_Architecture/02_Memory_System/03_GPU_Atomics_and_Synchronization.md) owns the same problem where the answer is always near-memory and the aggregation happens in the warp.
 - **Methodology:** [Assertions and Coverage](../../../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md) and [Formal Verification](../../../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) for §14; [gem5](../08_Simulation/01_gem5.md) for sweeping the §11.2 crossover on your own configuration.
-- **Section index:** [00_Index](00_Index.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

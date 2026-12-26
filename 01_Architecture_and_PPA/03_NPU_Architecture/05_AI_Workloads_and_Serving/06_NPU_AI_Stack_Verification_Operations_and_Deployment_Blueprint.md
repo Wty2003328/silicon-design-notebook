@@ -1,5 +1,9 @@
 # NPU AI-Stack Verification, Operations, and Deployment Blueprint
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**A new executable is fast and numerically accurate but occasionally never completes. How do you qualify it?**
+
 ```mermaid
 flowchart TD
     IR["source graph → transformed IR"] --> CMD["target-command functional model"]
@@ -12,9 +16,7 @@ flowchart TD
     PROD -. "first divergence" .-> IR
 ```
 
-> **Abbreviation key:** neural processing unit (NPU); artificial intelligence (AI); intermediate representation (IR); key-value (KV) cache; service-level objective (SLO); time to first token (TTFT); time per output token (TPOT); direct memory access (DMA); error-correcting code (ECC).
-
-## 0. Purpose and design ideology
+## 0. Design goals and constraints
 
 This chapter makes an NPU stack deployable and diagnosable. The design ideology is **treat compiler output as a safety-critical executable contract and validate the whole model-to-command chain**. NPU specialization increases the risk that an unsupported shape, stale capability description, numerical conversion, or buffer schedule escapes ordinary tests.
 
@@ -129,5 +131,23 @@ Bring up offline compiler/reference, device command smoke, one operator/profile,
 ← [NPU Serving Engine](05_NPU_Serving_Engine_Scheduler_and_State_Implementation_Blueprint.md) · [NPU AI Index](00_Index.md)
 
 ---
+
+## Design check
+
+Inject delayed DMA and resource pressure. Require progress under stated service assumptions, bounded recovery and a way to identify or retire outstanding work.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| DMA | direct memory access |
+| ECC | error-correcting code |
+| IR | intermediate representation |
+| KV cache | key-value cache |
+| NPU | neural processing unit |
+| SLO | service-level objective |
+| TPOT | time per output token |
+| TTFT | time to first token |
 
 ⬅ prev [NPU Serving-Engine, Scheduler, and State Implementation Blueprint](05_NPU_Serving_Engine_Scheduler_and_State_Implementation_Blueprint.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md)

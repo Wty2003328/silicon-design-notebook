@@ -1,17 +1,16 @@
 # Tensor Tiling and Data Movement — The Neural Processing Unit (NPU) Compiler–Memory Contract
 
-> **First-time reader orientation:** A tensor is a multidimensional array. Tiling divides a large operation into blocks that fit the NPU’s local scratchpad memories. A legal tile must fit inputs, weights, partial sums, metadata, and buffering while keeping enough processing elements busy. Performance comes from reducing expensive movement and overlapping transfers with computation.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** register file (RF); static random-access memory (SRAM); high-bandwidth memory (HBM); double data rate (DDR); network on chip (NoC);
-> direct memory access (DMA); processing element (PE); multiply-accumulate (MAC); general matrix multiplication (GEMM); 8-bit integer (INT8);
-> kibibyte (KiB); mebibyte (MiB).
+**Will two input buffers of 24 KiB each and a 20 KiB accumulator fit in a 64 KiB scratchpad?**
 
-> **Prerequisites:** [NPU Accelerators](../01_Compute_Dataflows/01_NPU_Accelerators.md), [Systolic, Spatial, and Vector Dataflows](../01_Compute_Dataflows/02_Systolic_Spatial_and_Vector_Dataflows.md), and [HBM](../../02_GPU_Architecture/02_Memory_System/02_HBM_and_Advanced_Memory_Systems.md).
-> **Hands off to:** compiler mapping/search, scratchpad controllers, NoC scheduling, and host command execution. This page owns loop blocking and data-movement accounting.
+A tensor is a multidimensional array. Tiling divides a large operation into blocks that fit the NPU’s local scratchpad memories. A legal tile must fit inputs, weights, partial sums, metadata, and buffering while keeping enough processing elements busy. Performance comes from reducing expensive movement and overlapping transfers with computation.
+
+> **Prerequisites** · [NPU Accelerators](../01_Compute_Dataflows/01_NPU_Accelerators.md), [Systolic, Spatial, and Vector Dataflows](../01_Compute_Dataflows/02_Systolic_Spatial_and_Vector_Dataflows.md), and [HBM](../../02_GPU_Architecture/02_Memory_System/02_HBM_and_Advanced_Memory_Systems.md).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Moving an operand from HBM can cost orders of magnitude more energy than using it in a MAC. Tiling keeps a working subset in each on-chip level long enough to reuse it, but every larger tile consumes capacity and can reduce parallelism or double buffering.
 
@@ -346,7 +345,13 @@ Counters:
 - fusion bytes saved versus tile-size loss;
 - layout conversion traffic.
 
-## 13. Numbers to remember
+## How a compiler chooses a tile
+
+Enumerate candidate tile sizes. Reject candidates that violate alignment or exceed live storage. For each survivor, estimate compute cycles and transfer cycles. With perfect overlap the larger term bounds the steady interval. Without overlap the terms add.
+
+**Try it.** A tile taking 80 compute cycles and 120 transfer cycles has a lower bound of 120 cycles. Another takes 100 and 90. For equal useful work the latter wins under full overlap. Verify the assumption with DMA and compute timestamps including boundary tiles.
+
+## 13. Estimates and design rules
 
 - A mapping specifies loop factors/order/space at every memory and compute level.
 - Double-buffer capacity includes two input tiles, accumulators, metadata, padding, and alignment.
@@ -374,6 +379,29 @@ That tile performs $2M_tN_tK_t=2{,}097{,}152$ operations. Reading each INT8 inpu
 ### Problem 3 — fusion trade
 
 Fusion saves a 64 MiB intermediate write and read (128 MiB), but combined live state forces tiles that add 20 MiB of input reload. Net traffic saving is 108 MiB; then verify utilization and numerical/order effects.
+
+## Design check
+
+The live set is 68 KiB before alignment. Shrink a tile, shorten an overlap or move state. Recount live buffers after changing the schedule.
+
+**Read next** · compiler mapping/search, scratchpad controllers, NoC scheduling, and host command execution. This page owns loop blocking and data-movement accounting.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| DDR | double data rate |
+| DMA | direct memory access |
+| GEMM | general matrix multiplication |
+| HBM | high-bandwidth memory |
+| INT8 | 8-bit integer |
+| KiB | kibibyte |
+| MAC | multiply-accumulate |
+| MiB | mebibyte |
+| NoC | network on chip |
+| PE | processing element |
+| RF | register file |
+| SRAM | static random-access memory |
 
 ## Cross-references
 

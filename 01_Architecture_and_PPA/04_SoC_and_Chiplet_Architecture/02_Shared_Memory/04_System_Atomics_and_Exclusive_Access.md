@@ -1,15 +1,16 @@
 # System Atomics and Exclusive Access — Where the Serialization Point Lives When It Is Not in a Core
 
-> **First-time reader orientation:** A core's atomic instruction is a promise that a read and a write of one location cannot be pulled apart by anybody else. On a single core with a single cache, the core keeps that promise by itself. On a real system on chip (SoC) the promise has to be kept by the *fabric*, because the "anybody else" includes a second cluster, a graphics processing unit (GPU), three direct memory access (DMA) engines, a Peripheral Component Interconnect Express (PCIe) endpoint, and possibly a second die. This page is about the hardware outside the core that keeps the promise: exclusive monitors, atomic transactions on the wire, the home node's arithmetic unit, and the several ways all of that is silently broken during integration.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** read-modify-write (RMW); system on chip (SoC); central processing unit (CPU); graphics processing unit (GPU); digital signal processor (DSP); direct memory access (DMA); load-store unit (LSU); instruction set architecture (ISA); Advanced Microcontroller Bus Architecture (AMBA); Advanced eXtensible Interface (AXI); Coherent Hub Interface (CHI); AXI Coherency Extensions (ACE); request node (RN); request node, coherent (RN-F); request node, I/O coherent (RN-I); home node (HN); slave node (SN); system level cache (SLC); point of coherency (PoC); point of serialization (PoS); level-one cache (L1); unique dirty (UD); shared dirty (SD); direct cache transfer (DCT); load exclusive register (LDXR); store exclusive register (STXR); load reserved (LR); store conditional (SC); compare and swap (CAS); atomic memory operation (AMO); Large System Extensions (LSE); Peripheral Component Interconnect Express (PCIe); transaction layer packet (TLP); root complex (RC); unsupported request (UR); completer abort (CA); access control services (ACS); address translation services (ATS); address translation cache (ATC); Compute Express Link (CXL); host-managed device memory (HDM); back-invalidate (BI); Universal Chiplet Interconnect Express (UCIe); die-to-die (D2D); input-output memory management unit (IOMMU); system memory management unit (SMMU); error-correcting code (ECC); quality of service (QoS); network on chip (NoC); dynamic random-access memory (DRAM); static random-access memory (SRAM); operating system (OS); register-transfer level (RTL); SystemVerilog assertion (SVA); verification IP (VIP); physical address (PA); virtual address (VA); input-output virtual address (IOVA); nanosecond (ns); microsecond (µs); byte (B); kilobyte (KB).
+**A second master writes between an exclusive read and write. What tells the first master to retry?**
 
-> **Prerequisites:** [01 · Cache Coherence](../../01_CPU_Architecture/06_Coherence_and_Consistency/01_Cache_Coherence.md) (what a snoop is, why a store must acquire a line uniquely, and what "the point of coherency" means — every mechanism here is built on the fact that some agent already orders all accesses to a line), [03 · ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (the home node, the directory, the request/response/snoop/data channel split, and direct cache transfer — this page uses those as building blocks and does not re-derive them), [01 · AHB, AXI, and APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) (the five AXI channels, the `AxID` ordering rules, and what a response code is), [02 · AMBA Family Signals and Low Power Interfaces](../03_Transaction_Protocols/02_AMBA_Family_Signals_and_Low_Power_Interfaces.md) (the bare encodings this page reasons about: `AxLOCK` values, the `AWATOP[5:0]` field layout, and the `RRESP`/`BRESP` response codes — reference them there, understand them here).
-> **Hands off to:** [04 · Atomic Operations](../../01_CPU_Architecture/06_Coherence_and_Consistency/04_Atomic_Operations.md) (the core side of the same story: the ISA instructions, the LSU entry, the local reservation monitor as a microarchitectural structure, acquire/release qualifiers, and hardware transactional memory — this page deliberately stops at the core's port), [04 · PCIe Protocol Deep Dive](../05_IO_and_Chiplets/04_PCIe_Protocol_Deep_Dive.md) (the transaction-layer packet formats and completion rules that §11 here depends on), [02 · Chiplets, CXL, and Die-to-Die](../05_IO_and_Chiplets/02_Chiplets_CXL_and_Die_to_Die.md) (the link-layer and packaging costs that §12 here converts into atomic latency), [01 · QoS, Ordering, and IO Coherence](../05_IO_and_Chiplets/01_QoS_Ordering_and_IO_Coherence.md) (the service contract an atomic-heavy agent consumes).
+A core's atomic instruction is a promise that a read and a write of one location cannot be pulled apart by anybody else. On a single core with a single cache, the core keeps that promise by itself. On a real system on chip (SoC) the promise has to be kept by the *fabric*, because the "anybody else" includes a second cluster, a graphics processing unit (GPU), three direct memory access (DMA) engines, a Peripheral Component Interconnect Express (PCIe) endpoint, and possibly a second die. This page is about the hardware outside the core that keeps the promise: exclusive monitors, atomic transactions on the wire, the home node's arithmetic unit, and the several ways all of that is silently broken during integration.
+
+> **Prerequisites** · [01 · Cache Coherence](../../01_CPU_Architecture/06_Coherence_and_Consistency/01_Cache_Coherence.md) (what a snoop is, why a store must acquire a line uniquely, and what "the point of coherency" means — every mechanism here is built on the fact that some agent already orders all accesses to a line), [03 · ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (the home node, the directory, the request/response/snoop/data channel split, and direct cache transfer — this page uses those as building blocks and does not re-derive them), [01 · AHB, AXI, and APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) (the five AXI channels, the `AxID` ordering rules, and what a response code is), [02 · AMBA Family Signals and Low Power Interfaces](../03_Transaction_Protocols/02_AMBA_Family_Signals_and_Low_Power_Interfaces.md) (the bare encodings this page reasons about: `AxLOCK` values, the `AWATOP[5:0]` field layout, and the `RRESP`/`BRESP` response codes — reference them there, understand them here).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Every synchronization primitive a programmer has ever used — a mutex, a reference count, a lock-free queue, a semaphore, an epoch counter, a `std::atomic<int>++` — reduces to one hardware requirement: **there must exist a point in the machine at which the read and the write of a single location cannot be separated by another agent's write to that location.** That point is called the *point of serialization*. On a modern SoC it is almost never inside the core that issued the instruction. It is inside the interconnect, or inside the system level cache, or inside a memory controller, or on the other side of a die-to-die link. The instruction is the request; the guarantee is somebody else's hardware.
 
@@ -426,18 +427,13 @@ The architecture instead makes the guarantee conditional on the *shape of the so
 
 That is exactly why libc and compilers must emit one specific loop shape, and why an "improved" loop with a load, a function call, or a debug printf between the exclusive load and the exclusive store can spin forever on real silicon while passing every functional test on a simulator whose monitor is exact. If you write a reference model for verification, **make its monitor deliberately imprecise** — clear on all snoops, clear on a random 1-in-1000 timer — or your model will validate loops that real hardware livelocks on. The core-side rules for what a constrained sequence may contain belong to [04 · Atomic Operations](../../01_CPU_Architecture/06_Coherence_and_Consistency/04_Atomic_Operations.md).
 
-```wavedrom
-{ "signal": [
-  { "name": "fabric clk",        "wave": "p........." },
-  { "name": "core op",           "wave": "x3.x....4x", "data": ["LDXR X", "STXR X"], "node": ".a......d." },
-  { "name": "monitor.valid",     "wave": "0.1...0...", "node": "..b...c..." },
-  { "name": "SNP SnpUnique X",   "wave": "0.....10..", "node": "......e..." },
-  { "name": "STXR status",       "wave": "x........5", "data": ["FAIL = 1"] }
- ],
- "edge": ["a~>b reservation set", "e~>c peer write clears it", "c~>d SC checks, finds invalid"],
- "head": {"text": "a peer's write between LDXR and STXR fails the store-exclusive"}
-}
-```
+![a peer's write between LDXR and STXR fails the store-exclusive](../../../figures/timing/049-system-atomics-and-exclusive-access.svg)
+
+a peer's write between LDXR and STXR fails the store-exclusive
+
+- `a~>b` reservation set
+- `e~>c` peer write clears it
+- `c~>d` SC checks, finds invalid
 
 **Contract of the figure.** The monitor is a *level*, not an event: it is set by the exclusive load and can be torn down at any moment before the exclusive store samples it. **One concrete trace.** Core A executes `LDXR X` and the monitor goes valid at cycle 2; four cycles later core B's store to the same line drives `SnpUnique(X)` into A's snoop port; the snoop clears the monitor at cycle 6; A's `STXR` at cycle 8 samples an invalid monitor, performs **no** memory write, and returns 1 so the software loop retries. **The trade-off.** Replace the `SnpUnique` with a `SnpShared` from a mere *reader* and a design that clears on all snoops fails identically — row 2 of §4.1's table, a spurious failure caused by a harmless observer. Now scale it: under $N$ cores hammering one granule, every core's exclusive load produces snoops that clear everyone else's monitor and no store ever succeeds. That is livelock produced entirely by the mechanism, with no software bug anywhere, and §6 puts numbers on it.
 
@@ -577,23 +573,9 @@ flowchart TB
 
 ### 7.3 What the wire carries
 
-```wavedrom
-{ "signal": [
-  { "name": "ACLK",    "wave": "p..........." },
-  { "name": "AWVALID", "wave": "010........." },
-  { "name": "AWATOP",  "wave": "x2x.........", "data": ["AtomicLoad ADD"] },
-  { "name": "AWID",    "wave": "x2x.........", "data": ["0x7"] },
-  { "name": "WVALID",  "wave": "0.10........" },
-  { "name": "WDATA",   "wave": "x.2x........", "data": ["operand = +1"] },
-  { "name": "RVALID",  "wave": "0.....10...." },
-  { "name": "RID",     "wave": "x.....2x....", "data": ["0x7"] },
-  { "name": "RDATA",   "wave": "x.....3x....", "data": ["original value"] },
-  { "name": "BVALID",  "wave": "0.......10.." },
-  { "name": "BID",     "wave": "x.......2x..", "data": ["0x7"] }
- ],
- "head": { "text": "AtomicLoad ADD: one write-channel request produces BOTH an R response and a B response, sharing one ID" }
-}
-```
+![AtomicLoad ADD: one write-channel request produces BOTH an R response and a B response, sharing one ID](../../../figures/timing/050-system-atomics-and-exclusive-access.svg)
+
+AtomicLoad ADD: one write-channel request produces BOTH an R response and a B response, sharing one ID
 
 **Contract of the figure.** An atomic transaction is issued entirely on the *write* channels and generates a response on **both** the read-data channel and the write-response channel, with `RID` and `BID` equal to the issuing `AWID`. Nothing orders `R` against `B`. **One concrete trace.** The master issues at cycle 1 and presents the operand at cycle 2; the target adds 1 to the location; the pre-increment value returns at cycle 6 on `R`; completion is confirmed at cycle 8 on `B`. The master's transaction is retired only when it has collected both. **The trade-off, and the integration hazard.** An ordinary AXI component assumes the `R` channel is driven only by transactions accepted on `AR`. An interconnect, register slice, or reorder buffer that allocates `R`-channel resources purely from `AR` traffic will have *nothing allocated* for an atomic's read response, and the `R` channel stalls — permanently, because the thing that would free the resource is the response that cannot be sent. This is why atomics are an explicitly declared *property* rather than something a master may start driving, and it is §10's subject.
 
@@ -1146,7 +1128,7 @@ The last assertion's consequent is a *parameter*, not a temporal expression, and
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1201,11 +1183,89 @@ The last assertion's consequent is a *parameter*, not a temporal expression, and
 
 ---
 
+## Design check
+
+Check the exclusive response and verify that a failed attempt leaves the target unchanged under the chosen protocol. Exercise competing masters at the same monitored location.
+
+**Read next**
+
+- [04 · Atomic Operations](../../01_CPU_Architecture/06_Coherence_and_Consistency/04_Atomic_Operations.md) (the core side of the same story: the ISA instructions, the LSU entry, the local reservation monitor as a microarchitectural structure, acquire/release qualifiers, and hardware transactional memory — this page deliberately stops at the core's port)
+- [04 · PCIe Protocol Deep Dive](../05_IO_and_Chiplets/04_PCIe_Protocol_Deep_Dive.md) (the transaction-layer packet formats and completion rules that §11 here depends on)
+- [02 · Chiplets, CXL, and Die-to-Die](../05_IO_and_Chiplets/02_Chiplets_CXL_and_Die_to_Die.md) (the link-layer and packaging costs that §12 here converts into atomic latency)
+- [01 · QoS, Ordering, and IO Coherence](../05_IO_and_Chiplets/01_QoS_Ordering_and_IO_Coherence.md) (the service contract an atomic-heavy agent consumes)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ACE | AXI Coherency Extensions |
+| ACS | access control services |
+| AMBA | Advanced Microcontroller Bus Architecture |
+| AMO | atomic memory operation |
+| ATC | address translation cache |
+| ATS | address translation services |
+| AXI | Advanced eXtensible Interface |
+| B | byte |
+| BI | back-invalidate |
+| CA | completer abort |
+| CAS | compare and swap |
+| CHI | Coherent Hub Interface |
+| CPU | central processing unit |
+| CXL | Compute Express Link |
+| D2D | die-to-die |
+| DCT | direct cache transfer |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| DSP | digital signal processor |
+| ECC | error-correcting code |
+| GPU | graphics processing unit |
+| HDM | host-managed device memory |
+| HN | home node |
+| IOMMU | input-output memory management unit |
+| IOVA | input-output virtual address |
+| ISA | instruction set architecture |
+| KB | kilobyte |
+| L1 | level-one cache |
+| LDXR | load exclusive register |
+| LR | load reserved |
+| LSE | Large System Extensions |
+| LSU | load-store unit |
+| NoC | network on chip |
+| ns | nanosecond |
+| OS | operating system |
+| PA | physical address |
+| PCIe | Peripheral Component Interconnect Express |
+| PoC | point of coherency |
+| PoS | point of serialization |
+| QoS | quality of service |
+| RC | root complex |
+| RMW | read-modify-write |
+| RN | request node |
+| RN-F | request node, coherent |
+| RN-I | request node, I/O coherent |
+| RTL | register-transfer level |
+| SC | store conditional |
+| SD | shared dirty |
+| SLC | system level cache |
+| SMMU | system memory management unit |
+| SN | slave node |
+| SoC | system on chip |
+| SRAM | static random-access memory |
+| STXR | store exclusive register |
+| SVA | SystemVerilog assertion |
+| TLP | transaction layer packet |
+| UCIe | Universal Chiplet Interconnect Express |
+| UD | unique dirty |
+| UR | unsupported request |
+| VA | virtual address |
+| VIP | verification IP |
+| µs | microsecond |
+
 ## Cross-references
 
 - **Down the stack — what this page consumes:** [01 · Cache Coherence](../../01_CPU_Architecture/06_Coherence_and_Consistency/01_Cache_Coherence.md) (the snoop that clears a local monitor for free, §3.1), [03 · ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (the home node, directory state, and direct cache transfer that §8's arithmetic prices), [01 · AHB, AXI, and APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) (the channel structure and `AxID` ordering that §10's rules constrain), [02 · AMBA Family Signals and Low Power Interfaces](../03_Transaction_Protocols/02_AMBA_Family_Signals_and_Low_Power_Interfaces.md) (the `AxLOCK`, `AWATOP[5:0]`, and response encodings this page reasons about but does not reproduce), [03 · Router Microarchitecture](../04_On_Chip_Networks/03_Router_Microarchitecture.md) (where the per-hop latency in $t_{\text{rt}}$ comes from), [02 · Routing, Flow Control, and Deadlock](../04_On_Chip_Networks/02_Routing_Flow_Control_and_Deadlock.md) (the general form of §2.1's bus-lock deadlock and §10.1's response deadlock).
 - **Up the stack — what consumes this page:** [04 · Atomic Operations](../../01_CPU_Architecture/06_Coherence_and_Consistency/04_Atomic_Operations.md) (the core side: which instruction to emit, the LSU entry, the reservation as a microarchitectural structure, ordering qualifiers, and transactional memory), [02 · Memory Consistency and Atomics](../../01_CPU_Architecture/06_Coherence_and_Consistency/02_Memory_Consistency_and_Atomics.md) (the consistency model within which §10's ordering obligations are expressed), [04 · PCIe Protocol Deep Dive](../05_IO_and_Chiplets/04_PCIe_Protocol_Deep_Dive.md) (the packet and completion machinery behind §11), [02 · Chiplets, CXL, and Die-to-Die](../05_IO_and_Chiplets/02_Chiplets_CXL_and_Die_to_Die.md) (the link budget behind §12), [01 · QoS, Ordering, and IO Coherence](../05_IO_and_Chiplets/01_QoS_Ordering_and_IO_Coherence.md) (the service contract an atomic-heavy agent depends on), [02 · Page Walkers, IOMMUs, and Virtualization](../../01_CPU_Architecture/05_Virtual_Memory/02_Page_Walkers_IOMMUs_and_Virtualization.md) (the translation machinery behind §13.1), [03 · Memory Scheduling and Address Mapping](03_Memory_Scheduling_and_Address_Mapping.md) (the interleave function that decides which home slice, and therefore which monitor, an address reaches), [01 · DDR Controller](01_DDR_Controller.md) (the scrub engine of §1.1 and §4.4 lives here), [03 · Tapeout and Post-Silicon Bringup](../../../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (where §3.5's address-map sweep belongs), [12 · Formal Verification](../../../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) and [11 · Verification Planning and Coverage Closure](../../../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md) (how §14.3's plan is executed).
-- **Section index:** [00_Index](00_Index.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

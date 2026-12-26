@@ -1,5 +1,9 @@
 # Architectural and RTL Power Modeling — Building, Fitting, and Debugging a Defensible Model
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A fitted power model scores well on random samples but fails on a new workload. What split would you try?**
+
 > Prerequisites: [Power Fundamentals](01_Power_Fundamentals.md), [Block Activity and Power](02_Block_Activity_and_Power.md), [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md), [Full-Chip Modeling](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md).
 > Scope: the model engineering between a workload/performance simulator and an electrical reference. Activity annotation, library characterization, gate-level analysis, PDN analysis, and silicon measurement supply independent references and constraints. Numerical examples are synthetic unless explicitly attributed.
 
@@ -267,15 +271,7 @@ Keep in-core cache/LSU (load/store unit) behavior. Freeze binary, address stream
 
 Compare the first mismatch in the boundary traces, then grants, enables, replays and busy counters. Identical response *rules* are weaker than identical accepted-handshake traces: different arrival schedules can change response order legitimately. Exact replay is possible only for causally compatible requests; never return an unaccepted ID. If A diverges, the model, state, event definition or harness is already different. If A matches but B diverges, investigate timing/flow-control integration. If both models shift similarly from A to B, that may be a memory effect not a simulator bug. If the ALU-only control diverges, inspect global initialization, timebase and scope first.
 
-```wavedrom
-{ "signal": [
-    { "name": "cycle", "wave": "p........" },
-    { "name": "A: response ID0", "wave": "0...10..." },
-    { "name": "A: response ID1", "wave": "0.....10." },
-    { "name": "B: response ID0", "wave": "0.....10." },
-    { "name": "B: response ID1", "wave": "0.....10." }
-]}
-```
+![Controlled 2 × 2 memory experiment timing](../figures/timing/086-architectural-and-rtl-power-modelin.svg)
 
 This schematic timing example assumes two legal response paths; one single-beat single-port interface could not accept both simultaneously. Equal total transfers can coexist with different residency and synchronized bank fills. A count-only model predicts equal refill energy, but ignores longer outstanding time and overlap. Separate busy/residency energy, and for actual transient droop use spatial/time-resolved current and the electrical grid. Average SAIF or total bytes cannot reconstruct the instant of peak demand.
 
@@ -301,7 +297,6 @@ $$
 Check that the reads and refill meanings match, clocks and duration are correct, and RTL proxy still fits its electrical reference. If weights differ, compare both using a common interpretable set only for mapped features; report unmappable features. Refitting C weights to equal these particular watts could mask incorrect time and traffic, and hurt a future memory configuration.
 
 **Debug order:** functional/ROI integrity → useful work and elapsed time → counter meanings and counts → environment and first divergence → energy reconstruction with common mapped weights → coefficient or missing-feature repair.
-
 
 ## 6. Fitting coefficients: infer only what your experiment identifies
 
@@ -573,7 +568,13 @@ A weekly pre-silicon power modeling deliverable includes per-block budget vs mea
 
 Important open problems include informative workload selection when electrical labels are expensive; transferable semantic features across microarchitecture revisions; power proxies with both temporal and spatial fidelity; closed-loop electrical/thermal/timing feedback; on-chip measurement and instrumentation cost/security. An accurate average estimator is not automatically a time-series, droop, or timing prediction model. Performance of a trained proxy must be reported relative to its reference, workload split and scope. A fast architecture model is valuable when it enables the right decision earlier, not because its training statistic looks good.
 
-## Numbers to remember
+## How a power estimator fits coefficients
+
+Arrange one row per measurement window and one column per event count. Fit the coefficients to energy by minimizing squared residuals. If fitting power, normalize counts by time. Include a baseline term with consistent units.
+
+**Try it.** If two features always occur together, only their combined cost is identifiable. A low training error cannot separate them. Add a workload where the counts diverge, then compare held-out residuals by mode.
+
+## Estimates and design rules
 
 | Quantity | Interpretation |
 |---|---|
@@ -583,6 +584,10 @@ Important open problems include informative workload selection when electrical l
 | event rate × event energy | watts |
 | fixed work | compare time, energy and watts independently |
 | model accuracy | define label, scope, PVT, sample split and statistic |
+
+## Design check
+
+Hold out whole workloads or phases. Inspect residuals by operating point and activity class so adjacent windows cannot leak into both training and evaluation.
 
 ## Cross-references
 

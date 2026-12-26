@@ -1,18 +1,16 @@
 # GPU Atomics and Synchronization — Serializing Millions of Threads Without Serializing the Machine
 
-> **First-time reader orientation:** An *atomic* operation reads a memory location, changes it, and writes it back as one indivisible step, so that two threads doing it concurrently cannot lose an update. On a CPU that is a rare event contended by a handful of cores. On a GPU, one instruction can launch 32 atomics at the same address in one cycle, and one kernel can launch millions. Every mechanism on this page — where the read-modify-write physically executes, how the hardware serializes lanes that collide, why non-returning atomics are cheaper, why the classic spin lock hangs — exists because that changes the *arithmetic*, not because the *semantics* changed.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); streaming multiprocessor (SM); single instruction, multiple threads (SIMT); cooperative thread array (CTA, one thread block); independent thread scheduling (ITS); arithmetic logic unit (ALU); load/store unit (LSU); address generation unit (AGU); read-modify-write (RMW); compare-and-swap (CAS); level-one cache (L1); level-two cache (L2); last-level cache (LLC); network on chip (NoC); static random-access memory (SRAM); dynamic random-access memory (DRAM); high-bandwidth memory (HBM); raster operations unit (ROP); graphics processing cluster (GPC); distributed shared memory (DSMEM); Modified-Exclusive-Shared-Invalid coherence protocol (MESI);
-> Parallel Thread Execution virtual ISA (PTX); Streaming Assembler, the native GPU machine code (SASS); instruction set architecture (ISA); compute capability (cc); single-precision binary floating point (FP32); double-precision binary floating point (FP64); unit in the last place (ulp); unit roundoff ($u$);
-> Peripheral Component Interconnect Express (PCIe); NVIDIA's GPU-to-GPU link (NVLink); scalable hierarchical aggregation and reduction protocol (SHARP);
-> nanosecond (ns); microsecond ($\mu$s); millisecond (ms); giga-operations per second (Gop/s); kibibyte (KiB); mebibyte (MiB).
+**Does incrementing a global atomic counter make every preceding payload store visible to another block?**
 
-> **Prerequisites:** [Coalescing, Caches, and Shared Memory](01_Coalescing_Caches_and_Shared_Memory.md) (the L1/L2 path, the shared-memory bank structure, and §14 there — the scoped, relaxed consistency model, which this page assumes and does not restate), [SIMT Scheduling and Occupancy](../01_Core_Architecture/02_SIMT_Scheduling_and_Occupancy.md) (warps, the active mask, divergence and reconvergence), [Cache Coherence](../../01_CPU_Architecture/06_Coherence_and_Consistency/01_Cache_Coherence.md) (MESI, directories, and what a line hand-off costs), and [Atomic Operations](../../01_CPU_Architecture/06_Coherence_and_Consistency/04_Atomic_Operations.md) (the CPU baseline this page dismantles).
-> **Hands off to:** [Multi-GPU Interconnect and Execution](../03_Scale_Up/01_Multi_GPU_Interconnect_and_Execution.md) (system-scope atomics across NVLink and PCIe, and in-network reduction), [AI Workload and Operator Mapping](../05_AI_Workloads_and_Serving/01_AI_Workload_and_Operator_Mapping.md) (scatter-add, embedding gradients, and top-k, all of which are atomics problems), and [GPU Simulators](../04_Simulation/01_GPU_Simulators.md) (modeling the replay loop and the L2 atomic unit). This page owns the on-device atomic path and the synchronization primitives built from it.
+An *atomic* operation reads a memory location, changes it, and writes it back as one indivisible step, so that two threads doing it concurrently cannot lose an update. On a CPU that is a rare event contended by a handful of cores. On a GPU, one instruction can launch 32 atomics at the same address in one cycle, and one kernel can launch millions. Every mechanism on this page — where the read-modify-write physically executes, how the hardware serializes lanes that collide, why non-returning atomics are cheaper, why the classic spin lock hangs — exists because that changes the *arithmetic*, not because the *semantics* changed.
+
+> **Prerequisites** · [Coalescing, Caches, and Shared Memory](01_Coalescing_Caches_and_Shared_Memory.md) (the L1/L2 path, the shared-memory bank structure, and §14 there — the scoped, relaxed consistency model, which this page assumes and does not restate), [SIMT Scheduling and Occupancy](../01_Core_Architecture/02_SIMT_Scheduling_and_Occupancy.md) (warps, the active mask, divergence and reconvergence), [Cache Coherence](../../01_CPU_Architecture/06_Coherence_and_Consistency/01_Cache_Coherence.md) (MESI, directories, and what a line hand-off costs), and [Atomic Operations](../../01_CPU_Architecture/06_Coherence_and_Consistency/04_Atomic_Operations.md) (the CPU baseline this page dismantles).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A single global counter incremented once by each of $10^6$ GPU threads is the shortest program that can be a thousand times slower than the machine it runs on. Reading $10^6$ four-byte inputs is 4 MB of traffic; at 1.5 TB/s that is $2.7\ \mu\text{s}$. The naive counter takes $0.7$ ms, and if you had built the GPU the way a CPU is built it would take $350$ ms. The same workload, written with the transforms on this page, lands back at about $3\ \mu\text{s}$ — at the bandwidth floor. Five orders of magnitude separate the worst and best versions of one line of code, and none of that spread comes from the *semantics* of atomicity. It comes entirely from **where the serialization point lives** and **how much work you do before you reach it**.
 
@@ -131,17 +129,9 @@ Three independent arguments converge on the same answer, which is worth stating 
 
 **Pipelining.** This is the decisive one. When the arbiter is fixed, back-to-back RMWs on the *same word* are a pipeline hazard internal to one ALU, resolvable by forwarding the result of clock $n$ into the operand of clock $n+1$. Service time is one clock. When the arbiter moves, every change of owner is a full round trip that cannot be pipelined away, because the next owner cannot start until it has the line.
 
-```wavedrom
-{ "signal": [
-  {"name": "l2_clk",        "wave": "p.........."},
-  {"name": "req_in",        "wave": "0.1......0."},
-  {"name": "rmw_active",    "wave": "0..1......0"},
-  {"name": "word_in_slice", "wave": "=..=======.", "data": ["7","8","9","10","11","12","13","14"]},
-  {"name": "old_out",       "wave": "x..=======x", "data": ["7","8","9","10","11","12","13"]}
- ],
- "head": {"text": "L2 slice atomic ALU: same-address RMWs retire one per clock via internal forwarding"}
-}
-```
+![L2 slice atomic ALU: same-address RMWs retire one per clock via internal forwarding](../../../figures/timing/035-gpu-atomics-and-synchronization.svg)
+
+L2 slice atomic ALU: same-address RMWs retire one per clock via internal forwarding
 
 *Contract:* once a stream of same-address atomic requests is queued at the home slice, they retire at one per L2 clock; the accumulator never leaves the slice, and each requester's returned old value is the previous cycle's result. *Trace:* seven lanes send `add.u32 1` to a word holding 7. On successive clocks the slice emits old values 7, 8, 9, 10, 11, 12, 13 and leaves 14 in place. Total: 7 clocks $\approx 5$ ns. *Trade-off:* the same seven operations under line migration would be seven ownership changes at 350 ns each $= 2.45\ \mu$s, roughly 500× worse — but the in-place scheme gives up the CPU's ability to keep a *privately owned* counter in L1 at 5 ns per update, which is why a per-thread private counter is fast on a CPU and impossible on a GPU. That is precisely why GPU programs must build privacy in software (§6) rather than inheriting it from the cache.
 
@@ -983,7 +973,7 @@ For simulation-side modeling of the replay loop and the L2 atomic unit, see [GPU
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1090,11 +1080,64 @@ __global__ void good(int *mutex, int *data)
 
 ---
 
+## Design check
+
+Atomicity protects the counter update. Check ordering, memory scope and the synchronization used by the consumer before treating the counter as a publication flag.
+
+**Read next**
+
+- [Multi-GPU Interconnect and Execution](../03_Scale_Up/01_Multi_GPU_Interconnect_and_Execution.md) (system-scope atomics across NVLink and PCIe, and in-network reduction)
+- [AI Workload and Operator Mapping](../05_AI_Workloads_and_Serving/01_AI_Workload_and_Operator_Mapping.md) (scatter-add, embedding gradients, and top-k, all of which are atomics problems), and [GPU Simulators](../04_Simulation/01_GPU_Simulators.md) (modeling the replay loop and the L2 atomic unit). This page owns the on-device atomic path and the synchronization primitives built from it
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| $\mu$s | microsecond |
+| $u$ | unit roundoff |
+| AGU | address generation unit |
+| ALU | arithmetic logic unit |
+| CAS | compare-and-swap |
+| cc | compute capability |
+| CPU | central processing unit |
+| CTA, one thread block | cooperative thread array |
+| DRAM | dynamic random-access memory |
+| DSMEM | distributed shared memory |
+| FP32 | single-precision binary floating point |
+| FP64 | double-precision binary floating point |
+| Gop/s | giga-operations per second |
+| GPC | graphics processing cluster |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| ISA | instruction set architecture |
+| ITS | independent thread scheduling |
+| KiB | kibibyte |
+| L1 | level-one cache |
+| L2 | level-two cache |
+| LLC | last-level cache |
+| LSU | load/store unit |
+| MESI | Modified-Exclusive-Shared-Invalid coherence protocol |
+| MiB | mebibyte |
+| ms | millisecond |
+| NoC | network on chip |
+| ns | nanosecond |
+| NVLink | NVIDIA's GPU-to-GPU link |
+| PCIe | Peripheral Component Interconnect Express |
+| PTX | Parallel Thread Execution virtual ISA |
+| RMW | read-modify-write |
+| ROP | raster operations unit |
+| SASS | Streaming Assembler, the native GPU machine code |
+| SHARP | scalable hierarchical aggregation and reduction protocol |
+| SIMT | single instruction, multiple threads |
+| SM | streaming multiprocessor |
+| SRAM | static random-access memory |
+| ulp | unit in the last place |
+
 ## Cross-references
 
 - **Down the stack (what this consumes):** [Coalescing, Caches, and Shared Memory](01_Coalescing_Caches_and_Shared_Memory.md) — the L1/L2 path, the shared-memory bank structure, and §14, the scoped relaxed consistency model that gives every fence and scope on this page its meaning; [HBM and Advanced Memory Systems](02_HBM_and_Advanced_Memory_Systems.md) — the DRAM behind the L2, and why pre-Fermi atomics at the memory controller were so slow; [SIMT Scheduling and Occupancy](../01_Core_Architecture/02_SIMT_Scheduling_and_Occupancy.md) — warps, active masks, the reconvergence stack that §8 breaks; [GPU Architecture](../01_Core_Architecture/01_GPU_Architecture.md) — SM and L2 slice organization; [Operand Collectors, Register Files, and Scoreboards](../01_Core_Architecture/03_Operand_Collectors_Register_Files_and_Scoreboards.md) — the long-scoreboard dependency a returning atomic creates; [Cache Coherence](../../01_CPU_Architecture/06_Coherence_and_Consistency/01_Cache_Coherence.md) and [Atomic Operations](../../01_CPU_Architecture/06_Coherence_and_Consistency/04_Atomic_Operations.md) — the CPU baseline §1 dismantles; [Memory Consistency and Atomics](../../01_CPU_Architecture/06_Coherence_and_Consistency/02_Memory_Consistency_and_Atomics.md) — total store order, for the contrast; [Floating Point](../../../00_Fundamentals/04_Floating_Point.md) — rounding, ulp, and non-associativity for §10.
 - **Up the stack (what consumes this):** [Independent Thread Scheduling and Asynchronous Pipelines](../01_Core_Architecture/04_Independent_Thread_Scheduling_and_Asynchronous_Pipelines.md) — what per-thread PCs changed for §5.4 and §8.3; [Multi-GPU Interconnect and Execution](../03_Scale_Up/01_Multi_GPU_Interconnect_and_Execution.md) — NVLink and PCIe atomics, and in-network reduction; [AI Workload and Operator Mapping](../05_AI_Workloads_and_Serving/01_AI_Workload_and_Operator_Mapping.md) — scatter-add, embedding gradients, top-k and mixture-of-experts routing, all atomics-bound; [GPU AI Performance Analysis and Research Methods](../05_AI_Workloads_and_Serving/03_GPU_AI_Performance_Analysis_and_Research_Methods.md) — the profiling workflow §12 plugs into; [GPU Simulators](../04_Simulation/01_GPU_Simulators.md) and [GPU Simulation Methodology and Evidence](../00_Design_Methodology/03_GPU_Simulation_Methodology_and_Evidence.md) — modeling the replay loop and the L2 atomic unit; [GPU Memory and Scale-Up Implementation Blueprint](../06_Implementation_Blueprints/02_GPU_Memory_and_Scale_Up_Implementation_Blueprint.md) — building an atomic unit into an L2 slice.
-- **Section index:** [00_Index](00_Index.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

@@ -1,0 +1,36 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.82,transform shape]
+  % true VDD rail
+  \draw (-0.8,5.4) node[left]{$V_{DD}$} -- (7.6,5.4);
+  % header switch
+  \draw (1.6,5.4) node[pmos,anchor=S](H){};
+  \draw (H.G) -- ++(-0.9,0) node[left]{$EN_H$};
+  \draw (H.D) -- (1.6,3.6);
+  \node[font=\small,anchor=west] at (2.1,4.6) {HVT PMOS header};
+  % virtual VDD rail
+  \draw (0.6,3.6) -- (2.2,3.6) to[R=$R_{sw}$] (3.9,3.6) -- (7.4,3.6);
+  \draw (1.6,3.6) node[circ]{};
+  \node[anchor=south east] at (7.3,3.7) {$VV_{DD}$};
+  % block
+  \draw (3.4,1.6) rectangle (5.6,2.8);
+  \node at (4.5,2.2) {gated logic};
+  \draw (4.5,2.8) -- (4.5,3.6);
+  \draw (4.5,3.6) node[circ]{};
+  \draw (4.5,1.6) -- (4.5,0.8);
+  \draw (4.5,0.8) node[circ]{};
+  % C_virt
+  \draw (7.0,3.6) node[circ]{} to[C=$C_{virt}$] (7.0,0.8) node[circ]{};
+  % virtual VSS rail
+  \draw (0.6,0.8) -- (7.4,0.8);
+  \node[anchor=north east] at (7.3,0.7) {$VV_{SS}$};
+  % footer switch
+  \draw (1.6,-0.8) node[nmos,anchor=S](F){};
+  \draw (F.D) -- (1.6,0.8);
+  \draw (F.G) -- ++(-0.9,0) node[left]{$EN_F$};
+  \node[font=\small,anchor=west] at (2.1,-0.1) {HVT NMOS footer};
+  % true VSS rail
+  \draw (-0.8,-0.8) node[left]{$V_{SS}$} -- (7.6,-0.8);
+\end{circuitikz}
+\end{document}

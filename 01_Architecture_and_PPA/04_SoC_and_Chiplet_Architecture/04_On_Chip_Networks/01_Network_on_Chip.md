@@ -1,21 +1,16 @@
 # Network on Chip — Why On-Chip Communication Becomes a Network
 
-> **First-time reader orientation:** A network on chip (NoC) divides messages into packets and smaller flow-control units called flits. Routers move flits across links according to a topology and routing rule. It replaces a long shared bus when many endpoints need concurrent communication, but introduces queueing, routing, backpressure, and deadlock concerns.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); system on chip (SoC); instructions per cycle (IPC); design-space exploration (DSE);
-> out-of-order (OoO); reorder buffer (ROB); static random-access memory (SRAM); dynamic random-access memory (DRAM); double data rate (DDR);
-> first in, first out (FIFO); level-two cache (L2); last-level cache (LLC); network on chip (NoC); virtual channel (VC);
-> virtual network (VN); quality of service (QoS); direct memory access (DMA); Advanced eXtensible Interface (AXI); Advanced High-performance Bus (AHB);
-> Advanced Peripheral Bus (APB); AXI Coherency Extensions (ACE); Coherent Hub Interface (CHI); Universal Chiplet Interconnect Express (UCIe); die-to-die (D2D);
-> virtual address (VA); streaming multiprocessor (SM); complementary metal-oxide-semiconductor (CMOS); clock-domain crossing (CDC); artificial intelligence (AI);
-> physical-layer interface (PHY); input/output (I/O); gigabyte (GB); gigahertz (GHz).
+**Four sources send one flit per cycle to a single one-flit output. What grows first?**
 
-> **Prerequisites:** [AHB_AXI_APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) (the bus and crossbar the NoC replaces), [ACE_and_CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (the coherence protocol that rides on it), [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) (the SRAM/FIFO buffers a router is built from).
-> **Hands off to:** [GPU_Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) (the SM↔L2 fabric), [Physical_Design](../../../05_Backend_Physical_Design/01_Physical_Design.md) (link pipelining and floorplan coupling), [IC_Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md) (UCIe die-to-die extension).
+A network on chip (NoC) divides messages into packets and smaller flow-control units called flits. Routers move flits across links according to a topology and routing rule. It replaces a long shared bus when many endpoints need concurrent communication, but introduces queueing, routing, backpressure, and deadlock concerns.
+
+> **Prerequisites** · [AHB AXI APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) (the bus and crossbar the NoC replaces), [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (the coherence protocol that rides on it), [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) (the SRAM/FIFO buffers a router is built from).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 On-chip communication is a shared resource, and every way of sharing it is one point on a single trade curve of **bandwidth vs latency vs area**. A **bus** shares one wire — cheap, low-bandwidth, and it *actively slows down* as you add agents. A **crossbar** gives everyone a private path — full bandwidth and one-hop latency, but $O(N^2)$ area and a clock that collapses past a few dozen ports. A **network** is the deliberate middle: cut the one shared medium into many short links and *route* traffic hop-by-hop across small routers. The single idea the whole page turns on:
 
@@ -38,7 +33,7 @@ Everything starts from one invariant: **bisection bandwidth** $B_b$ — the tota
 **The bus fails on two axes at once.** One shared medium: diameter 1, but bisection $=b$ (a single link), *independent of $N$*.
 
 - *Bandwidth* — per-node throughput is $b/N$, collapsing as $1/N$. Every agent added divides the same pie.
-- *Electrical* — the shared wire gains capacitance with every tap ($C_{bus}\!\propto\!N$) and length with the floorplan ($\ell\!\propto\!\sqrt{A}$). Since wire delay grows as $RC$ (doubling length $\to 4\times$ delay — [CMOS_Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md)), the achievable bus clock *falls* as $N$ rises, so $b$ itself shrinks.
+- *Electrical* — the shared wire gains capacitance with every tap ($C_{bus}\!\propto\!N$) and length with the floorplan ($\ell\!\propto\!\sqrt{A}$). Since wire delay grows as $RC$ (doubling length $\to 4\times$ delay — [CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md)), the achievable bus clock *falls* as $N$ rises, so $b$ itself shrinks.
 
 A bus does not merely fail to scale — it slows down as it grows, which is why shared buses die beyond **~8–16 agents**. *Worked number:* a 128-bit bus at 1 GHz carries $16$ GB/s *aggregate*; split across $N=16$ agents that is $16/16 = 1$ GB/s each, and the 16 taps have already loaded the wire enough to drop the clock below 1 GHz — the two failure axes ($b/N$ sharing **and** falling $b$) bite together, not in sequence.
 
@@ -172,7 +167,7 @@ $$
 D_{\min} = \lceil t_{crt}\rceil = t_{\text{flit}\to\text{down}} + t_{\text{credit}\to\text{up}} + t_{\text{update}}
 $$
 
-where $D_{\min}$ = buffers per VC for full throughput and $t_{crt}$ = credit round-trip (its three terms are the flit-forward, credit-return, and counter-update latencies). Under-buffer and the link throttles with *zero* contention — sustained utilization is $D/t_{crt}$, so a 3-cycle loop with 2 buffers caps a link at 67 % for no reason but under-provisioning (the classic "why is my link at 60 %" bug). This is the same **bandwidth-delay product** that sizes AXI outstanding transactions ([AHB_AXI_APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md)) and the ROB ([OoO_Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md)): buffer $\ge$ rate $\times$ round-trip, or the pipe runs dry.
+where $D_{\min}$ = buffers per VC for full throughput and $t_{crt}$ = credit round-trip (its three terms are the flit-forward, credit-return, and counter-update latencies). Under-buffer and the link throttles with *zero* contention — sustained utilization is $D/t_{crt}$, so a 3-cycle loop with 2 buffers caps a link at 67 % for no reason but under-provisioning (the classic "why is my link at 60 %" bug). This is the same **bandwidth-delay product** that sizes AXI outstanding transactions ([AHB AXI APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md)) and the ROB ([OoO Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md)): buffer $\ge$ rate $\times$ round-trip, or the pipe runs dry.
 
 ---
 
@@ -219,7 +214,7 @@ Deadlock avoidance is then a family of *proofs* that the CDG has no cycle:
 
 **Livelock** (a packet endlessly deflected, never delivered) is a *different* failure and only threatens non-minimal adaptive/deflection routing; bound the misroutes or escalate priority by packet age.
 
-**Protocol (message-dependent) deadlock — the cycle that closes outside the fabric.** Even a provably-acyclic fabric CDG deadlocks if a *request* holds the buffers its own *response* must traverse: an agent's inbound queue jams with requests whose responses are stuck behind those same agents' outbound requests. The cycle closes through the **endpoints' transaction tables**, not through any channel — so no amount of fabric VC discipline can see it. Cure: give each message class an **independent virtual network (VN)** — independent buffers end to end — and guarantee endpoints always *sink* responses. CHI mandates exactly this: **REQ / RSP / SNP / DAT** ride separate VNs ([ACE_and_CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md)); AXI's five channels are the same idea at bus scale. The rule that ties §3–4 together:
+**Protocol (message-dependent) deadlock — the cycle that closes outside the fabric.** Even a provably-acyclic fabric CDG deadlocks if a *request* holds the buffers its own *response* must traverse: an agent's inbound queue jams with requests whose responses are stuck behind those same agents' outbound requests. The cycle closes through the **endpoints' transaction tables**, not through any channel — so no amount of fabric VC discipline can see it. Cure: give each message class an **independent virtual network (VN)** — independent buffers end to end — and guarantee endpoints always *sink* responses. CHI mandates exactly this: **REQ / RSP / SNP / DAT** ride separate VNs ([ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md)); AXI's five channels are the same idea at bus scale. The rule that ties §3–4 together:
 
 > **Fabric VCs solve routing deadlock; per-message-class VNs solve protocol deadlock; a coherent SoC needs both.**
 
@@ -354,7 +349,7 @@ where $B_b$ = bisection, $N$ = nodes, $\eta_{alloc}$ = allocator matching effici
 Server and infrastructure SoCs (Arm Neoverse CMN-600/700/S3-class meshes; Graviton, Neoverse N1/V1/V2) put *coherence on the mesh* — the fabric is not just transport, it is the point of coherence:
 
 - **Node types.** **RN-F** (fully-coherent requesters — CPU clusters), **HN-F** (home nodes — a slice of the system-level cache + snoop filter/directory + point of coherence), **SN-F** (subordinate memory controllers), plus RN-I / HN-I for IO.
-- **Address hash-interleave across HN-Fs** — every physical address maps by hash to one home node, spreading coherence load uniformly so no single directory becomes a bottleneck (the same trick as GPU L2-slice and DRAM-channel hashing — [GPU_Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md), [DDR_Controller](../02_Shared_Memory/01_DDR_Controller.md)).
+- **Address hash-interleave across HN-Fs** — every physical address maps by hash to one home node, spreading coherence load uniformly so no single directory becomes a bottleneck (the same trick as GPU L2-slice and DRAM-channel hashing — [GPU Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md), [DDR Controller](../02_Shared_Memory/01_DDR_Controller.md)).
 - **A coherent read.** RN-F →(REQ VN)→ the address's HN-F → snoop-filter lookup → data from the SLC slice, *or* a snoop to an owning RN-F (SNP VN), *or* a fetch from SN-F; data can return **direct-to-requester (DCT/DMT (direct memory transfer))**, skipping the home hop on the return path to cut latency.
 - **QoS (quality of service).** Per-source priority fields, age-based escalation at routers, and injection-point regulator counters (rate-limit a runaway accelerator before it floods the mesh).
 
@@ -367,14 +362,14 @@ Server and infrastructure SoCs (Arm Neoverse CMN-600/700/S3-class meshes; Gravit
 The fabric's parameters are ultimately *wire* statements:
 
 - **Link pipelining.** A 1–2 mm mesh link routes in ~1 cycle at SoC clocks; longer or cross-die links need pipeline flops (adding hops of latency) or **elastic buffers** (pipeline flops with backpressure = a distributed FIFO).
-- **CDC.** Multi-clock SoCs put async FIFOs at NIU boundaries or run the fabric on one mesochronous (same-frequency, fixed-phase) grid ([Async_Design_and_CDC](../../../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md)).
+- **CDC.** Multi-clock SoCs put async FIFOs at NIU boundaries or run the fabric on one mesochronous (same-frequency, fixed-phase) grid ([Async Design and CDC](../../../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md)).
 - **Width / serialization.** 512-bit flits near memory; narrow regions serialize (1 flit = 2–4 phits), trading bandwidth for routing-congestion relief.
-- **Die-to-die.** UCIe / proprietary D2D PHYs (physical-layer interface) carry the *same* flit protocol across chiplets (CHI-C2C, AXI-over-D2D) — the NoC becomes a package-scale network at ~5–20 ns and a serdes (serializer/deserializer)-class PHY per crossing ([IC_Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md)).
-- **Floorplan coupling.** Router placement *is* tile placement, and a mesh's $k\,b$ bisection is also a *routing-resource* claim — those bisection wires must physically exist across the die middle ([Physical_Design](../../../05_Backend_Physical_Design/01_Physical_Design.md)). §2's bisection-wire argument is a floorplan constraint, not just a graph metric.
+- **Die-to-die.** UCIe / proprietary D2D PHYs (physical-layer interface) carry the *same* flit protocol across chiplets (CHI-C2C, AXI-over-D2D) — the NoC becomes a package-scale network at ~5–20 ns and a serdes (serializer/deserializer)-class PHY per crossing ([IC Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md)).
+- **Floorplan coupling.** Router placement *is* tile placement, and a mesh's $k\,b$ bisection is also a *routing-resource* claim — those bisection wires must physically exist across the die middle ([Physical Design](../../../05_Backend_Physical_Design/01_Physical_Design.md)). §2's bisection-wire argument is a floorplan constraint, not just a graph metric.
 
 ---
 
-## 9. Numbers to memorize
+## 9. Estimates and design rules
 
 | Quantity | Value | Why |
 |---|---|---|
@@ -429,11 +424,60 @@ The fabric's parameters are ultimately *wire* statements:
 
 ---
 
+## Design check
+
+The offered load exceeds service by three flits per cycle. Queues grow until admission is throttled. Trace where that backpressure reaches each source.
+
+**Read next**
+
+- [GPU Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) (the SM↔L2 fabric)
+- [Physical Design](../../../05_Backend_Physical_Design/01_Physical_Design.md) (link pipelining and floorplan coupling)
+- [IC Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md) (UCIe die-to-die extension)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ACE | AXI Coherency Extensions |
+| AHB | Advanced High-performance Bus |
+| AI | artificial intelligence |
+| APB | Advanced Peripheral Bus |
+| AXI | Advanced eXtensible Interface |
+| CDC | clock-domain crossing |
+| CHI | Coherent Hub Interface |
+| CMOS | complementary metal-oxide-semiconductor |
+| CPU | central processing unit |
+| D2D | die-to-die |
+| DDR | double data rate |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| DSE | design-space exploration |
+| FIFO | first in, first out |
+| GB | gigabyte |
+| GHz | gigahertz |
+| GPU | graphics processing unit |
+| I/O | input/output |
+| IPC | instructions per cycle |
+| L2 | level-two cache |
+| LLC | last-level cache |
+| NoC | network on chip |
+| OoO | out-of-order |
+| PHY | physical-layer interface |
+| QoS | quality of service |
+| ROB | reorder buffer |
+| SM | streaming multiprocessor |
+| SoC | system on chip |
+| SRAM | static random-access memory |
+| UCIe | Universal Chiplet Interconnect Express |
+| VA | virtual address |
+| VC | virtual channel |
+| VN | virtual network |
+
 ## Cross-references
 
-- **Down the stack (what the fabric is built from):** [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) (the FIFO/SRAM buffers that dominate router area, §5), [CMOS_Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the wire RC delay that makes the bus slow and the crossbar untimeable, §1), [Async_Design_and_CDC](../../../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (async FIFOs at NIU clock crossings, §8), [Physical_Design](../../../05_Backend_Physical_Design/01_Physical_Design.md) (link pipelining, floorplan coupling, the bisection-as-routing-resource claim of §2/§8), [IC_Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md) (UCIe die-to-die, §8).
-- **Up the stack (what rides on it):** [ACE_and_CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (the coherence protocol and its REQ/RSP/SNP/DAT VNs, §4/§7), [AHB_AXI_APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) (the bus/crossbar the NoC replaces and its five-channel outstanding model, §1/§3), [GPU_Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) (the SM↔L2 mesh/crossbar and slice hashing, §7), [SoC/chiplet workload and performance methods](../00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md) (where the latency-under-load and bisection models feed design-space exploration, §6).
-- **Adjacent / system-scale:** [DDR_Controller](../02_Shared_Memory/01_DDR_Controller.md) (channel hashing, the same load-spreading trick as HN-F interleave), datacenter interconnect (same deadlock/queueing theory, bigger wires), and Tenstorrent/Cerebras NoC-as-fabric (companion AI-infra material).
+- **Down the stack (what the fabric is built from):** [Memory](../00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) (the FIFO/SRAM buffers that dominate router area, §5), [CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the wire RC delay that makes the bus slow and the crossbar untimeable, §1), [Async Design and CDC](../../../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (async FIFOs at NIU clock crossings, §8), [Physical Design](../../../05_Backend_Physical_Design/01_Physical_Design.md) (link pipelining, floorplan coupling, the bisection-as-routing-resource claim of §2/§8), [IC Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md) (UCIe die-to-die, §8).
+- **Up the stack (what rides on it):** [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (the coherence protocol and its REQ/RSP/SNP/DAT VNs, §4/§7), [AHB AXI APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) (the bus/crossbar the NoC replaces and its five-channel outstanding model, §1/§3), [GPU Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) (the SM↔L2 mesh/crossbar and slice hashing, §7), [SoC/chiplet workload and performance methods](../00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md) (where the latency-under-load and bisection models feed design-space exploration, §6).
+- **Adjacent / system-scale:** [DDR Controller](../02_Shared_Memory/01_DDR_Controller.md) (channel hashing, the same load-spreading trick as HN-F interleave), datacenter interconnect (same deadlock/queueing theory, bigger wires), and Tenstorrent/Cerebras NoC-as-fabric (companion AI-infra material).
 
 ---
 

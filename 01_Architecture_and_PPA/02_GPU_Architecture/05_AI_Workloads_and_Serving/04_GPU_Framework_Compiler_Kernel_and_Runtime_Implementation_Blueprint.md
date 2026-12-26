@@ -1,8 +1,10 @@
 # GPU Framework, Compiler, Kernel, and Runtime Implementation Blueprint
 
-> **Abbreviation key:** graphics processing unit (GPU); artificial intelligence (AI); intermediate representation (IR); single instruction, multiple threads (SIMT); general matrix multiplication (GEMM); high-bandwidth memory (HBM); application binary interface (ABI); just-in-time compilation (JIT); key-value (KV) cache.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-## 0. Purpose and design ideology
+**How would you isolate a silent numerical error introduced by graph fusion?**
+
+## 0. Design goals and constraints
 
 This chapter reconstructs the path from a framework model to GPU kernels and command streams. The design ideology is **compile semantics into explicit work, then make locality and asynchrony first-class**. A GPU stack earns performance by choosing graph boundaries, layouts, fusion, tiles, memory lifetimes, streams, and kernel variants; it preserves correctness through typed IR, guards, dependency events, and reference fallbacks.
 
@@ -151,18 +153,7 @@ For a candidate tile, the compiler materializes exact state: shared-memory buffe
 
 ### 10.3 One tile over time
 
-```wavedrom
-{ "signal": [
-  { "name": "copy_stage0", "wave": "01..0........" },
-  { "name": "stage0_ready", "wave": "0...1..0....." },
-  { "name": "mma_stage0", "wave": "0...1..0....." },
-  { "name": "copy_stage1", "wave": "0...1..0....." },
-  { "name": "stage1_ready", "wave": "0......1...0." },
-  { "name": "mma_stage1", "wave": "0.......1..0." },
-  { "name": "epilogue", "wave": "0..........10" },
-  { "name": "Y_write", "wave": "0...........1" }
-] }
-```
+![One tile over time timing](../../../figures/timing/036-gpu-framework-compiler-kernel-and-r.svg)
 
 If stage 1's copy is delayed, the consumer waits on its ready phase while stage 0 is no longer reusable until its consumers release it. A correct scheduler does not advance the phase counter merely because a copy instruction was issued. If register pressure from the fused epilogue reduces occupancy enough that the wait cannot be hidden, the fused candidate can lose to a split kernel despite lower HBM traffic. The autotuner must compare end-to-end region time, not reward fusion by construction.
 
@@ -221,5 +212,23 @@ Build one static graph using validated library calls; add multi-stream dependenc
 ← [GPU AI Performance and Research](03_GPU_AI_Performance_Analysis_and_Research_Methods.md) · next → [GPU Serving Engine, Scheduler, and KV State](05_GPU_Serving_Engine_Scheduler_and_KV_Implementation_Blueprint.md)
 
 ---
+
+## Design check
+
+Compare intermediate tensors before and after the first divergent transformation. Reproduce the failing shape, layout, dtype and rounding rules in a minimal kernel.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ABI | application binary interface |
+| AI | artificial intelligence |
+| GEMM | general matrix multiplication |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| IR | intermediate representation |
+| JIT | just-in-time compilation |
+| KV cache | key-value cache |
+| SIMT | single instruction, multiple threads |
 
 ⬅ prev [GPU Artificial-Intelligence Performance Analysis, Profiling, and Research Methods](03_GPU_AI_Performance_Analysis_and_Research_Methods.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md) · next ➡ [GPU Serving-Engine, Scheduler, and KV-State Implementation Blueprint](05_GPU_Serving_Engine_Scheduler_and_KV_Implementation_Blueprint.md)

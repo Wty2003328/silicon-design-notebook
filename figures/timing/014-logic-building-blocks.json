@@ -1,0 +1,39 @@
+{
+  "signal": [
+    {
+      "name": "source event",
+      "wave": "01......"
+    },
+    {
+      "name": "binary B",
+      "wave": "3.4.....",
+      "data": [
+        "0111",
+        "1000"
+      ]
+    },
+    {
+      "name": "binary wires",
+      "wave": "3.x.4...",
+      "data": [
+        "0111",
+        "1000"
+      ]
+    },
+    {
+      "name": "Gray G",
+      "wave": "3.4.....",
+      "data": [
+        "0100",
+        "1100"
+      ]
+    },
+    {
+      "name": "changing Gray bit",
+      "wave": "0.1....."
+    }
+  ],
+  "head": {
+    "text": "7→8 example: binary changes four bits; reflected Gray changes only one"
+  }
+}

@@ -1,13 +1,16 @@
 # Signoff Orchestration, ECOs, and Tape-out Readiness — converting a pile of checks into a decision
 
-> **Prerequisites:** [STA](01_STA.md) (what a slack number means, MMMC/OCV, and why a timing report is a statement about a *model*), [Routing_and_Parasitic_Extraction](../05_Backend_Physical_Design/06_Routing_and_Parasitic_Extraction.md) (where SPEF comes from, and why extraction accuracy is a signoff variable rather than a detail).
-> **Hands off to:** [Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (takes the released database, the mask set, and the errata list this page produces, and finds out what the proof missed).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A metal-only repair clears the last setup failure. What has to be repeated?**
+
+> **Prerequisites** · [STA](01_STA.md) (what a slack number means, MMMC/OCV, and why a timing report is a statement about a *model*), [Routing and Parasitic Extraction](../05_Backend_Physical_Design/06_Routing_and_Parasitic_Extraction.md) (where SPEF comes from, and why extraction accuracy is a signoff variable rather than a detail).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
-Every other page in this section teaches you one check. [STA](01_STA.md) teaches you to read a slack. [Physical_Verification_DRC_LVS](03_Physical_Verification_DRC_LVS.md) teaches you what a spacing violation is. [DFT_and_ATPG](02_DFT_and_ATPG.md) teaches you what test coverage measures. Each of those pages leaves you with a tool that answers a yes/no question about one property of one database.
+Every other page in this section teaches you one check. [STA](01_STA.md) teaches you to read a slack. [Physical Verification DRC LVS](03_Physical_Verification_DRC_LVS.md) teaches you what a spacing violation is. [DFT and ATPG](02_DFT_and_ATPG.md) teaches you what test coverage measures. Each of those pages leaves you with a tool that answers a yes/no question about one property of one database.
 
 A real chip runs about **twenty distinct signoff checks**, owned by five to eight different teams, consuming six or seven different views of the same design, on runtimes that range from twenty minutes to five days. They are not independent: the metal fill you insert to satisfy density changes the coupling capacitance, which changes extraction, which changes timing; the ECO (engineering change order) you apply to fix that timing changes the routing, which changes the fill. The checks form a **dependency graph with a feedback edge**, and the feedback edge is what makes signoff hard. Nothing in a single-check page prepares you for the fact that a $-3\,\text{ps}$ setup violation found at 11 p.m. two days before tape-out invalidates a 40-hour DRC run.
 
@@ -138,7 +141,7 @@ STA answers "is this path safe?" for **one** operating condition. A chip has man
 
 - **Mode** — a set of SDC (Synopsys Design Constraints) constraints describing one way the chip is driven: mission mode at max frequency, mission mode at a low DVFS (dynamic voltage and frequency scaling) point, scan **shift**, at-speed scan **capture**, memory BIST (built-in self-test), retention/idle, boot/bypass. Modes differ in clock definitions, exceptions, and case analysis.
 - **PVT corner** — process (SS, TT, FF, and the skewed SF/FS corners), voltage (nominal, low, over-voltage), temperature ($-40$, $25$, $125$ °C). See [STA §5](01_STA.md).
-- **RC corner** — the interconnect extraction corner: `cworst`, `cbest`, `rcworst`, `rcbest`, `typical`. Metal thickness and dielectric constant vary independently of transistor process, so this is a genuinely separate axis (see [Routing_and_Parasitic_Extraction](../05_Backend_Physical_Design/06_Routing_and_Parasitic_Extraction.md)).
+- **RC corner** — the interconnect extraction corner: `cworst`, `cbest`, `rcworst`, `rcbest`, `typical`. Metal thickness and dielectric constant vary independently of transistor process, so this is a genuinely separate axis (see [Routing and Parasitic Extraction](../05_Backend_Physical_Design/06_Routing_and_Parasitic_Extraction.md)).
 - **Analysis type** — max-delay (setup) and min-delay (hold), plus the SI on/off distinction.
 
 A **scenario** (Synopsys) or **view** (Cadence) is one point in this product: one mode paired with one corner paired with one RC set paired with one analysis type. It is the unit of STA work, of license consumption, and of ECO validation.
@@ -216,7 +219,7 @@ Scenario count is not an abstract number; it is a purchase order.
 
 The place-and-route tool extracts parasitics constantly — after every optimization move — so its extractor must be fast, which means **pattern-matched rule-based extraction**: precomputed capacitance tables indexed by geometric configuration (width, spacing, layer, neighbor presence), interpolated. Typical accuracy versus a 3-D field solver is $10$–$20\%$ on individual net capacitance.
 
-Signoff extraction uses a **hybrid or full field-solver** flow: rule-based for regular geometry, a boundary-element or random-walk solver for irregular configurations (dense crossings, via stacks, IP boundaries). Accuracy target is $2$–$5\%$ against silicon-correlated reference, at $5$–$50\times$ the runtime. See [Routing_and_Parasitic_Extraction](../05_Backend_Physical_Design/06_Routing_and_Parasitic_Extraction.md) for the mechanism.
+Signoff extraction uses a **hybrid or full field-solver** flow: rule-based for regular geometry, a boundary-element or random-walk solver for irregular configurations (dense crossings, via stacks, IP boundaries). Accuracy target is $2$–$5\%$ against silicon-correlated reference, at $5$–$50\times$ the runtime. See [Routing and Parasitic Extraction](../05_Backend_Physical_Design/06_Routing_and_Parasitic_Extraction.md) for the mechanism.
 
 The consequence: **the numbers change when you switch extractors**, systematically and per-net. A block that is timing-clean in the PnR tool routinely opens 50–500 violations when re-timed on signoff SPEF. This is not a bug; it is the point.
 
@@ -253,23 +256,19 @@ The end state of this loop is the **signoff ECO** (§6): let the *signoff* timer
 
 Crosstalk delta-delay is circular. The delay added to a victim depends on whether its aggressors switch during the victim's transition; when the aggressors switch depends on *their* delays; their delays depend on *their* aggressors — including the victim. It is a fixed point.
 
-```wavedrom
-{ "signal": [
-  { "name": "victim in",   "wave": "0.1.....", "node": "..a....." },
-  { "name": "victim out",  "wave": "0...1...", "node": "....c..." },
-  { "name": "aggressor A", "wave": "0..1....", "node": "...b...." },
-  { "name": "aggressor B", "wave": "0.....1.", "node": "......d." }
- ],
- "edge": ["a~>c nominal stage delay", "b~>c A switches inside the victim window: delta delay applies", "c~>d B switches after the window: no coupling"],
- "head": {"text": "Delta-delay applies only where the aggressor switching window overlaps the victim transition"}
-}
-```
+![Delta-delay applies only where the aggressor switching window overlaps the victim transition](../figures/timing/098-signoff-orchestration-eco-and-tapeo.svg)
+
+Delta-delay applies only where the aggressor switching window overlaps the victim transition
+
+- `a~>c` nominal stage delay
+- `b~>c` A switches inside the victim window: delta delay applies
+- `c~>d` B switches after the window: no coupling
 
 **Contract.** The victim's stage delay is charged extra only for aggressors whose *switching window* — the interval $[\text{earliest arrival}, \text{latest arrival}]$ at the aggressor net — overlaps the victim's transition. Aggressor A does; aggressor B does not.
 
 **One trace.** Iteration 0 has no window information, so the tool assumes every aggressor can switch at any time — infinite windows, all coupling charged. On a net with three aggressors and $C_c = 4$ fF against $C_{\text{gnd}} = 6$ fF, the worst-case switching-factor model charges $C_{\text{gnd}} + 2C_c = 14$ fF where the quiet-aggressor value is $C_{\text{gnd}}+C_c = 10$ fF — **1.4× the effective capacitance**, and roughly that much again on stage delay, i.e. $30$–$60\%$ once the three aggressors' worst alignment is stacked. Iteration 1 computes real windows from those (pessimistic) delays and finds aggressor B never overlaps; the delta shrinks. Iteration 2 re-computes windows from the smaller delays; windows move slightly. Iteration 3 changes almost nothing. **Two to three iterations is the practical convergence point**, and tools cap it.
 
-**The failure it illustrates.** The iteration is not guaranteed to converge — it can oscillate, where shrinking the victim's delay moves its window off an aggressor, which shrinks it further, which moves it back on. Tools break oscillation by *damping* (accepting only part of each update) or by taking the pessimistic **union** of the windows seen across iterations. Both are safe-by-construction and both leave pessimism on the table. When a path's slack changes by tens of ps between SI iterations, that path is window-sensitive and should be fixed structurally (shielding, spacing, driver upsizing — see [Signal_Integrity_Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md)) rather than trimmed to exactly zero slack, because its slack is not a stable number.
+**The failure it illustrates.** The iteration is not guaranteed to converge — it can oscillate, where shrinking the victim's delay moves its window off an aggressor, which shrinks it further, which moves it back on. Tools break oscillation by *damping* (accepting only part of each update) or by taking the pessimistic **union** of the windows seen across iterations. Both are safe-by-construction and both leave pessimism on the table. When a path's slack changes by tens of ps between SI iterations, that path is window-sensitive and should be fixed structurally (shielding, spacing, driver upsizing — see [Signal Integrity Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md)) rather than trimmed to exactly zero slack, because its slack is not a stable number.
 
 ---
 
@@ -361,18 +360,7 @@ $$ y = a \wedge b = \overline{\overline{a \wedge b}} = \text{INV}\big(\text{NAND
 
 Two stages instead of one, and — much more importantly — three ECO routes: $a$ and $b$ from their sources to the spare cluster, and $y$ from the cluster back to the sink.
 
-```tikz
-\begin{document}
-\begin{circuitikz}[scale=1.0]
-  \draw (0,0) to[R=$R_{d}$] (2,0) to[R=$R_{w}$] (4,0) -- (5.2,0);
-  \draw (2,0) to[C=$C_{w}/2$] (2,-1.6) node[ground]{};
-  \draw (4,0) to[C=$C_{w}/2$] (4,-1.6) node[ground]{};
-  \draw (5.2,0) to[C=$C_{in}$] (5.2,-1.6) node[ground]{};
-  \draw (0,0) -- (-1.0,0) node[left]{driver};
-  \draw (5.2,0) -- (6.2,0) node[right]{spare pin};
-\end{circuitikz}
-\end{document}
-```
+![Resistance and capacitance from driver to spare input](../figures/circuits/spare-eco.png)
 
 **Contract of the figure.** The ECO route is modeled as the driver's effective output resistance $R_d$ in series with a $\pi$-model of the wire ($R_w$, $C_w$ split at both ends) loading the spare cell's input capacitance $C_{in}$. The delay of this stage is what an inline fix would not have paid.
 
@@ -754,7 +742,7 @@ Tape-out is a *shipment*. What ships is more than a layout file.
 
 **Checksum and versioning discipline.** Every file in the release carries a SHA-256; the manifest carries all of them plus the tool, PDK, and deck versions; the release directory is made read-only and archived. Two independent reasons, both non-negotiable. First, **the foundry must be able to prove the file it processed is the file you sent** — a corrupted transfer of a 200 GB OASIS is not hypothetical. Second, **eighteen months later, during a field-failure investigation, you must be able to state exactly what was in the silicon** — which netlist, which waivers, which deck. A team that cannot reproduce its own tape-out cannot debug its own product.
 
-Everything downstream of this shipment — mask data prep, OPC (optical proximity correction), mask writing, wafer processing, first silicon, and the bring-up lab — is covered in [Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md), which also owns the respin economics that Worked Problem 3 applies.
+Everything downstream of this shipment — mask data prep, OPC (optical proximity correction), mask writing, wafer processing, first silicon, and the bring-up lab — is covered in [Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md), which also owns the respin economics that Worked Problem 3 applies.
 
 ---
 
@@ -836,7 +824,7 @@ Almost every tape-out disaster lives in that gap. A clean run on a database that
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -986,12 +974,18 @@ Under a tenth of a percent of yield is well inside the noise of a yield ramp and
 
 ---
 
+## Design check
+
+Re-extract affected nets, compare logic, rerun setup and hold across relevant scenarios and verify physical rules. Tie each result to the revised layout.
+
+**Read next** · [Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (takes the released database, the mask set, and the errata list this page produces, and finds out what the proof missed).
+
 ## Cross-references
 
-- **Down the stack (what this consumes):** [STA](01_STA.md) (slack, MMMC, OCV/AOCV and CPPR — the per-scenario check this page schedules), [Routing_and_Parasitic_Extraction](../05_Backend_Physical_Design/06_Routing_and_Parasitic_Extraction.md) (SPEF and extraction accuracy, the input whose fidelity §3.1 turns into a signoff variable), [Physical_Verification_DRC_LVS](03_Physical_Verification_DRC_LVS.md) (the DRC/LVS/ERC/antenna/density checks whose *runtimes* set the freeze order and whose *waivers* §7 governs), [DFT_and_ATPG](02_DFT_and_ATPG.md) (coverage and pattern deliverables in the §9 checklist), [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (IR/EM/power checks and the voltage annotation fed back into STA), [UPF_and_CPF_Power_Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) (the power-intent check in §1.1 and item 37), [Signal_Integrity_Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (the crosstalk mechanism behind the timing-window iteration of §3.4), [Constraints_SDC](../04_Synthesis/02_Constraints_SDC.md) (the mode definitions that form one axis of the MMMC product), [Formal_Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) (the LEC engine used to scope and prove every ECO), [Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) (GLS and pattern simulation, checklist items 9 and 33), [Clock_Tree_Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) (why late clock-tree ECOs are the most dangerous class), [Standard_Cell_Libraries_and_Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (VT flavors and footprint compatibility, the basis of the cheapest ECO).
-- **Up the stack (what consumes this):** [Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (takes the released package, the errata list, and the spare-cell budget; owns respin economics and lab bring-up), [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (mask data prep, OPC, and the layer stack the freeze line partitions), [IC_Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md) (the package model consumed by chip-package co-analysis and IO timing), [Design_Methodology_and_EDA_Infrastructure](../08_Cross_Cutting_Engineering/03_Design_Methodology_and_EDA_Infrastructure.md) (the release manifest, version pinning, and reproducibility discipline of §10), [Functional_Safety_and_Reliability_Engineering](../08_Cross_Cutting_Engineering/02_Functional_Safety_and_Reliability_Engineering.md) (safety-mechanism evidence required by checklist item 37 in regulated products).
-- **Orientation:** [Chip_Design_Flow_Overview](../Chip_Design_Flow_Overview.md), [Glossary](../Glossary.md).
-- **Section index:** [00_Index](00_Index.md).
+- **Down the stack (what this consumes):** [STA](01_STA.md) (slack, MMMC, OCV/AOCV and CPPR — the per-scenario check this page schedules), [Routing and Parasitic Extraction](../05_Backend_Physical_Design/06_Routing_and_Parasitic_Extraction.md) (SPEF and extraction accuracy, the input whose fidelity §3.1 turns into a signoff variable), [Physical Verification DRC LVS](03_Physical_Verification_DRC_LVS.md) (the DRC/LVS/ERC/antenna/density checks whose *runtimes* set the freeze order and whose *waivers* §7 governs), [DFT and ATPG](02_DFT_and_ATPG.md) (coverage and pattern deliverables in the §9 checklist), [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (IR/EM/power checks and the voltage annotation fed back into STA), [UPF and CPF Power Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) (the power-intent check in §1.1 and item 37), [Signal Integrity Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (the crosstalk mechanism behind the timing-window iteration of §3.4), [Constraints SDC](../04_Synthesis/02_Constraints_SDC.md) (the mode definitions that form one axis of the MMMC product), [Formal Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) (the LEC engine used to scope and prove every ECO), [Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) (GLS and pattern simulation, checklist items 9 and 33), [Clock Tree Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) (why late clock-tree ECOs are the most dangerous class), [Standard Cell Libraries and Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (VT flavors and footprint compatibility, the basis of the cheapest ECO).
+- **Up the stack (what consumes this):** [Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (takes the released package, the errata list, and the spare-cell budget; owns respin economics and lab bring-up), [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (mask data prep, OPC, and the layer stack the freeze line partitions), [IC Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md) (the package model consumed by chip-package co-analysis and IO timing), [Design Methodology and EDA Infrastructure](../08_Cross_Cutting_Engineering/03_Design_Methodology_and_EDA_Infrastructure.md) (the release manifest, version pinning, and reproducibility discipline of §10), [Functional Safety and Reliability Engineering](../08_Cross_Cutting_Engineering/02_Functional_Safety_and_Reliability_Engineering.md) (safety-mechanism evidence required by checklist item 37 in regulated products).
+- **Orientation:** [Chip Design Flow Overview](../Chip_Design_Flow_Overview.md), [Glossary](../Glossary.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

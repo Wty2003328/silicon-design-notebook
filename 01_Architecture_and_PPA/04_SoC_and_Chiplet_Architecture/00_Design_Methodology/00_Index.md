@@ -1,5 +1,7 @@
 # SoC and Chiplet Architecture › Design Methodology
 
+[Architecture](../../00_Index.md) · [First chapter](01_SoC_Chiplet_Workloads_Performance_and_DSE.md) · [How the tools work](../../../Tool_Theory.md)
+
 > **Purpose:** Define complete-system workloads, compose heterogeneous engines and shared resources, price wires/memory/PHY/package costs, and validate transaction-to-application behavior before studying individual protocols and fabrics.
 
 ## Terms introduced here

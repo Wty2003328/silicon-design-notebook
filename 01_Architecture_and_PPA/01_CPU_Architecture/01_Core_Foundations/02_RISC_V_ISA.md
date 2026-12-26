@@ -1,22 +1,16 @@
 # RISC-V Instruction Set Architecture (ISA) — A Modular Load-Store Contract
 
-> **First-time reader orientation:** An instruction set architecture is the contract between software and hardware: instructions, registers, exceptions, privilege, and memory behavior that programs may rely on. RISC-V is a family of open, modular ISAs. The chapter distinguishes that visible contract from the hidden CPU pipeline that implements it.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); reduced instruction set computer (RISC); design-space exploration (DSE);
-> out-of-order (OoO); translation lookaside buffer (TLB); page-table entry (PTE); virtual page number (VPN); address-space identifier (ASID);
-> load-store queue (LSQ); address-generation unit (AGU); arithmetic logic unit (ALU); register file (RF); single instruction, multiple data (SIMD);
-> vector register length (VLEN); selected element width (SEW); vector register grouping multiplier (LMUL); content-addressable memory (CAM); virtual address (VA);
-> physical address (PA); program counter (PC); operating system (OS); complementary metal-oxide-semiconductor (CMOS); fan-out-of-four (FO4);
-> artificial intelligence (AI); floating point (FP); fused multiply-add (FMA); read-modify-write (RMW); exclusive OR (XOR);
-> control and status register (CSR); interprocessor interrupt (IPI); initiation interval (II); kilobyte (KB); megabyte (MB);
-> gigabyte (GB); kibibyte (KiB); mebibyte (MiB).
+**What changes when an instruction writes its result to RISC-V register x0?**
 
-> **Prerequisites:** [CPU_Architecture](01_CPU_Architecture.md) (pipelining, decode, hazards), [Logic_Building_Blocks](../../../00_Fundamentals/02_Logic_Building_Blocks.md) (the decoders and datapath these instructions drive).
-> **Hands off to:** [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md), [TLB_and_Virtual_Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md), [Cache_Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) (atomics, fences, and the coherence/consistency boundary), [Xiangshan_CPU_Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md).
+An instruction set architecture is the contract between software and hardware: instructions, registers, exceptions, privilege, and memory behavior that programs may rely on. RISC-V is a family of open, modular ISAs. The chapter distinguishes that visible contract from the hidden CPU pipeline that implements it.
+
+> **Prerequisites** · [CPU Architecture](01_CPU_Architecture.md) (pipelining, decode, hazards), [Logic Building Blocks](../../../00_Fundamentals/02_Logic_Building_Blocks.md) (the decoders and datapath these instructions drive).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 An ISA is not a list of instructions; it is the **contract** between everyone who writes software and everyone who builds silicon — the one interface that must stay fixed while both sides evolve independently for decades. The whole art of ISA design is deciding what goes *into* that contract, because **every bit the hardware is obligated to decode is a complexity tax paid on every fetch, forever, by every implementation** — from a 10 kgate microcontroller to a 500-wide-window server core.
 
@@ -83,7 +77,7 @@ The decoder sits on the critical path of *every* instruction, and its complexity
 
 ### 2.1 Load-store: memory is touched only by loads and stores
 
-Arithmetic is strictly register-to-register; only explicit load/store instructions reach memory. Derive the consequence: every instruction then has **at most one memory access** and a *fixed, statically-known* set of register operands. So the pipeline has exactly one memory stage, every ALU op has uniform single-cycle latency, and the number of things that can fault or stall per instruction is bounded. For an out-of-order core this is decisive — address generation separates cleanly into the AGU/load-store queue (→ [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §5), and there is no "add-to-memory" instruction that is simultaneously an ALU op *and* a store with two distinct fault points mid-instruction.
+Arithmetic is strictly register-to-register; only explicit load/store instructions reach memory. Derive the consequence: every instruction then has **at most one memory access** and a *fixed, statically-known* set of register operands. So the pipeline has exactly one memory stage, every ALU op has uniform single-cycle latency, and the number of things that can fault or stall per instruction is bounded. For an out-of-order core this is decisive — address generation separates cleanly into the AGU/load-store queue (→ [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §5), and there is no "add-to-memory" instruction that is simultaneously an ALU op *and* a store with two distinct fault points mid-instruction.
 
 Concretely, a load-store compiler emits an explicit load or store for *every* memory touch and keeps everything else in registers. Summing an array — `long sum(const long *a, long n)` — compiles to roughly:
 
@@ -107,13 +101,13 @@ Address arithmetic (`slli`, `add`), the accumulate (`add`), and the loop test (`
 
 The alternative is CISC memory operands: x86's `add [mem], reg` fuses load + add + store in one instruction — denser code, fewer fetches — but that "instruction" is really three µops the hardware must crack, with an addressing-mode decode and a mid-instruction fault boundary. RISC's bet, vindicated once pipelining and OoO dominate: **regularity is worth more than density, and the lost density is recoverable separately** (§3).
 
-**Quantifying the hazard-logic win.** Interlock and forwarding cost scales with the number of *(source, destination)* operand pairs that can be simultaneously in flight. For an in-order pipeline that forwards results from the $k$ post-execute stages still holding an un-retired value, a machine with at most $s$ source and $d$ destination registers per instruction needs $\Theta(s\,d\,k)$ tag comparators per issue slot — each source compared against each live destination in each forwarding stage (→ [CPU_Architecture](01_CPU_Architecture.md) §2–§3):
+**Quantifying the hazard-logic win.** Interlock and forwarding cost scales with the number of *(source, destination)* operand pairs that can be simultaneously in flight. For an in-order pipeline that forwards results from the $k$ post-execute stages still holding an un-retired value, a machine with at most $s$ source and $d$ destination registers per instruction needs $\Theta(s\,d\,k)$ tag comparators per issue slot — each source compared against each live destination in each forwarding stage (→ [CPU Architecture](01_CPU_Architecture.md) §2–§3):
 
 $$
 N_{\text{cmp}} \;=\; s \cdot d \cdot k \qquad\text{(per issue slot)}
 $$
 
-where $s$ = source registers/instruction, $d$ = destinations/instruction, $k$ = forwarding depth (post-execute stages that can source a result). Load-store with orthogonal, fixed-position GPR (general-purpose register) fields pins $s=2$ (`rs1`,`rs2`) and $d=1$ (`rd`); the classic 5-stage pipe forwards from EX/MEM and MEM/WB, so $k=2$ and $N_{\text{cmp}} = 2\times1\times2 = 4$ five-bit tag compares plus two forwarding muxes per ALU input. And because every ALU op has *uniform single-cycle latency*, the only stall the base ISA can generate is the one-cycle **load-use** bubble — a single comparator of `rd` in MEM against the two sources in ID. A CISC memory-operand instruction breaks all three counts at once: `add [mem],reg` sources two address registers (base+index) *and* memory *and* the implicit **flags** register, writes memory *and* flags, and has *variable* latency, so $k$ is no longer a small constant and the fixed comparator array must become a variable-latency scoreboard. The flags register is the sharpest cost: written by nearly every arithmetic instruction and read by every conditional branch, it adds an implicit source+destination on almost every edge of the dependence graph — in an OoO machine, a whole extra rename lane (→ [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §7). RISC-V's compare-and-branch-on-registers erases that lane entirely: the hazard logic sees only the operands the instruction names.
+where $s$ = source registers/instruction, $d$ = destinations/instruction, $k$ = forwarding depth (post-execute stages that can source a result). Load-store with orthogonal, fixed-position GPR (general-purpose register) fields pins $s=2$ (`rs1`,`rs2`) and $d=1$ (`rd`); the classic 5-stage pipe forwards from EX/MEM and MEM/WB, so $k=2$ and $N_{\text{cmp}} = 2\times1\times2 = 4$ five-bit tag compares plus two forwarding muxes per ALU input. And because every ALU op has *uniform single-cycle latency*, the only stall the base ISA can generate is the one-cycle **load-use** bubble — a single comparator of `rd` in MEM against the two sources in ID. A CISC memory-operand instruction breaks all three counts at once: `add [mem],reg` sources two address registers (base+index) *and* memory *and* the implicit **flags** register, writes memory *and* flags, and has *variable* latency, so $k$ is no longer a small constant and the fixed comparator array must become a variable-latency scoreboard. The flags register is the sharpest cost: written by nearly every arithmetic instruction and read by every conditional branch, it adds an implicit source+destination on almost every edge of the dependence graph — in an OoO machine, a whole extra rename lane (→ [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §7). RISC-V's compare-and-branch-on-registers erases that lane entirely: the hazard logic sees only the operands the instruction names.
 
 ### 2.2 Fixed 32-bit width: the decoder knows every boundary for free
 
@@ -241,7 +235,7 @@ Each standard extension is a self-contained capability an integrator switches on
 
 ### 4.1 M — multiply/divide
 
-Optional because the *hardware* is expensive and workload-dependent: a 64×64 multiplier is a large Booth/Wallace tree and divide is a slow digit-recurrence (both in [Adders_and_Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md)); a deeply embedded control core that never multiplies should pay for neither. The one design choice to carry forward: **divide edge cases are defined and do not trap** — divide-by-zero returns an all-ones quotient with the dividend as remainder, and signed overflow ($-2^{63}/-1$) returns $-2^{63}$. This keeps the divider entirely *off the exception path*, so an OoO core never has to take a precise trap out of the middle of a divide — the recovery logic (→ [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §9) is simpler for it. The concept (define the corners so they can't fault), not the special-case table, is the point.
+Optional because the *hardware* is expensive and workload-dependent: a 64×64 multiplier is a large Booth/Wallace tree and divide is a slow digit-recurrence (both in [Adders and Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md)); a deeply embedded control core that never multiplies should pay for neither. The one design choice to carry forward: **divide edge cases are defined and do not trap** — divide-by-zero returns an all-ones quotient with the dividend as remainder, and signed overflow ($-2^{63}/-1$) returns $-2^{63}$. This keeps the divider entirely *off the exception path*, so an OoO core never has to take a precise trap out of the middle of a divide — the recovery logic (→ [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §9) is simpler for it. The concept (define the corners so they can't fault), not the special-case table, is the point.
 
 ### 4.2 A — atomics
 
@@ -265,8 +259,8 @@ Reservations are tracked at cache-line granularity, so an unrelated store to the
 
 IEEE-754 single (F) and double (D), optional because FP is a large, separable datapath many workloads never touch. Three decisions matter:
 
-- **A separate `f0`–`f31` register file.** FP is a distinct namespace, so it neither steals integer register ports and bandwidth nor forces integer-only chips to carry FP state — and an OoO core renames it in its own physical pool (→ [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §7).
-- **FMA is a primitive**, computing `a*b + c` with a *single* rounding. Not two instructions, because the fused form both halves the rounding error and is the throughput core of every dense-linear-algebra kernel; making it one instruction with one rounding is an ISA-level correctness *and* performance decision (circuit in [Floating_Point](../../../00_Fundamentals/04_Floating_Point.md)).
+- **A separate `f0`–`f31` register file.** FP is a distinct namespace, so it neither steals integer register ports and bandwidth nor forces integer-only chips to carry FP state — and an OoO core renames it in its own physical pool (→ [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §7).
+- **FMA is a primitive**, computing `a*b + c` with a *single* rounding. Not two instructions, because the fused form both halves the rounding error and is the throughput core of every dense-linear-algebra kernel; making it one instruction with one rounding is an ISA-level correctness *and* performance decision (circuit in [Floating Point](../../../00_Fundamentals/04_Floating_Point.md)).
 - **Compares write an integer register; the rounding mode is dynamic** (`fcsr.frm`) or static per instruction. The full FCVT conversion matrix — every int/uint × 32/64 × single/double corner — exists so software never needs a library cast; *that it is complete* is the point, not its rows.
 
 ### 4.4 B — bitmanip, the archetype of "accelerate what's hot for almost nothing"
@@ -311,11 +305,11 @@ Why this layering and not two: U/S is the classic user/kernel split every OS nee
 
 ### 5.2 Traps: the controlled crossing, and why delegation exists
 
-A trap — exception or interrupt — is the only upward control transfer. To be **precise and resumable**, the hardware must atomically save exactly the state needed to name the fault, dispatch the handler, and return as if nothing happened. Derive that state rather than memorizing an address table: on trap entry the hardware records the **restart PC** (`*epc`), the **cause** (`*cause`), a **fault value** such as the bad address (`*tval`), consults **where to jump** (`*tvec`), and stacks the **pre-trap interrupt-enable and privilege** into `*status` for `MRET`/`SRET` to restore. That is the minimal ledger for a clean trap; the *pipeline* mechanism that makes exceptions precise is the reorder buffer's job (→ [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §9).
+A trap — exception or interrupt — is the only upward control transfer. To be **precise and resumable**, the hardware must atomically save exactly the state needed to name the fault, dispatch the handler, and return as if nothing happened. Derive that state rather than memorizing an address table: on trap entry the hardware records the **restart PC** (`*epc`), the **cause** (`*cause`), a **fault value** such as the bad address (`*tval`), consults **where to jump** (`*tvec`), and stacks the **pre-trap interrupt-enable and privilege** into `*status` for `MRET`/`SRET` to restore. That is the minimal ledger for a clean trap; the *pipeline* mechanism that makes exceptions precise is the reorder buffer's job (→ [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) §9).
 
 The load-bearing design idea is **delegation** (`medeleg`/`mideleg`). Without it, every page fault and system call from a U/S-mode OS would trap into M-mode firmware and be reflected back down — a round-trip on the hottest control paths. Delegation lets M-mode hand entire classes of trap (page faults, `ecall`s) *directly* to S-mode, so the kernel services its own faults with no firmware detour. It is a pure virtualization-performance win the layered model makes possible.
 
-**Interrupt sources** are standardized as two memory-mapped controllers (not CSRs, so they live outside the core and scale with the platform): the per-hart (hardware thread) **CLINT** (core-local interruptor) for timer (`mtime`/`mtimecmp`) and software (inter-processor) interrupts, and the **PLIC** (platform-level interrupt controller), which routes external device interrupts by priority through a claim/complete handshake. That shape is the load-bearing fact; the register maps and initialization sequences are board reference.
+**Interrupt delivery depends on the platform.** A common design uses a core-local interruptor (CLINT) for software and timer interrupts and a platform-level interrupt controller (PLIC) for external devices. Other organizations exist. Read the platform description before assuming a controller or a base address.
 
 ### 5.3 Virtual memory: a radix page table sized to the page
 
@@ -327,7 +321,7 @@ $$
 \text{VA}_{\text{bits}} \;=\; 12 + 9L
 $$
 
-where 12 = page-offset bits, 9 = VPN (virtual page number) index bits per level, $L$ = levels. $L=3 \Rightarrow$ **Sv39** (39-bit VA, 512 GB reach), $L=4 \Rightarrow$ **Sv48**, $L=5 \Rightarrow$ **Sv57**. You buy one more level of reach at the cost of **one more dependent memory access per walk** — the reach-vs-latency knee the TLB exists to hide (→ [TLB_and_Virtual_Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md)).
+where 12 = page-offset bits, 9 = VPN (virtual page number) index bits per level, $L$ = levels. $L=3 \Rightarrow$ **Sv39** (39-bit VA, 512 GB reach), $L=4 \Rightarrow$ **Sv48**, $L=5 \Rightarrow$ **Sv57**. You buy one more level of reach at the cost of **one more dependent memory access per walk** — the reach-vs-latency knee the TLB exists to hide (→ [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md)).
 
 ```mermaid
 %%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
@@ -411,13 +405,13 @@ Two properties make RISC-V the default substrate for new hardware, and both foll
 
 **Extensibility — the ISA is built to be extended at the leaf.** The encoding permanently reserves *custom* opcode space (custom-0/1/2/3), so a designer can bolt domain-specific instructions onto a compliant core without forking the base or breaking the toolchain. This is the accelerator story: **Tenstorrent** uses small RISC-V cores as the control plane beside Tensix matrix engines; **Esperanto** placed 1000+ RV64 cores on one inference die; **Alibaba Xuantie** adds custom matrix/int8 extensions over the standard base. The frozen base guarantees the OS, compiler, and debugger keep working; the custom leaf accelerates the hot kernel. The alternative is a fixed proprietary ISA you cannot extend without the vendor's cooperation.
 
-**Open — the contract is a specification, not a product.** No per-core royalty and no NDA'd microarchitecture contract means academia, startups, and hyperscalers can each build compliant silicon against the *same frozen base* and share *one* software ecosystem. That is why RISC-V is simultaneously the teaching and research default — you can read, modify, and tape out a complete core ([Xiangshan_CPU_Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md)) — and, increasingly, the control-plane ISA inside GPUs, NICs, SSDs, and NPUs ([NPU_Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md)).
+**Open — the contract is a specification, not a product.** No per-core royalty and no NDA'd microarchitecture contract means academia, startups, and hyperscalers can each build compliant silicon against the *same frozen base* and share *one* software ecosystem. That is why RISC-V is simultaneously the teaching and research default — you can read, modify, and tape out a complete core ([Xiangshan CPU Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md)) — and, increasingly, the control-plane ISA inside GPUs, NICs, SSDs, and NPUs ([NPU Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md)).
 
 **The lesson that ties the page together: RISC-V is a study in the discipline of subtraction.** A good ISA is defined as much by what it refuses to make mandatory as by what it includes, because every mandate is a permanent, compounding hardware tax. Load-store, fixed-width encoding, static register fields, the modular extensions, the layered privilege stack, and the length-agnostic vector model are the *same bet placed six times*: keep the mandatory core minimal and trivially decodable, and make every added capability optional, orthogonal, and composable. That bet is why one ISA now spans a 10 kgate microcontroller and a 500-wide-window server core.
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters (section) |
 |---|---|---|
@@ -455,16 +449,70 @@ Two properties make RISC-V the default substrate for new hardware, and both foll
 | Vector throughput | $\min(\text{VLEN}/\text{SEW},\ \text{lanes})$ elem/cyc | register-size vs lane bound (§6) |
 | Strip-mine trip count | $\lceil N/\text{VLMAX}\rceil$, tail = same code | VLA portability, no epilogue (§6) |
 | Vector mask register | `v0` | per-element predication (§6) |
-| CLINT / PLIC base (typical) | 0x0200_0000 / 0x0C00_0000 | timer+IPI / external IRQ routing (§5.2) |
+| CLINT / PLIC example addresses | 0x0200_0000 / 0x0C00_0000 | timer+IPI / external IRQ routing (§5.2) |
 | PLIC sources / priorities | ≤1023 / 0–7 | external interrupt scaling (§5.2) |
 
 ---
 
+## Design check
+
+The register stays zero. A load to x0 still performs its access and can raise an exception. Check register effects separately from memory and trap behavior.
+
+**Read next**
+
+- [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md)
+- [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md)
+- [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) (atomics, fences, and the coherence/consistency boundary)
+- [Xiangshan CPU Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AGU | address-generation unit |
+| AI | artificial intelligence |
+| ALU | arithmetic logic unit |
+| ASID | address-space identifier |
+| CAM | content-addressable memory |
+| CMOS | complementary metal-oxide-semiconductor |
+| CPU | central processing unit |
+| CSR | control and status register |
+| DSE | design-space exploration |
+| FMA | fused multiply-add |
+| FO4 | fan-out-of-four |
+| FP | floating point |
+| GB | gigabyte |
+| GPU | graphics processing unit |
+| II | initiation interval |
+| IPI | interprocessor interrupt |
+| KB | kilobyte |
+| KiB | kibibyte |
+| LMUL | vector register grouping multiplier |
+| LSQ | load-store queue |
+| MB | megabyte |
+| MiB | mebibyte |
+| NPU | neural processing unit |
+| OoO | out-of-order |
+| OS | operating system |
+| PA | physical address |
+| PC | program counter |
+| PTE | page-table entry |
+| RF | register file |
+| RISC | reduced instruction set computer |
+| RMW | read-modify-write |
+| SEW | selected element width |
+| SIMD | single instruction, multiple data |
+| TLB | translation lookaside buffer |
+| VA | virtual address |
+| VLEN | vector register length |
+| VPN | virtual page number |
+| XOR | exclusive OR |
+
 ## Cross-references
 
-- **Down the stack (what these instructions are built from):** [Logic_Building_Blocks](../../../00_Fundamentals/02_Logic_Building_Blocks.md) (the decoders and ALU the encoding drives), [Adders_and_Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md) (the M-extension multiplier tree and SRT divider), [Floating_Point](../../../00_Fundamentals/04_Floating_Point.md) (the F/D datapath and FMA), [CMOS_Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the gates decode and CSR logic are built from).
-- **Up the stack (what builds on this contract):** [OoO_Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) (renames this register namespace, exploits load-store for the LSQ, and implements the precise-trap model of §5.2), [Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) & [TLB_and_Virtual_Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (the caches and TLB that hold the Sv39 walk this page specifies), [Cache_Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) (where AMOs, fences, and RVWMO meet coherent hardware), [Branch_Prediction_Deep_Dive](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md) (predicts the flags-free branches of §2.3), [Xiangshan_CPU_Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a complete open RV64GC core), [NPU_Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) & [GPU_Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) (where the V and custom extensions of §6–§7 land).
-- **Adjacent / prerequisite:** [CPU_Architecture](01_CPU_Architecture.md) (the in-order pipeline that decodes and executes these — §2–§3 there own the hazard-comparator and forwarding logic that §2.1's load-store orthogonality simplifies), [CPU workload and performance methods](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md) (where extension choices become area/performance trade studies).
+- **Down the stack (what these instructions are built from):** [Logic Building Blocks](../../../00_Fundamentals/02_Logic_Building_Blocks.md) (the decoders and ALU the encoding drives), [Adders and Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md) (the M-extension multiplier tree and SRT divider), [Floating Point](../../../00_Fundamentals/04_Floating_Point.md) (the F/D datapath and FMA), [CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the gates decode and CSR logic are built from).
+- **Up the stack (what builds on this contract):** [OoO Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) (renames this register namespace, exploits load-store for the LSQ, and implements the precise-trap model of §5.2), [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) & [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (the caches and TLB that hold the Sv39 walk this page specifies), [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md) (where AMOs, fences, and RVWMO meet coherent hardware), [Branch Prediction Deep Dive](../02_Frontend_and_Prediction/01_Branch_Prediction_Deep_Dive.md) (predicts the flags-free branches of §2.3), [Xiangshan CPU Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (a complete open RV64GC core), [NPU Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) & [GPU Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) (where the V and custom extensions of §6–§7 land).
+- **Adjacent / prerequisite:** [CPU Architecture](01_CPU_Architecture.md) (the in-order pipeline that decodes and executes these — §2–§3 there own the hazard-comparator and forwarding logic that §2.1's load-store orthogonality simplifies), [CPU workload and performance methods](../00_Design_Methodology/01_CPU_Workloads_Performance_and_DSE.md) (where extension choices become area/performance trade studies).
 
 ---
 

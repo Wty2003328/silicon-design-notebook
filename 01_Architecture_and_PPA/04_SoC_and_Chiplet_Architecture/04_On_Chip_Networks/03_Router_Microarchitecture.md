@@ -1,21 +1,16 @@
 # Router Microarchitecture — building the block the whole fabric is made of
 
-> **First-time reader orientation:** A network-on-chip router is a small, hard, repeated block. It accepts flits on several input links, decides which output link each one needs, arbitrates for the shared crossbar and for a downstream buffer, and drives the flit out — all in one to four clock cycles, forever, at every tile on the die. This page builds that block: its ports, its pipeline, its buffers, its allocators, its crossbar, its credit logic, its RTL, its timing budget, and its verification.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** network on chip (NoC); virtual channel (VC); virtual network (VN); network interface unit (NIU); register-transfer level (RTL);
-> buffer write (BW); route computation (RC); virtual-channel allocation (VA); switch allocation (SA); switch traversal (ST); link traversal (LT);
-> next-route computation, that is lookahead routing (NRC); dimension-order routing (DOR); dynamically allocated multi-queue (DAMQ); first in, first out (FIFO); static random-access memory (SRAM);
-> flip-flop (FF); gate equivalent, one 2-input NAND (GE); fanout-of-4 inverter delay (FO4); static timing analysis (STA); clock-tree synthesis (CTS);
-> integrated clock gate (ICG); dynamic voltage and frequency scaling (DVFS); head of line (HoL); channel dependency graph (CDG); least recently served (LRS);
-> SystemVerilog Assertion (SVA); Advanced eXtensible Interface (AXI); Coherent Hub Interface (CHI); quality of service (QoS); power, performance, and area (PPA);
-> globally asynchronous, locally synchronous (GALS); clock-domain crossing (CDC); error-correcting code (ECC); intellectual-property block (IP); design rule check (DRC).
+**A credit takes six cycles to return. Can two credits sustain one flit per cycle?**
 
-> **Prerequisites:** [Network on Chip](01_Network_on_Chip.md) (topology, flit/packet/phit vocabulary, credit flow control, the concept-level RC/VA/SA/ST/LT pipeline, the $1-1/e$ matching-efficiency derivation, and the latency-under-load model that this page's numbers feed), [Routing, Flow Control, and Deadlock](02_Routing_Flow_Control_and_Deadlock.md) (the channel-dependency-graph theorem, escape VCs, turn models, and protocol deadlock — this page *enforces* those rules in gates but does not re-derive them).
-> **Hands off to:** [NoC, QoS, IO, and Chiplet Integration Blueprint](../08_Implementation_Blueprints/02_NoC_QoS_IO_and_Chiplet_Integration_Blueprint.md) (assembling these routers into a shipped fabric with QoS policy and chiplet crossings), [Topology Selection and Performance Analysis](04_Topology_Selection_and_Performance_Analysis.md) (choosing the graph these routers sit on, using this page's per-hop latency and allocator efficiency as inputs).
+A network-on-chip router is a small, hard, repeated block. It accepts flits on several input links, decides which output link each one needs, arbitrates for the shared crossbar and for a downstream buffer, and drives the flit out — all in one to four clock cycles, forever, at every tile on the die. This page builds that block: its ports, its pipeline, its buffers, its allocators, its crossbar, its credit logic, its RTL, its timing budget, and its verification.
+
+> **Prerequisites** · [Network on Chip](01_Network_on_Chip.md) (topology, flit/packet/phit vocabulary, credit flow control, the concept-level RC/VA/SA/ST/LT pipeline, the $1-1/e$ matching-efficiency derivation, and the latency-under-load model that this page's numbers feed), [Routing, Flow Control, and Deadlock](02_Routing_Flow_Control_and_Deadlock.md) (the channel-dependency-graph theorem, escape VCs, turn models, and protocol deadlock — this page *enforces* those rules in gates but does not re-derive them).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 The NoC page proves that a fabric is the right answer and shows what a router must *do*. It stops one level above the gates: its §5 is titled "the router pipeline as a concept," and a concept does not close timing. Between "the router allocates a VC and then a crossbar timeslot" and a block you can hand to synthesis there is a wide gap containing every decision that actually determines whether the fabric ships: how deep the buffers are and why, which of four allocator circuits you build, whether the crossbar's cost is transistors or metal tracks, where the critical path lands, and what fails when you double the VC count "for performance."
 
@@ -136,23 +131,11 @@ The NoC page derives *why* the stages exist from the router's three logical jobs
 
 ### 2.2 The pipeline in time, with credits
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",                    "wave": "p..........." },
-  { "name": "link in, from upstream", "wave": "3454x.......", "data": ["H","B0","B1","T"], "node": "a..........." },
-  { "name": "BW  write into VC FIFO", "wave": "x3454x......", "data": ["H","B0","B1","T"] },
-  { "name": "RC and VA, head only",   "wave": "x.3x........", "data": ["H"] },
-  { "name": "SA  switch allocation",  "wave": "x..3454x....", "data": ["H","B0","B1","T"] },
-  { "name": "ST  crossbar",           "wave": "x...3454x...", "data": ["H","B0","B1","T"] },
-  { "name": "LT  on the output link", "wave": "x....3454x..", "data": ["H","B0","B1","T"] },
-  { "name": "credit out to upstream", "wave": "0....1...0.." },
-  { "name": "credits at upstream",    "wave": "=====.====..", "data": ["8","7","6","5","4","5","6","7","8"], "node": "......b....." },
-  { "name": "tail releases out VC",   "wave": "0......10..." }
- ],
- "edge": ["a~>b credit round trip = 6 cycles"],
- "head": {"text": "One 4-flit packet through a 3-stage router: head pays RC and VA once, every flit pays SA, ST, LT"}
-}
-```
+![One 4-flit packet through a 3-stage router: head pays RC and VA once, every flit pays SA, ST, LT](../../../figures/timing/063-router-microarchitecture.svg)
+
+One 4-flit packet through a 3-stage router: head pays RC and VA once, every flit pays SA, ST, LT
+
+- `a~>b` credit round trip = 6 cycles
 
 **Contract of the figure.** Each row is a pipeline stage; a coloured box means "this flit occupies this stage during this cycle." The credit rows show the same router's *upstream* neighbour, so you can see the loop close.
 
@@ -268,17 +251,9 @@ So $D_{\min} = 6$, and designs round to 8 for pointer convenience and margin. No
 
 **The bubble, shown.** With $D = 2$ and $t_{crt} = 6$ the sender fires two flits, runs out of credits, and waits four cycles for the first to come back:
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",                 "wave": "p............." },
-  { "name": "send flit on VC",     "wave": "11000011000011" },
-  { "name": "credits at sender",   "wave": "===...=.=...=.", "data": ["2","1","0","1","0","1"] },
-  { "name": "stalled, no credit",  "wave": "0.1...0.1...0." },
-  { "name": "credit returning",    "wave": "0.....10....10" }
- ],
- "head": {"text": "D=2 against a 6-cycle credit round trip: 2 flits sent every 6 cycles = 33 percent link utilization with zero contention"}
-}
-```
+![D=2 against a 6-cycle credit round trip: 2 flits sent every 6 cycles = 33 percent link utilization with zero contention](../../../figures/timing/064-router-microarchitecture.svg)
+
+D=2 against a 6-cycle credit round trip: 2 flits sent every 6 cycles = 33 percent link utilization with zero contention
 
 Read the pattern: the send waveform is high in cycles 0–1, dead in 2–5, high in 6–7, dead in 8–11. Two sends per six cycles is $U = 2/6 = 33\,\%$, exactly $D/t_{crt}$. Nothing is congested. No other traffic exists. The link is one third utilized purely because the buffer is short. This is the bug behind the perennial question "why is my link stuck at 60 %," and it is invisible in a topology model, which assumes links carry one flit per cycle.
 
@@ -1030,16 +1005,7 @@ Sixteen crosspoints instead of 25 — a **36 % reduction**, free, from a routing
 
 The crossbar's span is a real delay, and at wide flits it is what forces ST into its own pipeline stage. Model the span as a distributed RC line:
 
-```tikz
-\begin{document}
-\begin{circuitikz}[scale=1.0]
-  \draw (0,0) to[R=$R_w/2$] (2,0) to[R=$R_w/2$] (4,0);
-  \draw (2,0) to[C=$C_w$] (2,-1.5) node[ground]{};
-  \draw (0,0) node[left] {mux output};
-  \draw (4,0) node[right] {output register};
-\end{circuitikz}
-\end{document}
-```
+![Crossbar wire resistance and shunt capacitance](../../../figures/circuits/crossbar-wire.png)
 
 **Contract of the figure.** A single-segment pi model of one crossbar output wire: total resistance $R_w = r\ell$ and total capacitance $C_w = c\ell$ for a wire of length $\ell$, with $r \approx 30\ \Omega/\mu$m and $c \approx 0.2\ \text{fF}/\mu$m for an intermediate-layer signal wire at a 7 nm-class node.
 
@@ -1785,7 +1751,7 @@ Deadlock does not announce itself; the fabric simply stops. Three detectors, in 
 
 ### 14.3 Bring-up traffic, in order
 
-Run these in sequence; each one isolates a class of bug and the ordering means a failure points at a small number of causes.
+Run these in sequence; each one isolates a class of bug and the ordering means a failure points at a few causes.
 
 1. **One flit, one hop.** A single head-and-tail flit from the local port to the neighbour. Exercises route, VA, SA, crossbar, credit return. If this fails, nothing else will diagnose.
 2. **One multi-flit packet, one hop.** Adds framing, VC holding, tail release.
@@ -1844,7 +1810,7 @@ Everything else — allocator choice, arbiter type, speculation, bypass — is a
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -2008,6 +1974,56 @@ Note what does *not* help after gating: reducing $V$ or $D$. Halving $D$ to 4 re
 
 ---
 
+## Design check
+
+With one credit per flit and a six-cycle reuse interval, the ideal ceiling is two flits per six cycles. Six credits are needed to cover the full interval.
+
+**Read next**
+
+- [NoC, QoS, IO, and Chiplet Integration Blueprint](../08_Implementation_Blueprints/02_NoC_QoS_IO_and_Chiplet_Integration_Blueprint.md) (assembling these routers into a shipped fabric with QoS policy and chiplet crossings)
+- [Topology Selection and Performance Analysis](04_Topology_Selection_and_Performance_Analysis.md) (choosing the graph these routers sit on, using this page's per-hop latency and allocator efficiency as inputs)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AXI | Advanced eXtensible Interface |
+| BW | buffer write |
+| CDC | clock-domain crossing |
+| CDG | channel dependency graph |
+| CHI | Coherent Hub Interface |
+| CTS | clock-tree synthesis |
+| DAMQ | dynamically allocated multi-queue |
+| DOR | dimension-order routing |
+| DRC | design rule check |
+| DVFS | dynamic voltage and frequency scaling |
+| ECC | error-correcting code |
+| FF | flip-flop |
+| FIFO | first in, first out |
+| FO4 | fanout-of-4 inverter delay |
+| GALS | globally asynchronous, locally synchronous |
+| GE | gate equivalent, one 2-input NAND |
+| HoL | head of line |
+| ICG | integrated clock gate |
+| IP | intellectual-property block |
+| LRS | least recently served |
+| LT | link traversal |
+| NIU | network interface unit |
+| NoC | network on chip |
+| NRC | next-route computation, that is lookahead routing |
+| PPA | power, performance, and area |
+| QoS | quality of service |
+| RC | route computation |
+| RTL | register-transfer level |
+| SA | switch allocation |
+| SRAM | static random-access memory |
+| ST | switch traversal |
+| STA | static timing analysis |
+| SVA | SystemVerilog Assertion |
+| VA | virtual-channel allocation |
+| VC | virtual channel |
+| VN | virtual network |
+
 ## Cross-references
 
 - **Down the stack (what this page is built from):** [Memory Circuits and Technologies](../../../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) (the flop, latch-array, and SRAM cost models behind §3.6's crossover), [Logic Building Blocks](../../../00_Fundamentals/02_Logic_Building_Blocks.md) (the muxes, priority encoders, and prefix chains that make up every arbiter in §6), [CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) (the FO4 metric and the wire RC that set §11's budget and §8.5's span delay), [Flow Control and FIFOs](../../../03_Frontend_RTL_and_Verification/15_Flow_Control_and_FIFOs.md) (the FIFO and credit patterns generalized in §9), [RTL Design Patterns](../../../03_Frontend_RTL_and_Verification/14_RTL_Design_Patterns.md) (the arbiter and state-machine idioms of §6.8 and §13.3).
@@ -2015,7 +2031,7 @@ Note what does *not* help after gating: reducing $V$ or $D$. Halving $D$ to 4 re
 - **Up the stack (what consumes this):** [Topology Selection and Performance Analysis](04_Topology_Selection_and_Performance_Analysis.md) (feeds per-hop latency $t_r$, allocator efficiency $\eta_{alloc}$, and router area into topology choice), [NoC, QoS, IO, and Chiplet Integration Blueprint](../08_Implementation_Blueprints/02_NoC_QoS_IO_and_Chiplet_Integration_Blueprint.md) (assembles these routers into a shipped fabric), [QoS, Ordering, and I/O Coherence](../05_IO_and_Chiplets/01_QoS_Ordering_and_IO_Coherence.md) (the priority fields the §6 arbiters consume and the ordering the §10.4 NIU must preserve), [Chiplets, CXL, and Die-to-Die](../05_IO_and_Chiplets/02_Chiplets_CXL_and_Die_to_Die.md) (where §9.4's ack-nack and §12.3's GALS crossings become mandatory).
 - **Protocol endpoints (what rides on it):** [AHB, AXI, APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) (the transactions §10 packetizes, and the ordering rules that size the reorder buffer), [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (the four message classes that set the VN count and therefore, via §11.4, the achievable frequency).
 - **Physical and verification:** [Floorplanning and Power Planning](../../../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) (§12.1's tile pitch and router placement), [Routing and Parasitic Extraction](../../../05_Backend_Physical_Design/06_Routing_and_Parasitic_Extraction.md) (§8.3's track budget and §12.2's wire delay), [Clock Tree Synthesis](../../../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) (§12.3's skew and mesochronous crossings), [Async Design and CDC](../../../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) (the GALS crossings), [STA](../../../06_Signoff/01_STA.md) (where §11's FO4 budget is confirmed against a real library), [Constraints SDC](../../../04_Synthesis/02_Constraints_SDC.md) (constraining a multi-clock fabric), [Assertions and Coverage](../../../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md) and [Formal Verification](../../../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) (§14's properties and the small-instance deadlock proof), [Power Reduction Techniques](../../../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (§12.4's clock gating and DVFS levers).
-- **Section index:** [00_Index](00_Index.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

@@ -1,6 +1,10 @@
 # Pre-Silicon Power Analysis Workflow — From Workloads to a Reproducible Power Signoff
 
-> **Prerequisites:** [Power Fundamentals](01_Power_Fundamentals.md), [Block Activity and Power](02_Block_Activity_and_Power.md), [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md), [RTL Low-Power Design and Coding](09_RTL_Low_Power_Design_and_Coding.md), and [Power-Aware Verification](10_Power_Aware_Verification_and_UPF_Checking.md).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**What does an unannotated net mean in a switching-activity report?**
+
+> **Prerequisites** · [Power Fundamentals](01_Power_Fundamentals.md), [Block Activity and Power](02_Block_Activity_and_Power.md), [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md), [RTL Low-Power Design and Coding](09_RTL_Low_Power_Design_and_Coding.md), and [Power-Aware Verification](10_Power_Aware_Verification_and_UPF_Checking.md).
 > **Scope:** the digital ASIC power-estimation and power-closure engineer's hands-on work, from benchmark selection and activity generation through report reconciliation and ECO (engineering change order) validation. [Synthesis](../04_Synthesis/00_Index.md), [Physical Design](../05_Backend_Physical_Design/00_Index.md), and the other power chapters own the detailed implementation, power integrity, and cell-library models; this page owns the evidence pipeline that feeds them. Tool names identify representative flows, not an endorsed vendor or a claim that a command works in every release.
 > **Evidence boundary:** all numeric examples below are constructed teaching scenarios, not measured product silicon, not results from a proprietary tool run. The open-source exercise uses a publicly documented command sequence; it is an exercise, not a claim of execution in preparing this chapter.
 
@@ -623,6 +627,12 @@ Power analysis is increasingly heterogeneous: fast analytic and event models scr
 
 A reader should leave this chapter able to reconstruct three artifacts from scratch: a scenario/analysis specification with testbench markers and tool input contracts; a validation/report pipeline with trace coverage and non-overlapping energy accounting; and a closure plan linking named owners to fixes, against functional, performance and electrical criteria. [Research-Depth and Evidence Standard](../Research_Depth_and_Evidence_Standard.md) explains the rationale for those deliverables.
 
+## How an analysis tool turns activity into watts
+
+Map each activity name to a design object. Accumulate net charging energy from counted rising events and capacitance. Add internal energy from characterized transitions and integrate state-dependent leakage over time. Divide total energy by the common observation window.
+
+**Try it.** One million rising events on 2 fF at 1 V consume 2 nJ of load energy. Over 10 µs this is 0.2 mW. Compare that contribution separately from internal energy and flag any fallback activity on high-capacitance nets.
+
 ## References and public methodology
 
 These primary implementation/documentation sources support the tool capability and command claims. Release-specific proprietary commands are deliberately not extrapolated from them. The illustrative calculations, workload matrices, manifests and diagnostic methods are this chapter's own instructional designs.
@@ -638,5 +648,9 @@ These primary implementation/documentation sources support the tool capability a
 - [Gate-Level Simulation and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md), [RTL Low Power](09_RTL_Low_Power_Design_and_Coding.md), [Power Integrity Signoff](06_Power_Analysis_and_Signoff.md), and [Power-Aware Verification](10_Power_Aware_Verification_and_UPF_Checking.md) — adjacent notebook mechanisms and verification responsibilities.
 
 ---
+
+## Design check
+
+The measurement lacks a direct trace for that net. Check name mapping and fallback assumptions, prioritizing large capacitances and active clocks.
 
 [Power and Low-Power folder index](00_Index.md) · [Root Index](../Index.md)

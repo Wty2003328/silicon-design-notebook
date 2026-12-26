@@ -1,5 +1,7 @@
 # SoC and Chiplet Implementation Blueprints
 
+[Architecture](../../00_Index.md) · [First chapter](01_Address_Map_Protocols_and_Memory_Integration_Blueprint.md) · [How the tools work](../../../Tool_Theory.md)
+
 A system on chip (SoC) succeeds when independently designed agents agree on addresses, protocols, ordering, security, bandwidth, clocks, resets, power states, errors, and bring-up. Chiplets extend the same obligations across dies, package links, and failure domains. These blueprints make those system contracts reconstructable.
 
 | Order | Blueprint | Reconstruction outcome |

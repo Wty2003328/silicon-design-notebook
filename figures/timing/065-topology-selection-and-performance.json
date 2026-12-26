@@ -1,0 +1,34 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p........."
+    },
+    {
+      "name": "gen at source",
+      "wave": "0101010101"
+    },
+    {
+      "name": "inject to network",
+      "wave": "010101.0.."
+    },
+    {
+      "name": "source queue depth",
+      "wave": "=.=.=.=.=.",
+      "data": [
+        "0",
+        "0",
+        "1",
+        "2",
+        "4"
+      ]
+    },
+    {
+      "name": "measurement window",
+      "wave": "0..1......"
+    }
+  ],
+  "head": {
+    "text": "past saturation the injection rate falls below the generation rate and the source queue grows without bound"
+  }
+}

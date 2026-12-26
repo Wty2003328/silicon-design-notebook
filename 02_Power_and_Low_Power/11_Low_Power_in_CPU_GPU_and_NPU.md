@@ -1,5 +1,9 @@
 # Low Power in CPU, GPU, and NPU — The Same Levers, Three Different Machines
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Why might the same gating threshold fail on a CPU and an NPU?**
+
 ```mermaid
 %%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
 flowchart TD
@@ -20,12 +24,11 @@ flowchart TD
     classDef out fill:#f5f5f4,stroke:#78716c,color:#000
 ```
 
-> **Prerequisites:** [Power Fundamentals](01_Power_Fundamentals.md) and [Power Reduction Techniques](04_Power_Reduction_Techniques.md) (the lever map this page *applies* — nothing new is derived here), [Low-Power Architecture and Domain Partitioning](03_Low_Power_Architecture_and_Domain_Partitioning.md) (why domains exist and what a partition costs), [RTL Low-Power Design and Coding](09_RTL_Low_Power_Design_and_Coding.md) (the coding patterns each architecture's opportunities turn into). The architecture books themselves: [CPU](../01_Architecture_and_PPA/01_CPU_Architecture/00_Index.md), [GPU](../01_Architecture_and_PPA/02_GPU_Architecture/00_Index.md), [NPU](../01_Architecture_and_PPA/03_NPU_Architecture/00_Index.md).
-> **Hands off to:** [Runtime Power Management and AVFS](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (the controller that runs the policies named here), [Power-Aware Verification](10_Power_Aware_Verification_and_UPF_Checking.md) (how each architecture's domain structure is proved), [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (the peak and thermal numbers each engine generates).
+> **Prerequisites** · [Power Fundamentals](01_Power_Fundamentals.md) and [Power Reduction Techniques](04_Power_Reduction_Techniques.md) (the lever map this page *applies* — nothing new is derived here), [Low-Power Architecture and Domain Partitioning](03_Low_Power_Architecture_and_Domain_Partitioning.md) (why domains exist and what a partition costs), [RTL Low-Power Design and Coding](09_RTL_Low_Power_Design_and_Coding.md) (the coding patterns each architecture's opportunities turn into). The architecture books themselves: [CPU](../01_Architecture_and_PPA/01_CPU_Architecture/00_Index.md), [GPU](../01_Architecture_and_PPA/02_GPU_Architecture/00_Index.md), [NPU](../01_Architecture_and_PPA/03_NPU_Architecture/00_Index.md).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 The lever map does not change between architectures. Clock gating still attacks $\alpha$, power gating still attacks idle leakage, DVFS still attacks $V^2f$, and the break-even arithmetic is the same in all three machines. What changes — completely — is **which lever is worth reaching for, at what granularity, and who decides**, and that is set by the machine's workload structure rather than by anything in the power equation.
 
@@ -344,7 +347,7 @@ The nine claims of [10 §1](10_Power_Aware_Verification_and_UPF_Checking.md) app
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Machine |
 |---|---|---|
@@ -418,6 +421,16 @@ A 32-lane warp executes a branchy kernel where the average active-lane count is 
 **A.** CPU: performance per watt at a latency target, plus idle power, because a CPU's energy is dominated by the time it spends *not* computing. GPU: performance per watt under a thermal or power cap, because a large GPU is always cap-limited and the design question is how much work fits under the cap. NPU: energy per inference — and for an always-on part, energy per inference *including the wake and sleep transitions*, since at a 1 % duty cycle a design that is more efficient while computing but costs more to wake up loses outright. Peak TOPS/W is the number everyone quotes and the least useful of the three, because it is measured at a utilization no real workload sustains.
 
 ---
+
+## Design check
+
+Compare idle interval distributions and the delay each workload can tolerate. A bursty engine may amortize a wake cost that frequent short pauses cannot.
+
+**Read next**
+
+- [Runtime Power Management and AVFS](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (the controller that runs the policies named here)
+- [Power-Aware Verification](10_Power_Aware_Verification_and_UPF_Checking.md) (how each architecture's domain structure is proved)
+- [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (the peak and thermal numbers each engine generates)
 
 ## Cross-references
 

@@ -1,22 +1,16 @@
 # Neural Processing Unit (NPU) Accelerators — Spatial Dataflow Hardware
 
-> **First-time reader orientation:** A neural processing unit accelerates repeated tensor operations, especially matrix multiplication and convolution. A multiply-accumulate (MAC) unit multiplies two values and adds the product to a running sum; many MACs are arranged as processing elements (PEs). The architecture decides where operands and partial sums stay or move.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); register-transfer level (RTL); power, performance, and area (PPA); cycles per instruction (CPI);
-> design-space exploration (DSE); out-of-order (OoO); reorder buffer (ROB); arithmetic logic unit (ALU); register file (RF);
-> single instruction, multiple data (SIMD); single instruction, multiple threads (SIMT); static random-access memory (SRAM); dynamic random-access memory (DRAM); high-bandwidth memory (HBM);
-> network on chip (NoC); direct memory access (DMA); AXI Coherency Extensions (ACE); Coherent Hub Interface (CHI); least recently used (LRU);
-> processing element (PE); multiply-accumulate (MAC); general matrix multiplication (GEMM); Universal Chiplet Interconnect Express (UCIe); output stationary (OS);
-> streaming multiprocessor (SM); artificial intelligence (AI); tensor processing unit (TPU); tera operations per second (TOPS); 8-bit integer (INT8);
-> read-modify-write (RMW); kilobyte (KB); megabyte (MB); gigabyte (GB); terabyte (TB);
-> mebibyte (MiB); megahertz (MHz); gigahertz (GHz).
+**How much of a 16 by 16 array is active on one unpadded 12 by 10 output tile?**
 
-> **Prerequisites:** [Adders_and_Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md) (the MAC leaf this array is built from), [CPU_Architecture](../../01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) (the von-Neumann core this page deliberately departs from), [NPU workload and performance methods](../00_Design_Methodology/01_NPU_Workloads_Performance_and_DSE.md) (the systolic cycle/utilization model this page motivates in hardware terms).
-> **Hands off to:** [Full_Chip_Modeling §4](../../04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) (PE→array→chip→pod power/thermal roll-up), [Accelerator_and_NPU_Simulators](../04_Simulation/01_Accelerator_and_NPU_Simulators.md) (how a layer + mapping becomes a PPA (power, performance, area) number), and [Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (the operand/collective fabrics whose bandwidth becomes the scale-out roof).
+A neural processing unit accelerates repeated tensor operations, especially matrix multiplication and convolution. A multiply-accumulate (MAC) unit multiplies two values and adds the product to a running sum; many MACs are arranged as processing elements (PEs). The architecture decides where operands and partial sums stay or move.
+
+> **Prerequisites** · [Adders and Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md) (the MAC leaf this array is built from), [CPU Architecture](../../01_CPU_Architecture/01_Core_Foundations/01_CPU_Architecture.md) (the von-Neumann core this page deliberately departs from), [NPU workload and performance methods](../00_Design_Methodology/01_NPU_Workloads_Performance_and_DSE.md) (the systolic cycle/utilization model this page motivates in hardware terms).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A neural-processing unit (NPU) — the TPU-class (tensor processing unit) dataflow accelerator — is not a faster CPU; it is a *different shape of silicon*, built on one observation: a single kernel, dense matrix multiply (GEMM — general matrix multiply) and convolution, dominates deep-learning compute, and its structure is one a general-purpose core structurally cannot exploit. This page takes the **hardware-design lens** the rest of this notebook applies to the reorder buffer ([OoO_Execution §3](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md)): *what must this silicon do and hold, and why does that force a spatial array of multiply-accumulate (MAC) cells fed by an explicitly-managed scratchpad, instead of a pipeline fed by caches?* The MXU-internal mechanics, the reuse arithmetic, and the vendor parts (TPU, Tenstorrent, Cerebras, Ascend) are the companion AI-infra notebook's territory; this page is the *why the hardware is shaped this way* those pages assume.
 
@@ -304,7 +298,7 @@ The point to carry away: **dataflow changes cycles only modestly (through utiliz
 
 An NPU's on-chip memory is a large **software-managed scratchpad** (TPUv1's 24 MiB Unified Buffer; tens of MB on modern parts) — a flat, addressed SRAM the compiler owns — **not** a hardware cache. That is a deliberate hardware decision, and the ROB-lens explains it: what must this memory do, and what does that *not* require?
 
-A cache is *reactive*: it decides what to keep with run-time replacement heuristics (LRU, least-recently-used), spends area on tag arrays and comparators, and has data-dependent hit/miss timing — all machinery for an access pattern that is *unknown until run time* ([Cache_Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md)). But an NPU's access pattern is **entirely known ahead of time** — the loop nest is static (§1). Given a schedule fixed in advance, every transistor spent on tags and LRU is wasted, and every run-time eviction decision is a chance to throw out a tile you provably need next. So the NPU deletes the cache and keeps two things instead: (1) the raw SRAM, addressed directly by the compiler, and (2) **DMA (direct-memory-access) engines** the compiler programs to stage the next tile while the array computes the current one. **The determinism that lets an NPU omit a branch predictor also lets it omit a cache — reactive hardware is replaced by a static schedule** (SRAM cell/array substrate: [Memory](../00_Design_Methodology/02_NPU_PPA_and_Physical_Implementation.md)).
+A cache is *reactive*: it decides what to keep with run-time replacement heuristics (LRU, least-recently-used), spends area on tag arrays and comparators, and has data-dependent hit/miss timing — all machinery for an access pattern that is *unknown until run time* ([Cache Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md)). But an NPU's access pattern is **entirely known ahead of time** — the loop nest is static (§1). Given a schedule fixed in advance, every transistor spent on tags and LRU is wasted, and every run-time eviction decision is a chance to throw out a tile you provably need next. So the NPU deletes the cache and keeps two things instead: (1) the raw SRAM, addressed directly by the compiler, and (2) **DMA (direct-memory-access) engines** the compiler programs to stage the next tile while the array computes the current one. **The determinism that lets an NPU omit a branch predictor also lets it omit a cache — reactive hardware is replaced by a static schedule** (SRAM cell/array substrate: [Memory](../00_Design_Methodology/02_NPU_PPA_and_Physical_Implementation.md)).
 
 The flip side is that the compiler now owns a hard **mapping/tiling problem**: choose tile sizes $(T_m, T_n, T_k)$ so a tile's operands fit the scratchpad, a loop order, and which loops unroll *spatially* onto the array versus *stream temporally*. This mapping **is** the accelerator's program (searched by the tools in [Simulators §2–5](../04_Simulation/01_Accelerator_and_NPU_Simulators.md)). Two constraints bind it:
 
@@ -552,7 +546,7 @@ $$\frac{N}{3} \;>\; I^\star=\frac{\pi}{\beta} \;\;\Longleftrightarrow\;\; N \;>\
 
 so the ridge sets a **minimum problem size** below which the operator is memory-bound *no matter how it is tiled*. On TPUv1 ($I^\star\approx1350$ MAC/byte) that threshold is $N>3(1350)=4050$, and two cases fix the direction. A $2048^3$ GEMM has ceiling $I_{\max}=683<1350$, so it stays **memory-bound however you tile it** — tiling cannot manufacture reuse the shape does not contain. An $8192^3$ GEMM has ceiling $I_{\max}=2731>1350$, so it is memory-bound *untiled* ($I\sim O(1)$) yet **compute-bound once tiled** to cross each operand about once — *this* is the operator the mapping rescues. **Worked number — effective intensity vs the ceiling.** §3's $M{=}N{=}K{=}512$ layer moved $2.36$ MB (OS) off-chip for $MNK=1.34\times10^8$ MACs, an *effective* $I=1.34\times10^8/2.36\times10^6=57$ MAC/byte — below the shape's ceiling $N/3=171$, the shortfall being exactly §3's re-fetch multipliers ($R_A{=}R_B{=}4$); a scratchpad large enough to drive them to $1$ would lift the operator to $171$ and, on any machine with ridge between $57$ and $171$, flip it from memory- to compute-bound. The roofline *names* the regime; the mapping (§4) *moves* the operator up toward its ceiling — but the ceiling is fixed by the shape, and when it lies left of the ridge no schedule can win.
 
-Because the silicon is heterogeneous (systolic array for GEMM + a SIMD **vector unit (VU)** for softmax/normalization/activation + HBM), the single roofline specializes into three per-operator bottleneck classes ([NPU workload and performance methods](../00_Design_Methodology/01_NPU_Workloads_Performance_and_DSE.md)): **SA (systolic array)-bound** (at the compute roof), **VU-bound** (the vector unit is the critical path—common in attention's softmax), and **HBM-bound** (under the bandwidth roof). An operator-level simulator such as [NeuSim](../04_Simulation/01_Accelerator_and_NPU_Simulators.md#7-operator-level-graph-scale-neusim-and-onnxim) emits this classification directly; it is the accelerator's analogue of the CPI (cycles per instruction) stack telling a CPU architect where the cycles go.
+Because the silicon is heterogeneous (systolic array for GEMM + a SIMD **vector unit (VU)** for softmax/normalization/activation + HBM), the single roofline specializes into three per-operator bottleneck classes ([NPU workload and performance methods](../00_Design_Methodology/01_NPU_Workloads_Performance_and_DSE.md)): **SA (systolic array)-bound** (at the compute roof), **VU-bound** (the vector unit is the critical path—common in attention's softmax), and **HBM-bound** (under the bandwidth roof). An operator-level simulator such as [NeuSim](../04_Simulation/01_Accelerator_and_NPU_Simulators.md#7-operator-level-graph-scale--neusim-and-onnxim) emits this classification directly; it is the accelerator's analogue of the CPI (cycles per instruction) stack telling a CPU architect where the cycles go.
 
 ---
 
@@ -560,7 +554,7 @@ Because the silicon is heterogeneous (systolic array for GEMM + a SIMD **vector 
 
 A single die cannot grow arbitrarily: the lithography **reticle limit** (858 mm², the 26 × 33 mm field) caps die area, yield falls with area, and a frontier model no longer fits in one chip's HBM. NPU scaling therefore goes *outward* — many dies wired into a fabric — and at that point **the interconnect, not the MAC array, sets performance.** Two levels:
 
-- **Multi-die / chiplet (on-package).** Split what would be one over-reticle die into chiplets joined by a die-to-die link (UCIe (Universal Chiplet Interconnect Express), NVLink-C2C) over a silicon interposer — buys area past the reticle and better yield, at the cost of cross-die latency/energy and a bandwidth wall at the die boundary (packaging substrate: [IC_Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md); cross-die coherence: [ACE_and_CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md)).
+- **Multi-die / chiplet (on-package).** Split what would be one over-reticle die into chiplets joined by a die-to-die link (UCIe (Universal Chiplet Interconnect Express), NVLink-C2C) over a silicon interposer — buys area past the reticle and better yield, at the cost of cross-die latency/energy and a bandwidth wall at the die boundary (packaging substrate: [IC Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md); cross-die coherence: [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md)).
 - **Pod / cluster (across nodes).** Tens to thousands of chips over a dedicated **inter-chip interconnect (ICI)**. TPUs wire a 2-D or 3-D **torus** — chosen for bounded node degree, short diameter, and a natural map onto collectives — scaling to a 9,216-chip pod on TPU v7 (Ironwood). NVIDIA wires an **NVLink** fabric: 5th-gen NVLink gives 1.8 TB/s per GPU, an NVL72 domain ~130 TB/s aggregate ($72\times1.8$ TB/s).
 
 Why the network dominates once you are here: a matmul sharded across chips needs **collectives** — chiefly **AllReduce** to sum partial products / gradients. Ring-AllReduce moves exactly $2\tfrac{N-1}{N}S \to 2S$ bytes per chip (reduce-scatter $\tfrac{N-1}{N}S$ + all-gather $\tfrac{N-1}{N}S$), *independent* of ring size $N$ in the bandwidth term, but pays $2(N{-}1)$ hop latencies (derived operator-side in [NPU workload and performance methods](../00_Design_Methodology/01_NPU_Workloads_Performance_and_DSE.md); pod-side in [Full_Chip_Modeling §4.4](../../04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md)), so at large $N$ or small payload $S$ the communication time approaches or exceeds per-step compute and scaling efficiency collapses — *unless* comm overlaps compute (AllReduce layer $L$ while computing layer $L{-}1$: the pod-scale twin of the on-chip double-buffering of §4). The hardware consequence: **a pod is a network with compute attached, and ICI bandwidth / torus bisection is as first-class a design parameter as the MAC count.**
@@ -569,7 +563,7 @@ Why the network dominates once you are here: a matmul sharded across chips needs
 
 $$B_{\text{crit}}=\frac{2S}{\gamma\,B_{\text{link}}}=\frac{t_{\text{coll}}}{\gamma},\qquad \eta=\min\!\Big(1,\ \frac{B}{B_{\text{crit}}}\Big).$$
 
-For the $8$ ms reduce above and $\gamma=0.1$ ms/sample, $B_{\text{crit}}=8/0.1=80$ samples/device: run $B\ge80$ and the network is free, drop to $B=20$ and $\eta=20/80=25\%$. Because adding chips at fixed *global* batch shrinks each device's $B$, this $B_{\text{crit}}$ is also the practical ceiling on data-parallel width — the pod-scale twin of the VU-peak and roofline-ridge (§6) latency-vs-throughput split: below a critical size the fixed cost is exposed, above it hidden. This is why large-batch training scales while small-batch/latency-bound serving does not, and why the collective cost (bandwidth-bound, floored at $2S/B_{\text{link}}$) is a first-class DSE knob — the pod-level echo of the operator-level roofline max of [NPU workload and performance methods](../00_Design_Methodology/01_NPU_Workloads_Performance_and_DSE.md). The full chip→pod composition lives in [Full_Chip_Modeling §4](../../04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md); this page's point is that reticle and HBM limits *force* scale-out, making the interconnect the binding roof ([Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md)).
+For the $8$ ms reduce above and $\gamma=0.1$ ms/sample, $B_{\text{crit}}=8/0.1=80$ samples/device: run $B\ge80$ and the network is free, drop to $B=20$ and $\eta=20/80=25\%$. Because adding chips at fixed *global* batch shrinks each device's $B$, this $B_{\text{crit}}$ is also the practical ceiling on data-parallel width — the pod-scale twin of the VU-peak and roofline-ridge (§6) latency-vs-throughput split: below a critical size the fixed cost is exposed, above it hidden. This is why large-batch training scales while small-batch/latency-bound serving does not, and why the collective cost (bandwidth-bound, floored at $2S/B_{\text{link}}$) is a first-class DSE knob — the pod-level echo of the operator-level roofline max of [NPU workload and performance methods](../00_Design_Methodology/01_NPU_Workloads_Performance_and_DSE.md). The full chip→pod composition lives in [Full_Chip_Modeling §4](../../04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md); this page's point is that reticle and HBM limits *force* scale-out, making the interconnect the binding roof ([Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md)).
 
 ---
 
@@ -582,10 +576,10 @@ The NPU buys its 10–100× perf/W over a CPU by *specializing*, and every eleme
 | Spatial MAC array (vs temporal core) | amortized control, high MAC density (§1) | only dense, regular tensor ops; branches/irregularity fall to a scalar unit |
 | Fixed dataflow (§3) | cheap resident-operand reuse | wrong for mismatched shapes (skinny GEMM, batch-1 decode) → low utilization |
 | Scratchpad + DMA vs cache (§4) | no tag/LRU area, deterministic timing | compiler must map perfectly; a bad tiling can't be fixed at run time |
-| Reduced precision (INT8/FP8/FP4) | 2–4× MAC density & effective BW per bit | accuracy risk; needs quantization ([Floating_Point](../../../00_Fundamentals/04_Floating_Point.md)) |
+| Reduced precision (INT8/FP8/FP4) | 2–4× MAC density & effective BW per bit | accuracy risk; needs quantization ([Floating Point](../../../00_Fundamentals/04_Floating_Point.md)) |
 | Scale-out torus / NVLink (§7) | model parallelism beyond one die | collectives dominate; comm-bound at low intensity |
 
-**The ledger, in real silicon: TPU vs GPU Tensor Core.** The two dominant training engines sit at opposite ends of the flexibility axis, and every row above predicts *where*. A **TPU** commits fully: one large systolic array (a $128\times128$ MXU) fed by a software-managed scratchpad — maximal MAC density and resident-operand reuse, but the compiler must map every layer (§2–§4) and a mismatched shape starves it. A **GPU** keeps the *same MAC leaf* but packages it as many small **Tensor-Core** MMA tiles per SM, fed from the register file and a hardware-cached shared memory beneath the SIMT scalar core — it sacrifices peak GEMM efficiency to keep the front end's flexibility, so it also runs the irregular shapes, control flow, and non-GEMM kernels a TPU cannot ([GPU_Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md)). Neither is "better": they are two different points on the efficiency–flexibility ledger, chosen for two different deployment bets.
+**The ledger, in real silicon: TPU vs GPU Tensor Core.** The two dominant training engines sit at opposite ends of the flexibility axis, and every row above predicts *where*. A **TPU** commits fully: one large systolic array (a $128\times128$ MXU) fed by a software-managed scratchpad — maximal MAC density and resident-operand reuse, but the compiler must map every layer (§2–§4) and a mismatched shape starves it. A **GPU** keeps the *same MAC leaf* but packages it as many small **Tensor-Core** MMA tiles per SM, fed from the register file and a hardware-cached shared memory beneath the SIMT scalar core — it sacrifices peak GEMM efficiency to keep the front end's flexibility, so it also runs the irregular shapes, control flow, and non-GEMM kernels a TPU cannot ([GPU Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md)). Neither is "better": they are two different points on the efficiency–flexibility ledger, chosen for two different deployment bets.
 
 | Axis | TPU (systolic) | GPU (SIMT + Tensor Core) |
 |---|---|---|
@@ -608,7 +602,7 @@ Where it stops winning: an NPU is efficient **only** in the compute-bound, high-
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -642,14 +636,66 @@ Where it stops winning: an NPU is efficient **only** in the compute-bound, high-
 
 ---
 
+## Design check
+
+With one output per element, 120 of 256 elements contribute, or 46.875%. Pipeline fill and drain can reduce average utilization further.
+
+**Read next**
+
+- [Full_Chip_Modeling §4](../../04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) (PE→array→chip→pod power/thermal roll-up)
+- [Accelerator and NPU Simulators](../04_Simulation/01_Accelerator_and_NPU_Simulators.md) (how a layer + mapping becomes a PPA (power, performance, area) number), and [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (the operand/collective fabrics whose bandwidth becomes the scale-out roof)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ACE | AXI Coherency Extensions |
+| AI | artificial intelligence |
+| ALU | arithmetic logic unit |
+| CHI | Coherent Hub Interface |
+| CPI | cycles per instruction |
+| CPU | central processing unit |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| DSE | design-space exploration |
+| GB | gigabyte |
+| GEMM | general matrix multiplication |
+| GHz | gigahertz |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| INT8 | 8-bit integer |
+| KB | kilobyte |
+| LRU | least recently used |
+| MAC | multiply-accumulate |
+| MB | megabyte |
+| MHz | megahertz |
+| MiB | mebibyte |
+| NoC | network on chip |
+| OoO | out-of-order |
+| OS | output stationary |
+| PE | processing element |
+| PPA | power, performance, and area |
+| RF | register file |
+| RMW | read-modify-write |
+| ROB | reorder buffer |
+| RTL | register-transfer level |
+| SIMD | single instruction, multiple data |
+| SIMT | single instruction, multiple threads |
+| SM | streaming multiprocessor |
+| SRAM | static random-access memory |
+| TB | terabyte |
+| TOPS | tera operations per second |
+| TPU | tensor processing unit |
+| UCIe | Universal Chiplet Interconnect Express |
+
 ## Cross-references
 
 - **Advanced NPU microarchitecture:** [Transformer and Attention Engine Microarchitecture](03_Transformer_and_Attention_Engine_Microarchitecture.md), [Dynamic Sparsity, Mixture of Experts, and Irregular Execution](04_Dynamic_Sparsity_MoE_and_Irregular_Execution.md), and [Decoupled Access/Execute and Scratchpad Scheduling](../02_Mapping_and_Memory/03_Decoupled_Access_Execute_and_Scratchpad_Scheduling.md).
 
-- **Down the stack:** [Adders_and_Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md) (the MAC leaf), [Memory](../00_Design_Methodology/02_NPU_PPA_and_Physical_Implementation.md) (the SRAM the scratchpad is built from), [Cache_Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (the reactive machinery the scratchpad deliberately deletes), [Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (operand distribution on-die and torus routing), [Block_Activity_and_Power](../../../02_Power_and_Low_Power/02_Block_Activity_and_Power.md) (the activity × per-event-energy model behind §3), [Floating_Point](../../../00_Fundamentals/04_Floating_Point.md) (INT8/FP8/FP4 formats).
+- **Down the stack:** [Adders and Multipliers](../../../00_Fundamentals/03_Adders_and_Multipliers.md) (the MAC leaf), [Memory](../00_Design_Methodology/02_NPU_PPA_and_Physical_Implementation.md) (the SRAM the scratchpad is built from), [Cache Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (the reactive machinery the scratchpad deliberately deletes), [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (operand distribution on-die and torus routing), [Block Activity and Power](../../../02_Power_and_Low_Power/02_Block_Activity_and_Power.md) (the activity × per-event-energy model behind §3), [Floating Point](../../../00_Fundamentals/04_Floating_Point.md) (INT8/FP8/FP4 formats).
 - **Up the stack:** [NPU workload and performance methods](../00_Design_Methodology/01_NPU_Workloads_Performance_and_DSE.md) turns this hardware into architecture-level systolic cycles/utilization, a hierarchy-aware roofline, matrix/vector balance, graph scheduling, and ring-collective cost; [Full-Chip Modeling](../../04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) composes PE→array→chip→pod power/thermal, double-buffering, and collectives; [Accelerator and NPU Simulators](../04_Simulation/01_Accelerator_and_NPU_Simulators.md) explains how a layer + mapping becomes latency/energy in Timeloop/Accelergy, SCALE-Sim, ONNXim, and NeuSim; [OoO Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) supplies the "what must the structure hold, and why" lens this page applies to the PE.
-- **Adjacent (the other throughput accelerator):** [GPU_Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) — SIMT and the Tensor-Core MMA leaf; the flexibility end of the efficiency–flexibility ledger whose specialized end this page's systolic array anchors (§8).
-- **Modeling and simulator companions:** [NPU workload and performance methods](../00_Design_Methodology/01_NPU_Workloads_Performance_and_DSE.md) (operator/roofline equations), [Full_Chip_Modeling](../../04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) (PE→array→chip→pod composition), and [Accelerator_and_NPU_Simulators](../04_Simulation/01_Accelerator_and_NPU_Simulators.md) (mapping, reuse, cycle, and energy tools).
+- **Adjacent (the other throughput accelerator):** [GPU Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) — SIMT and the Tensor-Core MMA leaf; the flexibility end of the efficiency–flexibility ledger whose specialized end this page's systolic array anchors (§8).
+- **Modeling and simulator companions:** [NPU workload and performance methods](../00_Design_Methodology/01_NPU_Workloads_Performance_and_DSE.md) (operator/roofline equations), [Full Chip Modeling](../../04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) (PE→array→chip→pod composition), and [Accelerator and NPU Simulators](../04_Simulation/01_Accelerator_and_NPU_Simulators.md) (mapping, reuse, cycle, and energy tools).
 
 ## References
 

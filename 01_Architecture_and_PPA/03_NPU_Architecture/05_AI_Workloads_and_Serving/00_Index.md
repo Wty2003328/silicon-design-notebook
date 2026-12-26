@@ -1,5 +1,7 @@
 # Neural Processing Unit (NPU) Architecture › Artificial Intelligence Workloads and Serving
 
+[Architecture](../../00_Index.md) · [First chapter](01_AI_Workload_and_Graph_Mapping_to_NPUs.md) · [How the tools work](../../../Tool_Theory.md)
+
 > **Purpose:** Follow an artificial intelligence (AI) workload from model semantics to an NPU executable, then through a production serving system, and finally to defensible latency, throughput, utilization, memory, communication, and energy conclusions.
 
 > **First-time reader:** An **operator** is one graph-level tensor operation, such as matrix multiplication or softmax. A **kernel** is an implementation of one operator or a fused group. A **serving engine** admits requests, batches them, manages persistent state, launches compiled programs, and returns results. These layers are related, but they are not interchangeable.

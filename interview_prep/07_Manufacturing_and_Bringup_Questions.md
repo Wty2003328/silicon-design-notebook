@@ -1,5 +1,9 @@
 # 07 — Manufacturing and Bringup: Interview Questions
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A chip works only when clocked slowly. Does that identify a setup violation?**
+
 Consolidated interview Q&A and worked problems from every page in `07_Manufacturing_and_Bringup/`, moved here to keep topic pages focused on concepts. Each section links back to its source page for full context.
 
 ---
@@ -28,7 +32,7 @@ and eventually EUV.
 
 DUV uses 193nm ArF (argon fluoride) excimer laser with refractive optics. EUV uses 13.5nm wavelength from
 tin plasma source with reflective optics in vacuum. EUV provides ~14× better resolution,
-eliminating the need for multi-patterning on many layers. But EUV tools cost $150M+, have
+eliminating the need for multi-patterning on many layers. But EUV tools cost USD 150M+, have
 lower throughput, and have unique challenges (mask defects, pellicle, stochastic effects).
 
 **Q4: What is SADP and why is it preferred over LELE?**
@@ -99,7 +103,7 @@ High-NA EUV increases the numerical aperture from 0.33 to 0.55, improving resolu
 by ~1.7× (CD_min ≈ 8nm half-pitch). It uses anamorphic optics (different magnification
 in X and Y). First tools from ASML (EXE:5000 series) are being installed in 2025-2026.
 Intel is the first to deploy High-NA EUV at its D1X fab in Oregon, targeting the Intel
-14A node. The tools cost $350M+ and require new mask infrastructure. High-NA EUV may
+14A node. The tools cost USD 350M+ and require new mask infrastructure. High-NA EUV may
 eliminate multi-patterning on most layers at 2nm and below, significantly reducing
 process complexity and cost per layer.
 
@@ -326,5 +330,9 @@ probe individual bonds. (6) Design rules for keep-out and dummy patterns become 
 **Q: A functional bug is found in silicon. Options?** If it can be fixed by changing logic reachable with spare cells, do a **metal-layer ECO (Engineering Change Order)** (cheap, weeks). If it needs base-layer changes, it's a **full respin** (expensive, months). Sometimes you can **work around it in firmware/software** and ship, fixing it in the next spin — often the fastest path to revenue.
 
 ---
+
+## Design check
+
+It suggests a frequency-dependent failure. Sweep voltage and frequency under a fixed workload and compare timing, supply and interface evidence.
 
 ⬅ prev [06](06_Signoff_Questions.md) · [Section Index](00_Index.md) · [Root Index](../Index.md) · next ➡ [RTL Coding Questions](08_RTL_Coding_Questions.md)

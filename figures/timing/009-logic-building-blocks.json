@@ -1,0 +1,31 @@
+{
+  "signal": [
+    {
+      "name": "save",
+      "wave": "010........."
+    },
+    {
+      "name": "main_power",
+      "wave": "1..0....1..."
+    },
+    {
+      "name": "isolation",
+      "wave": "0.1......0.."
+    },
+    {
+      "name": "restore",
+      "wave": "0........10."
+    },
+    {
+      "name": "Q visible",
+      "wave": "3..x......3.",
+      "data": [
+        "A",
+        "A restored"
+      ]
+    }
+  ],
+  "head": {
+    "text": "Retention protocol: save → isolate → power off/on → restore → release isolation"
+  }
+}

@@ -1,6 +1,6 @@
 # Central Processing Unit (CPU) Architecture › Core Foundations
 
-> **Abbreviation key — skim now and return as needed:** instruction set architecture (ISA); reduced instruction set computer (RISC); single instruction, multiple data (SIMD); simultaneous multithreading (SMT).
+[Architecture](../../00_Index.md) · [First chapter](01_CPU_Architecture.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Establish what a central processing unit (CPU) promises software and the basic machinery used to keep several operations in flight.
 
@@ -30,3 +30,12 @@
 ---
 
 [CPU Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ISA | instruction set architecture |
+| RISC | reduced instruction set computer |
+| SIMD | single instruction, multiple data |
+| SMT | simultaneous multithreading |

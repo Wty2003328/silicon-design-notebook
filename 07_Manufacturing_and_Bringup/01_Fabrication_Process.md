@@ -1,11 +1,14 @@
 # Semiconductor Fabrication — Concept-First Deep Dive
 
-> **Prerequisites:** [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the transistor this process builds and the electrostatics that drive its shape), plus first-year optics (diffraction) and probability (Poisson, Gaussian).
-> **Hands off to:** [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (the design rules this process dictates), [STA](../06_Signoff/01_STA.md) (where process variation becomes timing corners), [IC_Packaging](02_IC_Packaging.md) (what happens to the wafer after fab), [Tapeout_and_Post_Silicon_Bringup](03_Tapeout_and_Post_Silicon_Bringup.md) (mask, first silicon, and lab bring-up).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A contact is drawn in the layout. What physical steps make it conductive?**
+
+> **Prerequisites** · [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the transistor this process builds and the electrostatics that drive its shape), plus first-year optics (diffraction) and probability (Poisson, Gaussian).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A chip is not carved out of silicon; it is **printed onto it, one patterned layer at a time.** Almost every fact a designer must respect about a process — its feature size, its cadence, its cost, why every transistor is slightly different, why the design-rule deck looks the way it does — falls out of just **two hard problems**:
 
@@ -128,7 +131,7 @@ $$
 \sigma_{V_{th}} \;=\; \frac{q\,\sigma_N}{C_{ox}\,W L} \;\propto\; \frac{\sqrt{W L}}{W L} \;=\; \frac{1}{\sqrt{W L}} \qquad\Longrightarrow\qquad \boxed{\;\sigma_{V_{th}} \;=\; \frac{A_{VT}}{\sqrt{W L}}\;}
 $$
 
-where $A_{VT}$ = the Pelgrom matching coefficient (mV·µm, a per-process constant), $W,L$ = device width and length, $C_{ox}$ = gate-oxide capacitance per area, $q$ = electron charge. The consequence is sharp: **the smallest devices vary the most.** Minimum-size logic and, above all, the six-transistor **SRAM bitcell** sit at the tail of this distribution, which is why SRAM $V_{min}$ and matched analog pairs dominate the variation budget — and why FinFET and GAA channels are deliberately **undoped/lightly doped**, taking their electrostatic control from *geometry* instead of channel dopants to kill RDF at the source (§7, [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md)).
+where $A_{VT}$ = the Pelgrom matching coefficient (mV·µm, a per-process constant), $W,L$ = device width and length, $C_{ox}$ = gate-oxide capacitance per area, $q$ = electron charge. The consequence is sharp: **the smallest devices vary the most.** Minimum-size logic and, above all, the six-transistor **SRAM bitcell** sit at the tail of this distribution, which is why SRAM $V_{min}$ and matched analog pairs dominate the variation budget — and why FinFET and GAA channels are deliberately **undoped/lightly doped**, taking their electrostatic control from *geometry* instead of channel dopants to kill RDF at the source (§7, [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md)).
 
 **Variation over time (aging).** The device is also a distribution in *time*: **NBTI** drifts PMOS threshold as $\Delta V_{th} \propto t^{\,n}$ ($n \approx 0.16$–$0.25$), **HCI** degrades devices via hot carriers injected near the drain, and **TDDB** wears the gate dielectric toward breakdown (keeping the oxide field below ~3–4 MV/cm buys a 10-year life — a constraint that gets tighter every node and is a chief reason high-k dielectrics exist, §7). None of these is captured by a single delay number.
 
@@ -164,7 +167,7 @@ where $\alpha$ = the **clustering parameter** ($\alpha \to \infty$ recovers the 
 | Desktop CPU | 1.0 cm² | 90% | 61% |
 | Large GPU / accelerator | 6.0 cm² | 55% | 5% |
 
-Two conclusions fall straight out. **New processes ship small dies first** — SRAM test chips and mobile SoCs — because at the high $D_0$ of an immature process only a small $A$ yields at all. And **huge designs must be partitioned into chiplets**: cutting one 6 cm² die into six 1 cm² dies moves each from the exponential's tail back to its head, turning a 55% monolithic yield into ~90% per tile (the direct economic engine behind [IC_Packaging](02_IC_Packaging.md)).
+Two conclusions fall straight out. **New processes ship small dies first** — SRAM test chips and mobile SoCs — because at the high $D_0$ of an immature process only a small $A$ yields at all. And **huge designs must be partitioned into chiplets**: cutting one 6 cm² die into six 1 cm² dies moves each from the exponential's tail back to its head, turning a 55% monolithic yield into ~90% per tile (the direct economic engine behind [IC Packaging](02_IC_Packaging.md)).
 
 **The learning curve.** $D_0$ is not fixed — it falls roughly exponentially as engineers hunt down defect sources, so yield climbs over a node's first 1–2 years. That time-dependence is the hinge of the whole business (§6): entering a node early means living on the steep, low-yield part of the curve.
 
@@ -199,7 +202,7 @@ There is no globally right answer; the right node is the one where your margin c
 
 ## 7. Building the transistor (FEOL): planar → FinFET → GAA → CFET
 
-The device physics — why a shorter channel leaks, what DIBL and subthreshold slope are — lives in [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md). Here the concept is narrower and it explains the *process*: **every structural change to the transistor is the same fight — keeping the gate in electrostatic control of an ever-shorter channel — and each answer buys control and density at a steep, super-linear jump in process complexity.** That complexity is a chief driver of the node cost of §6.
+The device physics — why a shorter channel leaks, what DIBL and subthreshold slope are — lives in [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md). Here the concept is narrower and it explains the *process*: **every structural change to the transistor is the same fight — keeping the gate in electrostatic control of an ever-shorter channel — and each answer buys control and density at a steep, super-linear jump in process complexity.** That complexity is a chief driver of the node cost of §6.
 
 - **Planar + high-k/metal gate (HKMG, ~45 nm).** As the channel shrank, the SiO₂ gate thinned to ~1 nm and electrons **tunneled** through it. The fix is a physically *thicker* **high-k** dielectric (HfO₂, $k\approx 20$) that gives the same capacitance — the same electrical control — at far less tunneling, plus a **metal gate** to remove poly-depletion. Because high-k cannot survive the ~1050 °C source/drain anneal, it is built **gate-last (replacement metal gate)**: a dummy poly gate takes the heat, is then carved out, and the real high-k/metal stack is inlaid — extra dummy-gate, CMP, and refill steps bought purely to protect the dielectric.
 - **FinFET (~22 nm).** Stand the channel up as a thin **fin** and wrap the gate over three sides. Three-sided control drastically cuts short-channel leakage at a given $L$, and because the fin is thin and **undoped**, it also **kills RDF** (§4) — geometry replaces channel doping as the control mechanism. Process cost: fins need SADP/SAQP patterning (§3), high-aspect-ratio etch, conformal (ALD) gate wrap, and epitaxially grown, strained source/drain (SiGe for PMOS, Si:P for NMOS) for mobility. A large complexity step.
@@ -244,7 +247,13 @@ Read every rule as the fingerprint of a physics from the sections above:
 
 ---
 
-## Numbers to memorize
+## Why mask preparation moves drawn edges
+
+An optical proximity correction loop predicts the printed contour from a mask and process model. It samples edge-placement error, changes mask fragments and simulates again across relevant process conditions.
+
+**Try it.** A printed line end falls 8 nm short. If a local model predicts 0.5 nm printed motion per nm of mask movement in consistent wafer units, try a 16 nm extension and resimulate nearby features. The local slope is illustrative and can change after the move.
+
+## Estimates and design rules
 
 | Parameter | Value | Why it matters (section) |
 |---|---|---|
@@ -271,11 +280,22 @@ Read every rule as the fingerprint of a physics from the sections above:
 
 ---
 
+## Design check
+
+Trace patterning, opening the dielectric, filling the contact and removing excess material. Identify which defect would leave a high-resistance connection.
+
+**Read next**
+
+- [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (the design rules this process dictates)
+- [STA](../06_Signoff/01_STA.md) (where process variation becomes timing corners)
+- [IC Packaging](02_IC_Packaging.md) (what happens to the wafer after fab)
+- [Tapeout and Post Silicon Bringup](03_Tapeout_and_Post_Silicon_Bringup.md) (mask, first silicon, and lab bring-up)
+
 ## Cross-references
 
-- **Down the stack (what this process builds and the physics under it):** [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) — the transistor electrostatics (DIBL, subthreshold slope, tunneling) that *drive* the planar → FinFET → GAA → CFET progression of §7 and the high-k/EOT argument of §4/§7.
-- **Up the stack (what consumes this process):** [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) — the rule deck of §9 is what DRC checks; [STA](../06_Signoff/01_STA.md) — the variation of §4 becomes timing corners, OCV derates, and aging guardband.
-- **Forward in the flow (after the wafer):** [IC_Packaging](02_IC_Packaging.md) — dicing, bumping, and the chiplet partitioning that the die-size/yield economics of §5–6 force; [Tapeout_and_Post_Silicon_Bringup](03_Tapeout_and_Post_Silicon_Bringup.md) — GDSII hand-off, mask making, first silicon, and the yield/defect learning curve of §5 observed in the lab.
+- **Down the stack (what this process builds and the physics under it):** [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) — the transistor electrostatics (DIBL, subthreshold slope, tunneling) that *drive* the planar → FinFET → GAA → CFET progression of §7 and the high-k/EOT argument of §4/§7.
+- **Up the stack (what consumes this process):** [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) — the rule deck of §9 is what DRC checks; [STA](../06_Signoff/01_STA.md) — the variation of §4 becomes timing corners, OCV derates, and aging guardband.
+- **Forward in the flow (after the wafer):** [IC Packaging](02_IC_Packaging.md) — dicing, bumping, and the chiplet partitioning that the die-size/yield economics of §5–6 force; [Tapeout and Post Silicon Bringup](03_Tapeout_and_Post_Silicon_Bringup.md) — GDSII hand-off, mask making, first silicon, and the yield/defect learning curve of §5 observed in the lab.
 
 ---
 

@@ -1,0 +1,42 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.85,transform shape]
+  \node[pmos,xscale=-1] (P1) at (0,2.8) {};
+  \node[nmos,xscale=-1] (N1) at (0,0.6) {};
+  \node[pmos] (P2) at (5,2.8) {};
+  \node[nmos] (N2) at (5,0.6) {};
+  \draw (P1.S) -- (0,3.9) node[above]{$V_{DD}$};
+  \draw (P2.S) -- (5,3.9) node[above]{$V_{DD}$};
+  \draw (N1.S) -- (0,-0.6);
+  \draw (0,-0.6) node[ground]{};
+  \draw (N2.S) -- (5,-0.6);
+  \draw (5,-0.6) node[ground]{};
+  \draw (P1.D) -- (0,1.7) coordinate (Q) node[circ]{} node[right]{$Q$} -- (N1.D);
+  \draw (P2.D) -- (5,1.7) coordinate (QB) node[circ]{} node[left]{$\overline Q$} -- (N2.D);
+  \draw (Q) -- (-1.5,1.7) -- (-1.5,-2.6) -- (3.8,-2.6) -- (3.8,0.6);
+  \draw (3.8,0.6) -- (3.8,2.8);
+  \draw (P2.G) -- (3.8,2.8);
+  \draw (N2.G) -- (3.8,0.6);
+  \draw (QB) -- (6.5,1.7) -- (6.5,5.6) -- (1.2,5.6) -- (1.2,2.8);
+  \draw (1.2,2.8) -- (1.2,0.6);
+  \draw (P1.G) -- (1.2,2.8);
+  \draw (N1.G) -- (1.2,0.6);
+  \node[nmos] (M5) at (-1.5,3.6) {};
+  \node[nmos,xscale=-1] (M6) at (8.0,3.6) {};
+  \draw (M5.S) -- (-1.5,1.7);
+  \draw (M6.S) -- (8.0,1.7) -- (6.5,1.7);
+  \draw (M5.D) -- (-1.5,6.4) node[above]{$BL$};
+  \draw (M6.D) -- (8.0,6.4) node[above]{$\overline{BL}$};
+  \draw (M5.G) -- (-2.9,3.6) node[left]{$WL$};
+  \draw (M6.G) -- (9.4,3.6) node[right]{$WL$};
+  \fill (-1.5,1.7) circle (2.2pt);
+  \fill (6.5,1.7) circle (2.2pt);
+  \node at (-0.75,2.4) {\small $M_1$};
+  \node at (-0.75,0.2) {\small $M_2$};
+  \node at (5.75,2.4) {\small $M_3$};
+  \node at (5.75,0.2) {\small $M_4$};
+  \node at (-2.4,4.4) {\small $M_5$};
+  \node at (8.9,4.4) {\small $M_6$};
+\end{circuitikz}
+\end{document}

@@ -1,0 +1,102 @@
+{
+  "signal": [
+    {
+      "name": "CK_t",
+      "wave": "p........................."
+    },
+    {
+      "name": "CS_n",
+      "wave": "101.......01.......01....."
+    },
+    {
+      "name": "ACT_n",
+      "wave": "101......................."
+    },
+    {
+      "name": "RAS_n/A16",
+      "wave": "x3x.......4x.......5x.....",
+      "data": [
+        "RA16",
+        "H",
+        "L"
+      ]
+    },
+    {
+      "name": "CAS_n/A15",
+      "wave": "x3x.......4x.......5x.....",
+      "data": [
+        "RA15",
+        "L",
+        "H"
+      ]
+    },
+    {
+      "name": "WE_n/A14",
+      "wave": "x3x.......4x.......5x.....",
+      "data": [
+        "RA14",
+        "H",
+        "L"
+      ]
+    },
+    {
+      "name": "BG / BA",
+      "wave": "x3x.......4x.......5x.....",
+      "data": [
+        "bg,ba",
+        "bg,ba",
+        "bg,ba"
+      ]
+    },
+    {
+      "name": "A10/AP",
+      "wave": "x3x.......4x.......5x.....",
+      "data": [
+        "row bit",
+        "AP=0",
+        "L = one bank"
+      ]
+    },
+    {
+      "name": "A[9:0]",
+      "wave": "x3x.......4x.......5x.....",
+      "data": [
+        "row addr",
+        "col addr",
+        "V"
+      ]
+    },
+    {
+      "name": "decoded",
+      "wave": "x3x.......4x.......5x.....",
+      "data": [
+        "ACT",
+        "RD",
+        "PRE"
+      ],
+      "node": ".a........b........c......"
+    },
+    {
+      "name": "DQS_t",
+      "wave": "z.............0nnnn0zzzzzz"
+    },
+    {
+      "name": "DQ[7:0]",
+      "wave": "z.............====z.......",
+      "data": [
+        "d0 d1",
+        "d2 d3",
+        "d4 d5",
+        "d6 d7"
+      ]
+    }
+  ],
+  "edge": [
+    "a-|>b tRCD",
+    "b-|>c tRTP",
+    "a-|>c tRAS"
+  ],
+  "head": {
+    "text": "DDR4 x8 at the pins: ACT, then RD, then PRE, with the guards between them"
+  }
+}

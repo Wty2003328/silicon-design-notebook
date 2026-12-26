@@ -1,11 +1,14 @@
 # Hardware Security Architecture — designing for an adversary who owns the device
 
-> **Prerequisites:** [AHB, AXI, APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) — you need the idea that a bus transaction carries *sideband attributes* alongside address and data, and that a slave can terminate a transaction with an error response; the whole isolation architecture of §4 is built on one of those attribute bits. [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) — you need to know that design-for-test stitches flip-flops into scan chains that give full shift-in/shift-out control and observation of state; §9 is about what that does to a secret.
-> **Hands off to:** [Functional Safety and Reliability Engineering](02_Functional_Safety_and_Reliability_Engineering.md) — it supplies the redundancy and diagnostic-coverage mathematics that §7 uses for fault-injection countermeasures, and it handles the *random* fault case that this page's *deliberate* fault case is a subset of. [IP Reuse, Integration and Register Automation](04_IP_Reuse_Integration_and_Register_Automation.md) — it owns the register-generation flow that must emit the access-control attributes §3 and §9 depend on.
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A peripheral checks access at the CPU address decoder. What other path needs review?**
+
+> **Prerequisites** · [AHB, AXI, APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) — you need the idea that a bus transaction carries *sideband attributes* alongside address and data, and that a slave can terminate a transaction with an error response; the whole isolation architecture of §4 is built on one of those attribute bits. [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) — you need to know that design-for-test stitches flip-flops into scan chains that give full shift-in/shift-out control and observation of state; §9 is about what that does to a secret.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Folder `08` is a **cross-cutting track**, in the same sense that `02_Power_and_Low_Power` is. It is not a stage of the flow that happens between synthesis and place-and-route. Security, safety, and design methodology are *properties of the whole flow*: a security requirement is born in the architecture spec, constrains the RTL, changes the floorplan, adds signoff checks, survives into the test program, and is still being argued about during certification two years after tape-out. If you try to add security at one point in the flow — the usual attempt is "we will bolt on a crypto accelerator during integration" — you will discover that the expensive parts of the problem are all somewhere else: in the boot ROM you cannot change after mask, in the scan chains DFT inserted, in the fuse array, and in the address map.
 
@@ -305,20 +308,9 @@ flowchart LR
 
 **Contract.** Every path from any master to the enclave passes through exactly one shaded checking block, and no path bypasses one. **Trace:** the rich OS, running non-secure, issues a load from the enclave SRAM base address. The CPU drives `ARPROT[1] = 1`. The filter looks the address up, finds the region marked secure-only, does not forward the transaction, returns `RRESP = 2'b11` with zeroed read data, and increments an alarm counter that firmware can poll — because a *single* such access is a bug but a *stream* of them is an adversary probing the map, and the counter is what makes that visible. **The trade-off it illustrates:** the filter sits in the address path of every access to that slave, so it costs a comparison stage. Put it combinationally in the path and it eats timing margin on the critical interconnect path; register it and it costs a cycle of latency on every access. Most designs register it, because one cycle to the enclave is irrelevant while a timing failure on the main interconnect is not.
 
-```wavedrom
-{ "signal": [
-  { "name": "aclk",       "wave": "p........." },
-  { "name": "arvalid",    "wave": "01.0.1.0.." },
-  { "name": "araddr",     "wave": "x3.x.3.x..", "data": ["enclave base", "enclave base"] },
-  { "name": "arprot[1]",  "wave": "x4.x.5.x..", "data": ["1 = non-secure", "0 = secure"] },
-  { "name": "region_sec", "wave": "01.......0" },
-  { "name": "rvalid",     "wave": "0..1.0..1." },
-  { "name": "rresp",      "wave": "x..6.x..7.", "data": ["DECERR", "OKAY"] },
-  { "name": "rdata",      "wave": "x..8.x..9.", "data": ["0x00000000", "enclave data"] }
- ],
- "head": {"text": "identical address, two AxPROT values: the filter is the entire difference"}
-}
-```
+![identical address, two AxPROT values: the filter is the entire difference](../figures/timing/099-hardware-security-architecture.svg)
+
+identical address, two AxPROT values: the filter is the entire difference
 
 The waveform makes the point that the address is *not* the access control. The same `araddr` appears twice; the only difference is `arprot[1]`, and the filter converts that one bit into either a `DECERR` with zeroed data or a normal `OKAY` with real data. It also shows the response discipline that matters for the assertion in §11.3: on the rejected access, `rdata` is driven to zero rather than to whatever the slave happened to have on its bus. Returning *stale* or *unrelated* data on an error response is a real leak — the read data bus is shared, and an errored access that returns the previous beat's data hands the requester a sample of someone else's traffic.
 
@@ -490,19 +482,7 @@ The physics produces exactly three architectural effects, and enumerating them i
 
 **Detect the disturbance itself: on-die sensors.** Put the environment under measurement.
 
-```tikz
-\begin{document}
-\begin{circuitikz}[scale=1.0]
-  \draw (0,4) node[above]{$V_{DD}$} to[R=$R_1$] (0,2.4) to[R=$R_2$] (0,0.6) node[ground]{};
-  \draw (0,2.4) -- (1.4,2.4);
-  \draw (1.4,2.4) to[C=$C_f$] (1.4,0.6) node[ground]{};
-  \draw (4.2,2.1) node[op amp] (cmp) {};
-  \draw (1.4,2.4) -- (cmp.+);
-  \draw (2.0,1.75) node[left]{$V_{ref}$} to[short] (cmp.-);
-  \draw (cmp.out) to[short] (6.4,2.1) node[right]{droop alarm};
-\end{circuitikz}
-\end{document}
-```
+![A comparator flags a filtered supply below reference](../figures/circuits/droop-monitor.png)
 
 **Contract of the circuit.** $R_1$ and $R_2$ divide the monitored supply down to the comparator's input range; $C_f$ sets a small time constant so that thermal noise and normal $L\,di/dt$ ringing do not trip the alarm; $V_{ref}$ comes from a bandgap reference, which is deliberately chosen because a bandgap is first-order independent of supply and temperature — a reference derived from $V_{DD}$ would move with the very quantity it is measuring and detect nothing.
 
@@ -787,7 +767,13 @@ The design lesson is contained in the fact that this table has no empty rows and
 
 ---
 
-## Numbers to memorize
+## What an access-policy checker proves
+
+Translate the address map, initiator identity, permissions and lifecycle state into a predicate for an accepted transfer. Check that disallowed requests cannot update protected state. Review what the model assumes about debug, reset and test modes.
+
+**Try it.** Use a permitted write and a denied write to the same register. Check both response and stored value. Cover the denied request so an assumption excluding all restricted traffic cannot make the check vacuous.
+
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1038,12 +1024,18 @@ endmodule
 
 ---
 
+## Design check
+
+Enumerate all initiators including DMA and debug, then verify the same authorization policy at each relevant boundary. Include reset and lifecycle states in the test matrix.
+
+**Read next** · [Functional Safety and Reliability Engineering](02_Functional_Safety_and_Reliability_Engineering.md) — it supplies the redundancy and diagnostic-coverage mathematics that §7 uses for fault-injection countermeasures, and it handles the *random* fault case that this page's *deliberate* fault case is a subset of. [IP Reuse, Integration and Register Automation](04_IP_Reuse_Integration_and_Register_Automation.md) — it owns the register-generation flow that must emit the access-control attributes §3 and §9 depend on.
+
 ## Cross-references
 
 - **Down the stack (what this consumes):** [AHB, AXI, APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) — the transaction attributes and error responses that §4 turns into an access-control mechanism. [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) — scan insertion, coverage, and test modes, which §9 treats as attack surface. [Memory Circuits and Technologies](../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) — eFuse and antifuse cell structures behind the OTP root of trust (§2.1) and the SRAM cell physics behind the SRAM PUF (§8.2). [Power Fundamentals](../02_Power_and_Low_Power/01_Power_Fundamentals.md) — the $\alpha C V_{DD}^2 f$ switching equation whose data-dependent $\alpha$ *is* the power side channel (§5.1). [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) — the delay-versus-supply relation that makes a supply disturbance a timing failure (§7.1). [Cache Microarchitecture](../01_Architecture_and_PPA/01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) and [Speculative Execution](../01_Architecture_and_PPA/01_CPU_Architecture/02_Frontend_and_Prediction/03_Speculative_Execution.md) — the sharing and the squash-without-rollback that §6 attacks. [Page Walkers, IOMMUs and Virtualization](../01_Architecture_and_PPA/01_CPU_Architecture/05_Virtual_Memory/02_Page_Walkers_IOMMUs_and_Virtualization.md) and [TLB and Virtual Memory](../01_Architecture_and_PPA/01_CPU_Architecture/05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) — the translation machinery §4.3 uses to fix the DMA confused deputy. [Async Design and CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) — reset synchronization for the asynchronous zeroization path of §3.3.
 - **Up the stack (what consumes this):** [Functional Safety and Reliability Engineering](02_Functional_Safety_and_Reliability_Engineering.md) — supplies the diagnostic-coverage mathematics §7.3 and §11.4 borrow, and shares the redundancy mechanisms under a different fault distribution. [IP Reuse, Integration and Register Automation](04_IP_Reuse_Integration_and_Register_Automation.md) — the single-source-of-truth address map and register generation that §4.4 and §10.1 depend on. [Design Methodology and EDA Infrastructure](03_Design_Methodology_and_EDA_Infrastructure.md) — where the evidence trail of §12 is versioned and reproduced. [Formal Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md), [Assertions and Coverage](../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md), [Verification Planning and Coverage Closure](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md), and [Gate-Level Simulation and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) — the machinery §11 uses to close security requirements.
 - **Adjacent (where security lands in someone else's flow):** [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) and [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) — crypto placement, shield meshes, and the top-metal contention of §5.2 and §8.1. [Synthesis and Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) — the optimizations that silently delete masking and dual-rail structures (§5.3). [Physical Verification: DRC and LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) — the golden-netlist comparison that is also a trojan check (§10.2). [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) and [Tapeout and Post-Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) — foundry controls, key provisioning at test, and the lifecycle transitions of §9.3 and §10.4. [DDR Controller](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) — where an inline memory encryption engine sits (§8.1). [Chiplets, CXL and Die-to-Die](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/05_IO_and_Chiplets/02_Chiplets_CXL_and_Die_to_Die.md) — extending containment across a package (§10.4). [Prefetching, Replacement and QoS](../01_Architecture_and_PPA/01_CPU_Architecture/04_Cache_Hierarchy/02_Prefetching_Replacement_and_QoS.md) — the partitioning machinery §6.3 repurposes.
-- **Section index:** [00_Index](00_Index.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 
@@ -1069,4 +1061,3 @@ endmodule
 ---
 
 [Section Index](00_Index.md) · [Root Index](../Index.md) · next ➡ [02 · Functional Safety and Reliability Engineering](02_Functional_Safety_and_Reliability_Engineering.md)
-

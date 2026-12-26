@@ -1,5 +1,9 @@
 # CPU Workloads, Performance Modeling, and Design-Space Exploration
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**A core retires the same program in 20% fewer cycles but runs at 90% of the old frequency. Is it faster?**
+
 ```mermaid
 flowchart TD
     PROD["product use cases + software"] --> CENSUS["instruction / branch / memory / vector workload census"]
@@ -11,11 +15,7 @@ flowchart TD
     PARETO -. "refine assumptions" .-> CENSUS
 ```
 
-> **First-time reader orientation:** A CPU is not “fast” in the abstract. It runs a particular instruction stream produced by a compiler, exposes several kinds of parallelism, and waits on branch, dependency, cache, translation, coherence, and operating-system events. This chapter shows how to describe that workload, turn it into equations and counters, and decide which CPU structures deserve more detailed study.
-
-> **Abbreviation key — skim now and return as needed:** instruction set architecture (ISA); application binary interface (ABI); instructions per cycle (IPC); cycles per instruction (CPI); instruction-level parallelism (ILP); memory-level parallelism (MLP); thread-level parallelism (TLP); simultaneous multithreading (SMT); single instruction, multiple data (SIMD); region of interest (ROI); misses per thousand instructions (MPKI); translation lookaside buffer (TLB); last-level cache (LLC); reorder buffer (ROB); load-store queue (LSQ); branch-prediction unit (BPU); power, performance, and area (PPA); design-space exploration (DSE); quality of service (QoS); service-level objective (SLO).
-
-> **Hands off to:** [CPU PPA and Physical Implementation](02_CPU_PPA_and_Physical_Implementation.md) for the physical price of the structures selected here, and [CPU Simulation Methodology and Evidence](03_CPU_Simulation_Methodology_and_Evidence.md) for measuring them.
+A CPU is not “fast” in the abstract. It runs a particular instruction stream produced by a compiler, exposes several kinds of parallelism, and waits on branch, dependency, cache, translation, coherence, and operating-system events. This chapter shows how to describe that workload, turn it into equations and counters, and decide which CPU structures deserve more detailed study.
 
 ---
 
@@ -285,6 +285,46 @@ The wider core is roughly performance-neutral before considering extra power/are
 - Are warm-up, sampling weights, aggregation, and uncertainty documented?
 - Is correctness checked before performance?
 - Can the final point be traced back to raw counters and configuration?
+
+## How to prune an architecture search
+
+Discard a candidate only when another feasible point does at least as well on every objective and strictly better on one. A latency cap is a feasibility test. A weighted score instead chooses a preference and can hide an otherwise attractive trade.
+
+**Try it.** For (time in ms, energy in mJ), compare A=(8,5), B=(9,6) and C=(10,3). A dominates B. A and C survive until a 9 ms deadline excludes C. Repeat near the boundary with measurement uncertainty included.
+
+## Design check
+
+Elapsed time scales by 0.8/0.9 = 0.889. The speedup is 1.125×. Check that both runs produce the same answer and include the same work.
+
+**Read next**
+
+- [CPU PPA and Physical Implementation](02_CPU_PPA_and_Physical_Implementation.md) for the physical price of the structures selected here
+- [CPU Simulation Methodology and Evidence](03_CPU_Simulation_Methodology_and_Evidence.md) for measuring them
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ABI | application binary interface |
+| BPU | branch-prediction unit |
+| CPI | cycles per instruction |
+| DSE | design-space exploration |
+| ILP | instruction-level parallelism |
+| IPC | instructions per cycle |
+| ISA | instruction set architecture |
+| LLC | last-level cache |
+| LSQ | load-store queue |
+| MLP | memory-level parallelism |
+| MPKI | misses per thousand instructions |
+| PPA | power, performance, and area |
+| QoS | quality of service |
+| ROB | reorder buffer |
+| ROI | region of interest |
+| SIMD | single instruction, multiple data |
+| SLO | service-level objective |
+| SMT | simultaneous multithreading |
+| TLB | translation lookaside buffer |
+| TLP | thread-level parallelism |
 
 ## Cross-references
 

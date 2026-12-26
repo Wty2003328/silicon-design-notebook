@@ -1,5 +1,9 @@
 # 06 — Signoff: Interview Questions
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**How could you improve setup while accidentally breaking hold?**
+
 Consolidated interview Q&A and worked problems from every page in `06_Signoff/`, moved here to keep topic pages focused on concepts. Each section links back to its source page for full context.
 
 ---
@@ -385,5 +389,9 @@ clocks can share clock tree resources; the others cannot.
 15. Formal verification of SDC constraints against design intent
 
 ---
+
+## Design check
+
+Move the capture edge later. Explain both signs using a single path and quantify the hold slack left after the change.
 
 ⬅ prev [05](05_Backend_Physical_Design_Questions.md) · [Section Index](00_Index.md) · [Root Index](../Index.md) · next ➡ [07](07_Manufacturing_and_Bringup_Questions.md)

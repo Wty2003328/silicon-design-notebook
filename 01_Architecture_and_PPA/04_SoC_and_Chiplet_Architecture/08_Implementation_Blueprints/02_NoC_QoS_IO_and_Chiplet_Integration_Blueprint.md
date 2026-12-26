@@ -1,6 +1,8 @@
 # SoC NoC, QoS, I/O, and Chiplet-Integration Blueprint
 
-> **Abbreviation key:** system on chip (SoC); network on chip (NoC); virtual channel (VC); quality of service (QoS); input/output (I/O); input-output memory management unit (IOMMU); Compute Express Link (CXL); Universal Chiplet Interconnect Express (UCIe); forward error correction (FEC); physical interface (PHY).
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**How would you isolate starvation in a fabric that crosses a die boundary?**
 
 ```mermaid
 flowchart LR
@@ -15,7 +17,7 @@ flowchart LR
     P --> R
 ```
 
-## 0. Purpose and design ideology
+## 0. Design goals and constraints
 
 A network on chip (NoC) transports transactions among endpoints while chiplet and I/O links extend transport across different clock, power, trust, and failure domains. The design ideology is **make progress structural and performance policy explicit**. Correctness must not depend on average traffic being low; quality of service (QoS) must not be a priority bit with no admission or bandwidth model.
 
@@ -625,6 +627,25 @@ Build:
 10. full on-die/inter-chip topology with adaptive routes, lane repair, power/reset, and failure containment.
 
 The layer is reconstructable when routes, buffers, credits, dependencies, service policies, translation, remote ordering, link errors, epochs, and physical limits are all explicit.
+
+## Design check
+
+Trace a tagged request through arbitration, credits, link replay and response queues. Compare service gaps at each boundary with the promised bound.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CXL | Compute Express Link |
+| FEC | forward error correction |
+| I/O | input/output |
+| IOMMU | input-output memory management unit |
+| NoC | network on chip |
+| PHY | physical interface |
+| QoS | quality of service |
+| SoC | system on chip |
+| UCIe | Universal Chiplet Interconnect Express |
+| VC | virtual channel |
 
 ## References
 

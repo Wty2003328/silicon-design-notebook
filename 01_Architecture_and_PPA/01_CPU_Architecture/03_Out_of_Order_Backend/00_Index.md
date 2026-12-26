@@ -1,6 +1,6 @@
 # Central Processing Unit (CPU) Architecture › Out-of-Order Backend
 
-> **Abbreviation key — skim now and return as needed:** out-of-order (OoO); reorder buffer (ROB); load-store queue (LSQ).
+[Architecture](../../00_Index.md) · [First chapter](01_OoO_Execution.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Show how a CPU executes ready work early while preserving the illusion that instructions completed one at a time in program order.
 
@@ -28,3 +28,11 @@
 ---
 
 [CPU Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| LSQ | load-store queue |
+| OoO | out-of-order |
+| ROB | reorder buffer |

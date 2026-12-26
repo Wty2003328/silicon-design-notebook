@@ -1,11 +1,14 @@
 # EM, Electrothermal, and Reliability Signoff — Making the Chip Survive Its Mission
 
-> **Prerequisites:** [Power Fundamentals](01_Power_Fundamentals.md) (power and leakage), [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (electrical and thermal budgets), [PDN, Static and Dynamic IR Drop](15_PDN_Static_and_Dynamic_IR_Drop_Analysis.md) (current waveforms and extracted power grids), [Signal Integrity and Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (physical failure mechanisms), [IC Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md) (die, package and cooling boundaries).
-> **Hands off to:** physical design (metal/via and placement fixes), package/board power-integrity and thermal engineers (multi-die delivery and cooling), static timing analysis (STA) and device reliability specialists (voltage- and age-aware timing), design-for-test (DFT) engineers (test-pattern and clock architecture), and product qualification (mission profile and failure-rate targets).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A short burst meets average current limits. What other reliability checks are needed?**
+
+> **Prerequisites** · [Power Fundamentals](01_Power_Fundamentals.md) (power and leakage), [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (electrical and thermal budgets), [PDN, Static and Dynamic IR Drop](15_PDN_Static_and_Dynamic_IR_Drop_Analysis.md) (current waveforms and extracted power grids), [Signal Integrity and Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (physical failure mechanisms), [IC Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md) (die, package and cooling boundaries).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Passing timing and functional verification on a fresh chip does not prove that the chip is safe to operate throughout its intended life. A transient voltage drop (IR drop) asks whether enough voltage reaches devices **at a specific instant**; electromigration (EM) asks whether stressed interconnect remains reliable **over a mission profile**. Thermal analysis asks whether local device and metal temperatures stay within their safe operating envelope. Aging asks whether device parameters and insulation remain within assumptions as stress accumulates. These are related but not interchangeable.
 
@@ -453,15 +456,9 @@ Scan-based testing replaces functional state progression with a test configurati
 
 A scan pattern can satisfy the ATPG logical constraints yet violate the actual electrical operating envelope, causing an otherwise good part to fail. Shift can cause sustained heating, repeated current stress and droop at its own clock edges. Capture can cause localized correlated voltage droop, skew/jitter or timing failures, and thermal initial conditions depend on the preceding pattern history. Neither is exempt from the other mechanism: shift is not *only* thermal and capture not *only* transient.
 
-```wavedrom
-{ "signal": [
- {"name":"scan_en","wave":"1.....0...1.."},
- {"name":"shift_group_a","wave":"p.....l...p.."},
- {"name":"shift_group_b","wave":"l..p..l...l.."},
- {"name":"functional/test OCC","wave":"l......p.l..."},
- {"name":"stress window","wave":"=.....=...=..","data":["shift history","launch/capture","unload"]}
-], "head":{"text":"Qualitative test windows, not an exact ATPG protocol"} }
-```
+![Qualitative test windows, not an exact ATPG protocol](../figures/timing/087-em-electrothermal-and-reliability-s.svg)
+
+Qualitative test windows, not an exact ATPG protocol
 
 OCC means on-chip clock controller. In practice launch-on-shift, launch-on-capture, compression logic, multiple clocks, and domain sequencing differ. The diagram illustrates why an engineer must save the actual sequence, not infer it from clock frequency alone.
 
@@ -712,6 +709,18 @@ A: Name the exact geometry, rule, current metric, local T and scenario. Show the
 ### 11.4 Research boundary and open problems
 
 The highest-fidelity signoff model is not necessarily the best architecture iteration model. Research questions include fast stress-evolution approximations for branched grids, physically valid current/temperature envelope extraction from long software workloads, sparse thermal sensor inference, interposer and backside-grid co-optimization, and near-real-time reliability-aware scheduling. Demonstrate value against a qualified reference or carefully delimited stronger model, report input conditions/uncertainty, and distinguish simulation from accelerated stress/field measurement. An appealing result that reduces average watts is not evidence for longer device lifetime unless the stress and reliability model are actually evaluated.
+
+## How temperature and resistance couple
+
+An electrothermal iteration uses dissipated power to solve a thermal network, updates resistances at the new temperatures and resolves current distribution. Stop when both temperatures and electrical results converge within the stated tolerance.
+
+**Try it.** At fixed 1 A, raising a 10 mΩ segment to 12 mΩ raises Joule heating from 10 to 12 mW. In a mesh the current may redistribute. Check local branch currents after each update and use the process-specific reliability deck.
+
+## Design check
+
+Apply the process rules for peak and RMS current, geometry, duty cycle, direction and temperature. Inspect vias and local heating as well as the main wire.
+
+**Read next** · physical design (metal/via and placement fixes), package/board power-integrity and thermal engineers (multi-die delivery and cooling), static timing analysis (STA) and device reliability specialists (voltage- and age-aware timing), design-for-test (DFT) engineers (test-pattern and clock architecture), and product qualification (mission profile and failure-rate targets).
 
 ## Cross-references
 

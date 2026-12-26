@@ -1,0 +1,52 @@
+{
+  "signal": [
+    {
+      "name": "clk_root",
+      "wave": "1.......0.......1.......0......."
+    },
+    {
+      "name": "clk_launch",
+      "wave": "0........1.......0.......1......",
+      "node": ".........a...............c......"
+    },
+    {
+      "name": "clk_capture",
+      "wave": "0..........1.......0.......1....",
+      "node": "...........b...............d...."
+    },
+    {},
+    {
+      "name": "D long path",
+      "wave": "2....................3..........",
+      "data": [
+        "previous value",
+        "new value"
+      ],
+      "node": ".....................e.........."
+    },
+    {
+      "name": "setup/hold aperture",
+      "wave": "0.........................1..0.."
+    },
+    {},
+    {
+      "name": "D short path",
+      "wave": "4..........5....................",
+      "data": [
+        "previous value",
+        "new value"
+      ]
+    },
+    {
+      "name": "hold window, 1st edge",
+      "wave": "0.........1.0..................."
+    }
+  ],
+  "edge": [
+    "a~>b skew +100 ps",
+    "e~>d setup margin"
+  ],
+  "head": {
+    "text": "one grid step = 50 ps; T = 800 ps; launch insertion 450 ps, capture insertion 550 ps"
+  }
+}

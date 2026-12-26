@@ -1,0 +1,4 @@
+read_verilog -sv skid_buffer.sv
+synth -top skid_buffer -noabc
+check -assert
+stat

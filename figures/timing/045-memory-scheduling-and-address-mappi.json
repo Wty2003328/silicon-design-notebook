@@ -1,0 +1,31 @@
+{
+  "signal": [
+    {
+      "name": "CK",
+      "wave": "p..............."
+    },
+    {
+      "name": "DQ bus",
+      "wave": "x.=x=x.....=x=x.",
+      "data": [
+        "rd0",
+        "wr0",
+        "rd1",
+        "wr1"
+      ]
+    },
+    {
+      "name": "driver",
+      "wave": "x.3x4x.....3x4x.",
+      "data": [
+        "DRAM",
+        "CTRL",
+        "DRAM",
+        "CTRL"
+      ]
+    }
+  ],
+  "head": {
+    "text": "unbatched interleave, one division about 5 tCK: the short gap is the R-to-W guard, the long gap is tWTR plus CL"
+  }
+}

@@ -1,5 +1,9 @@
 # GPU Memory and Scale-Up Implementation Blueprint
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**A remote read has returned data but its completion is delayed. Which resources remain allocated?**
+
 *This blueprint builds the GPU memory-and-scale-up datapath — the flow below traces one memory request from per-lane addresses through the coalescer, caches, and on-chip network out to HBM or a peer GPU, then back to the requesting lanes.*
 
 ```mermaid
@@ -15,9 +19,7 @@ flowchart TD
     COLL --> RET
 ```
 
-> **Abbreviation key:** graphics processing unit (GPU); streaming multiprocessor (SM); high-bandwidth memory (HBM); level-one/level-two cache (L1/L2); network on chip (NoC); translation lookaside buffer (TLB); error-correcting code (ECC); input/output memory management unit (IOMMU).
-
-## 0. Purpose and design ideology
+## 0. Design goals and constraints
 
 The GPU memory system converts lane-level addresses into a smaller number of transactions, supplies explicitly shared on-chip storage, hides many outstanding misses, and distributes traffic across cache and high-bandwidth-memory (HBM) partitions. At scale-up it must also preserve visibility and forward progress across GPUs. Its design ideology is **aggregate where spatial structure exists, partition where bandwidth exists, and expose locality to software when hardware cannot infer it cheaply**.
 
@@ -130,5 +132,22 @@ The reconstructed design is complete when per-lane semantics, transaction aggreg
 ← [SIMT Core Blueprint](01_SIMT_Core_and_Tensor_Pipeline_Implementation_Blueprint.md) · next → [GPU Software, Simulator, Verification, and Bring-up](03_GPU_Software_Simulator_Verification_and_Bringup_Blueprint.md)
 
 ---
+
+## Design check
+
+Trace the protocol’s tags, credits and destination slots independently. Delay completion while filling the request window and identify what prevents reuse.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ECC | error-correcting code |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| IOMMU | input/output memory management unit |
+| L1/L2 | level-one/level-two cache |
+| NoC | network on chip |
+| SM | streaming multiprocessor |
+| TLB | translation lookaside buffer |
 
 ⬅ prev [GPU SIMT-Core and Tensor-Pipeline Implementation Blueprint](01_SIMT_Core_and_Tensor_Pipeline_Implementation_Blueprint.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md) · next ➡ [GPU Software, Simulator, Verification, and Bring-up Blueprint](03_GPU_Software_Simulator_Verification_and_Bringup_Blueprint.md)

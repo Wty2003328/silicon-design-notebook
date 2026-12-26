@@ -1,0 +1,31 @@
+{
+  "signal": [
+    {
+      "name": "P:data_store_retire",
+      "wave": "01.0........"
+    },
+    {
+      "name": "P:data_ordered",
+      "wave": "0....1......"
+    },
+    {
+      "name": "P:release_flag",
+      "wave": "0.1..|.10..."
+    },
+    {
+      "name": "C:acquire_flag",
+      "wave": "0.......10.."
+    },
+    {
+      "name": "C:data_load",
+      "wave": "0.........10"
+    },
+    {
+      "name": "C:observed_data",
+      "wave": "x.........=.",
+      "data": [
+        "42"
+      ]
+    }
+  ]
+}

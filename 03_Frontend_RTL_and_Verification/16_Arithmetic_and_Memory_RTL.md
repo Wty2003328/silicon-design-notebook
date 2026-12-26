@@ -1,5 +1,9 @@
 # Arithmetic and Memory RTL — Fixed-Point, Saturation, Rounding, RAM, and CSRs
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A memory is read and written at the same address on one edge. What should verification expect?**
+
 ```mermaid
 %%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 55, "htmlLabels": false}}}%%
 flowchart LR
@@ -12,11 +16,11 @@ flowchart LR
 ```
 
 > **Stage:** 03 · Frontend RTL (register-transfer level). The numeric and storage primitives every datapath is built from: how a design *interprets* a bus as a scaled number, keeps that number from wrapping or drifting when bits are dropped, and lays out the arrays and registers that hold it. Not a math course — the RTL patterns a synthesis tool must recognize.
-> **Prerequisites:** [Adders_and_Multipliers](../00_Fundamentals/03_Adders_and_Multipliers.md) (the two's-complement carry-chain and partial-product tree these modules wrap), [Floating_Point](../00_Fundamentals/04_Floating_Point.md) (rounding modes and the bias argument, seen there for the mantissa). **Hands off to:** [Data_Types_and_Basics](02_Data_Types_and_Basics.md) (packed vs unpacked, signedness — the type rules every module here leans on), [RTL_Design_Patterns](14_RTL_Design_Patterns.md) (where these blocks become pipelined stages and shared resources).
+> **Prerequisites** · [Adders and Multipliers](../00_Fundamentals/03_Adders_and_Multipliers.md) (the two's-complement carry-chain and partial-product tree these modules wrap), [Floating Point](../00_Fundamentals/04_Floating_Point.md) (rounding modes and the bias argument, seen there for the mantissa). **Hands off to:** [Data Types and Basics](02_Data_Types_and_Basics.md) (packed vs unpacked, signedness — the type rules every module here leans on), [RTL Design Patterns](14_RTL_Design_Patterns.md) (where these blocks become pipelined stages and shared resources).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A synthesis tool does not *invent* an adder, a rounder, or a RAM — it **recognizes** a template you wrote and maps it to a hard macro or a standard-cell structure. Get the template subtly wrong and you do not get a syntax error; you get a *different circuit* that still simulates, or a circuit whose simulation and silicon disagree. This page is the catalog of those templates for the two things a datapath is made of:
 
@@ -141,7 +145,7 @@ Dropping $n$ low bits maps every input to one of the survivors. Three rules matt
 
 - **Truncation** — just delete the low bits. Cheapest (no adder, just wires). For a signed value the arithmetic-shift truncation always moves **toward $-\infty$**, so it injects a *negative* mean error of about $-\tfrac12$ LSB. A biased offset that a downstream integrator or long accumulation will accumulate into visible DC drift.
 - **Round-half-up** — add half an LSB ($2^{n-1}$) and then truncate. Rounds to nearest, but breaks every exact-half tie **upward**, so ties contribute a small *positive* bias. Cheap (one add) and fine when ties are rare, but the bias is real if half-ties are common (e.g. multiplying by exact 0.5).
-- **Round-half-to-even (convergent / banker's rounding)** — round to nearest, and on an exact tie round to whichever neighbor has an **even** LSB. Ties then split half-up and half-down, so the mean tie error is **zero**: unbiased. This is the IEEE-754 default (see [Floating_Point](../00_Fundamentals/04_Floating_Point.md)) for the same reason — it is the only one of the three that does not slowly poison a long sum.
+- **Round-half-to-even (convergent / banker's rounding)** — round to nearest, and on an exact tie round to whichever neighbor has an **even** LSB. Ties then split half-up and half-down, so the mean tie error is **zero**: unbiased. This is the IEEE-754 default (see [Floating Point](../00_Fundamentals/04_Floating_Point.md)) for the same reason — it is the only one of the three that does not slowly poison a long sum.
 
 The bias contrast in one line: **truncation leans toward $-\infty$; round-half-up leans up on ties; round-half-even has no lean.** One parameterized module covers all three (`MODE` selects), using only bitwise tests so there are no fragile part-selects — `half` is the $2^{n-1}$ tie bit, the sticky term is the OR of the bits below it, and `lsb` is the surviving low bit that decides even/odd:
 
@@ -435,7 +439,7 @@ Notice the access asymmetry the decode enforces: a write to `A_STAT` does nothin
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Fact | Value / rule | Why (section) |
 |---|---|---|
@@ -459,11 +463,15 @@ Notice the access asymmetry the decode enforces: a write to `A_STAT` does nothin
 
 ---
 
+## Design check
+
+Specify old data, new data or an undefined read according to the interface. Match the macro or add forwarding, then test byte masks and partial writes.
+
 ## Cross-references
 
-- **Down the stack (the cells these modules wrap):** [Adders_and_Multipliers](../00_Fundamentals/03_Adders_and_Multipliers.md) (the carry chain whose top-two-carry XOR is §4's overflow, and the partial-product tree behind §1's multiply), [Floating_Point](../00_Fundamentals/04_Floating_Point.md) (round-to-even and the bias argument of §3, applied to the mantissa; fixed-point is the point-is-fixed special case), [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the read-mux and the flop bank a register file becomes).
-- **Beside it (the type and coding rules every module leans on):** [Data_Types_and_Basics](02_Data_Types_and_Basics.md) (signedness, `>>>` vs `>>`, packed vs unpacked — the array shape of §5–§6 and the sign rules of §1–§4), [RTL_Design_Methodology](01_RTL_Design_Methodology.md) (`always_ff`/`always_comb` discipline, reset style behind the CSR block), [Procedural_Processes_and_IPC](03_Procedural_Processes_and_IPC.md) (why the §5.1 NBA read samples the *old* array value).
-- **Up the stack (where these become a system):** [RTL_Design_Patterns](14_RTL_Design_Patterns.md) (pipelining the requantize datapath, sharing a multiplier, FIFOs on the dual-port RAM), [Assertions_and_Coverage](09_Assertions_and_Coverage.md) (asserting no overflow, checking CSR access rules), [Gate_Level_Sim_and_Emulation](13_Gate_Level_Sim_and_Emulation.md) (where the §5.1 read-during-write sim-vs-silicon gap is caught).
+- **Down the stack (the cells these modules wrap):** [Adders and Multipliers](../00_Fundamentals/03_Adders_and_Multipliers.md) (the carry chain whose top-two-carry XOR is §4's overflow, and the partial-product tree behind §1's multiply), [Floating Point](../00_Fundamentals/04_Floating_Point.md) (round-to-even and the bias argument of §3, applied to the mantissa; fixed-point is the point-is-fixed special case), [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the read-mux and the flop bank a register file becomes).
+- **Beside it (the type and coding rules every module leans on):** [Data Types and Basics](02_Data_Types_and_Basics.md) (signedness, `>>>` vs `>>`, packed vs unpacked — the array shape of §5–§6 and the sign rules of §1–§4), [RTL Design Methodology](01_RTL_Design_Methodology.md) (`always_ff`/`always_comb` discipline, reset style behind the CSR block), [Procedural Processes and IPC](03_Procedural_Processes_and_IPC.md) (why the §5.1 NBA read samples the *old* array value).
+- **Up the stack (where these become a system):** [RTL Design Patterns](14_RTL_Design_Patterns.md) (pipelining the requantize datapath, sharing a multiplier, FIFOs on the dual-port RAM), [Assertions and Coverage](09_Assertions_and_Coverage.md) (asserting no overflow, checking CSR access rules), [Gate Level Sim and Emulation](13_Gate_Level_Sim_and_Emulation.md) (where the §5.1 read-during-write sim-vs-silicon gap is caught).
 
 ---
 

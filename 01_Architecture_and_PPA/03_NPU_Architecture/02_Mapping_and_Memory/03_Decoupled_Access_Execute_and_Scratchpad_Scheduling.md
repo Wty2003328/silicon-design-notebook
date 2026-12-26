@@ -1,11 +1,12 @@
 # Decoupled Access–Execute — DMA, Scratchpad, and Event-Driven NPU Scheduling
 
-> **First-time reader orientation:** A neural processing unit (NPU) does not need a CPU-like instruction for every multiply. It usually receives coarse commands: move this tensor tile, run this matrix operation, normalize that result. Advanced performance comes from letting memory movement and several compute engines run independently while a dependency system prevents them from using a tile too early or overwriting it too soon.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** neural processing unit (NPU); direct memory access (DMA); static random-access memory (SRAM); dynamic random-access memory (DRAM); high-bandwidth memory (HBM); input/output memory management unit (IOMMU); translation lookaside buffer (TLB); processing element (PE); matrix multiply-accumulate (MMA); multiply-accumulate (MAC); first in, first out (FIFO); quality of service (QoS); error-correcting code (ECC); memory-level parallelism (MLP); power, performance, and area (PPA).
+**DMA takes 60 cycles per tile and compute takes 90. What can double buffering save?**
 
-> **Prerequisites:** [Tensor Tiling and Data Movement](01_Tensor_Tiling_and_Data_Movement.md) for tiles and double buffering, [NPU Accelerators](../01_Compute_Dataflows/01_NPU_Accelerators.md) for the array–scratchpad organization, and [Host Memory Visibility](../03_System_Integration/01_Host_Interface_Memory_Visibility_and_Scheduling.md) for system ownership.
-> **Hands off to:** [Transformer and Attention Engines](../01_Compute_Dataflows/03_Transformer_and_Attention_Engine_Microarchitecture.md) and [Dynamic Sparsity and MoE](../01_Compute_Dataflows/04_Dynamic_Sparsity_MoE_and_Irregular_Execution.md) for workloads that use this machinery.
+A neural processing unit (NPU) does not need a CPU-like instruction for every multiply. It usually receives coarse commands: move this tensor tile, run this matrix operation, normalize that result. Advanced performance comes from letting memory movement and several compute engines run independently while a dependency system prevents them from using a tile too early or overwriting it too soon.
+
+> **Prerequisites** · [Tensor Tiling and Data Movement](01_Tensor_Tiling_and_Data_Movement.md) for tiles and double buffering, [NPU Accelerators](../01_Compute_Dataflows/01_NPU_Accelerators.md) for the array–scratchpad organization, and [Host Memory Visibility](../03_System_Integration/01_Host_Interface_Memory_Visibility_and_Scheduling.md) for system ownership.
 
 ---
 
@@ -390,7 +391,7 @@ Counters should expose queue occupancy, outstanding reads/writes, TLB misses, by
 
 **3 — Scratchpad liveness.** Two input buffers of 64 KiB, two weight buffers of 128 KiB, two output/accumulator buffers of 96 KiB, and 32 KiB of vector workspace require $2(64+128+96)+32=608$ KiB before bank-fragmentation and ECC overhead. A nominal 512 KiB scratchpad cannot run that schedule; it needs smaller tiles, fewer live versions, or spilling.
 
-## Numbers to remember
+## Estimates and design rules
 
 | Quantity | Typical scale | Why it matters |
 |---|---:|---|
@@ -400,6 +401,35 @@ Counters should expose queue occupancy, outstanding reads/writes, TLB misses, by
 | scratchpad states | free/filling/ready/in-use/draining | explicit lifetime replaces cache replacement |
 | event identity | slot plus generation/phase | prevents stale completion corruption |
 | overlap efficiency | serial stage sum / steady bottleneck | measures benefit of decoupling |
+
+## Design check
+
+With independent resources the steady interval falls from 150 to 90 cycles. Four tiles take 60 + 4 × 90 = 420 cycles including fill and final compute.
+
+**Read next**
+
+- [Transformer and Attention Engines](../01_Compute_Dataflows/03_Transformer_and_Attention_Engine_Microarchitecture.md)
+- [Dynamic Sparsity and MoE](../01_Compute_Dataflows/04_Dynamic_Sparsity_MoE_and_Irregular_Execution.md) for workloads that use this machinery
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| ECC | error-correcting code |
+| FIFO | first in, first out |
+| HBM | high-bandwidth memory |
+| IOMMU | input/output memory management unit |
+| MAC | multiply-accumulate |
+| MLP | memory-level parallelism |
+| MMA | matrix multiply-accumulate |
+| NPU | neural processing unit |
+| PE | processing element |
+| PPA | power, performance, and area |
+| QoS | quality of service |
+| SRAM | static random-access memory |
+| TLB | translation lookaside buffer |
 
 ## Cross-references
 

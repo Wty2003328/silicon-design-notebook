@@ -1,11 +1,12 @@
 # GPU Operand Delivery — Register Files, Operand Collectors, Scoreboards, and Replay
 
-> **First-time reader orientation:** A graphics processing unit (GPU) can keep thousands of threads ready, but its arithmetic lanes still need actual operand bits every cycle. The structures that choose a ready warp, read a heavily banked register file, collect its operands, and route them to the correct pipeline often limit performance before the arithmetic units do.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** graphics processing unit (GPU); single instruction, multiple threads (SIMT); streaming multiprocessor (SM); register file (RF); vector register file (VRF); scalar register file (SRF); arithmetic logic unit (ALU); floating point (FP); load/store unit (LSU); special function unit (SFU); matrix multiply-accumulate (MMA); level-one cache (L1); instructions per cycle (IPC); first in, first out (FIFO); read-after-write (RAW); write-after-read (WAR); write-after-write (WAW).
+**All dependencies are ready but an instruction cannot collect its sources. What resource might be busy?**
 
-> **Prerequisites:** [GPU Architecture](01_GPU_Architecture.md) for the streaming-multiprocessor map and [SIMT Scheduling and Occupancy](02_SIMT_Scheduling_and_Occupancy.md) for warps, residency, and eligibility.
-> **Hands off to:** [Independent Threads and Asynchronous Pipelines](04_Independent_Thread_Scheduling_and_Asynchronous_Pipelines.md) for modern execution control and [GPU Memory System](../02_Memory_System/00_Index.md) for coalescing, caches, and outstanding misses.
+A graphics processing unit (GPU) can keep thousands of threads ready, but its arithmetic lanes still need actual operand bits every cycle. The structures that choose a ready warp, read a heavily banked register file, collect its operands, and route them to the correct pipeline often limit performance before the arithmetic units do.
+
+> **Prerequisites** · [GPU Architecture](01_GPU_Architecture.md) for the streaming-multiprocessor map and [SIMT Scheduling and Occupancy](02_SIMT_Scheduling_and_Occupancy.md) for warps, residency, and eligibility.
 
 ---
 
@@ -298,7 +299,7 @@ Results return through another bandwidth-limited network. A design may:
 - accumulate matrix results internally for several cycles before exposing them;
 - route load data through a separate path.
 
-Unlike a CPU's deeply connected bypass network, a GPU can often tolerate an extra latency cycle by scheduling a different warp. This favors energy-efficient RF writeback over universal forwarding. But tensor kernels create long dependency chains inside a small number of warps; modern designs add targeted forwarding or accumulator storage where switching warps does not hide the delay.
+Unlike a CPU's deeply connected bypass network, a GPU can often tolerate an extra latency cycle by scheduling a different warp. This favors energy-efficient RF writeback over universal forwarding. But tensor kernels create long dependency chains inside a few warps; modern designs add targeted forwarding or accumulator storage where switching warps does not hide the delay.
 
 Writeback arbitration must preserve identity across replay. A late load response needs a warp, destination register, active mask, and generation tag. If the warp has been canceled or its slot reused, the response must be dropped.
 
@@ -478,7 +479,7 @@ Shuffle wins whenever the exchange is confined to one warp's lanes and to a type
 
 The simpler shared-memory tree wins when the reduction spans the whole block regardless — the barrier is paid once either way — or when the operands already live in shared memory (a tile just produced by an asynchronous copy), so staging back into registers only to shuffle would add work. Choose the shuffle for warp-scoped collectives inside a larger kernel; choose the shared-memory tree when the collective *is* the block-wide step and the data is already on chip.
 
-## Numbers to remember
+## Estimates and design rules
 
 | Quantity | Typical scale | Why it matters |
 |---|---:|---|
@@ -489,6 +490,37 @@ The simpler shared-memory tree wins when the reduction spans the whole block reg
 | resident warps | often tens per SM | scheduler alternatives for latency hiding |
 | matrix instruction | many fused lane-level operations | makes operand staging more important than instruction count |
 | warp reduction depth | $\log_2 W=5$ steps for $W=32$ | register-only all-reduce; no shared memory, no barrier |
+
+## Design check
+
+Map the source registers to banks. Three reads from a single-read bank need at least three service slots without reuse or broadcast.
+
+**Read next**
+
+- [Independent Threads and Asynchronous Pipelines](04_Independent_Thread_Scheduling_and_Asynchronous_Pipelines.md) for modern execution control
+- [GPU Memory System](../02_Memory_System/00_Index.md) for coalescing, caches, and outstanding misses
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ALU | arithmetic logic unit |
+| FIFO | first in, first out |
+| FP | floating point |
+| GPU | graphics processing unit |
+| IPC | instructions per cycle |
+| L1 | level-one cache |
+| LSU | load/store unit |
+| MMA | matrix multiply-accumulate |
+| RAW | read-after-write |
+| RF | register file |
+| SFU | special function unit |
+| SIMT | single instruction, multiple threads |
+| SM | streaming multiprocessor |
+| SRF | scalar register file |
+| VRF | vector register file |
+| WAR | write-after-read |
+| WAW | write-after-write |
 
 ## Cross-references
 

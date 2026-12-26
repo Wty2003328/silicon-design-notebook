@@ -1,6 +1,8 @@
 # 04 · Synthesis — Folder Index
 
-*RTL → gate netlist under constraints.*
+[Course](../Start_Here_Learning_Path.md) · [How the tools work](../Tool_Theory.md) · [Lab](../lab/README.md)
+
+First predict the mapped logic on paper. Then change the input arrivals, read the cell tables and compare the mapped and placed paths.
 
 | # | Page | Coverage |
 |---|------|----------|
@@ -10,7 +12,7 @@
 | 04 | [Synthesis Flow and QoR Closure](04_Synthesis_Flow_and_QoR_Closure.md) | the run as a data flow; a real commented TCL script (and its open-source equivalent); elaboration warnings; compile strategies and ungrouping; hierarchical budgeting and ETM/ILM; DFT-aware and power-aware compile; **reading the reports**; the QoR triage playbook; LEC as a gate; release criteria |
 | 05 | [Physical Synthesis and Design Planning](05_Physical_Synthesis_and_Design_Planning.md) | the death of the wireload model; topographical synthesis; partitioning and hierarchy choice; die-size and utilization estimation; partition interfaces and feedthroughs; timing budgets across partitions; macro planning; congestion prediction and Rent's rule; the hand-off package |
 
-**Reading order.** 01 gives the theory (synthesis as a compiler), 02 the specification it optimizes against, 03 the instruction set it compiles to, 04 the run you actually drive, 05 the bridge to the backend. A reader who has never run a tool should read 02 → 01 → 03 → 04.
+**First pass.** Read chapter 01 through the worked mapping example. Run the [factoring experiment](../lab/README.md). Use 02 and 03 to replace the example’s assumed deadline and delays with constraints and library data. Finish with reports in 04 and placement feedback in 05.
 
 ---
 

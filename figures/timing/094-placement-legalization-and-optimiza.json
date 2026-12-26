@@ -1,0 +1,42 @@
+{
+  "signal": [
+    {
+      "name": "shift_clk",
+      "wave": "P........"
+    },
+    {
+      "name": "scan_en",
+      "wave": "01......."
+    },
+    {
+      "name": "FF_i / Q",
+      "wave": "x.3.4.5..",
+      "data": [
+        "b0",
+        "b1",
+        "b2"
+      ],
+      "node": "..a"
+    },
+    {
+      "name": "FF_i+1 / SI",
+      "wave": "x.3.4.5..",
+      "data": [
+        "b0",
+        "b1",
+        "b2"
+      ],
+      "node": "..b"
+    },
+    {
+      "name": "clk @ FF_i+1",
+      "wave": "P........"
+    }
+  ],
+  "edge": [
+    "a~>b near-zero wire delay after reorder"
+  ],
+  "head": {
+    "text": "shift mode: reordering removes the wire delay that was holding the race open"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "signal": [
+    {
+      "name": "victim in",
+      "wave": "0.1.....",
+      "node": "..a....."
+    },
+    {
+      "name": "victim out",
+      "wave": "0...1...",
+      "node": "....c..."
+    },
+    {
+      "name": "aggressor A",
+      "wave": "0..1....",
+      "node": "...b...."
+    },
+    {
+      "name": "aggressor B",
+      "wave": "0.....1.",
+      "node": "......d."
+    }
+  ],
+  "edge": [
+    "a~>c nominal stage delay",
+    "b~>c A switches inside the victim window: delta delay applies",
+    "c~>d B switches after the window: no coupling"
+  ],
+  "head": {
+    "text": "Delta-delay applies only where the aggressor switching window overlaps the victim transition"
+  }
+}

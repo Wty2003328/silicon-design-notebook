@@ -1,0 +1,37 @@
+{
+  "signal": [
+    {
+      "name": "a (early)",
+      "wave": "01........"
+    },
+    {
+      "name": "b (late, +80 ps)",
+      "wave": "0....1...."
+    },
+    {
+      "name": "y = a XOR b",
+      "wave": "0.1...0...",
+      "node": "..p...q..."
+    },
+    {},
+    {
+      "name": "b2 (late, +20 ps)",
+      "wave": "0.1......."
+    },
+    {
+      "name": "y2 = a XOR b2",
+      "wave": "0.10......",
+      "node": "..rs......"
+    }
+  ],
+  "edge": [
+    "p<->q 80 ps full-swing glitch",
+    "r<->s 20 ps, below tau, attenuated"
+  ],
+  "head": {
+    "text": "one XOR, two skews: the inertial-delay threshold decides whether a glitch is paid in full"
+  },
+  "foot": {
+    "text": "one character = 20 ps; cell inertial delay tau = 30 ps"
+  }
+}

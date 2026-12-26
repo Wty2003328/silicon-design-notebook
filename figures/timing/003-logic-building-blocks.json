@@ -1,0 +1,23 @@
+{
+  "signal": [
+    {
+      "name": "E",
+      "wave": "0.1....0..1..0"
+    },
+    {
+      "name": "D",
+      "wave": "0..1.0..1.0..."
+    },
+    {
+      "name": "X",
+      "wave": "0..1.0....0..."
+    },
+    {
+      "name": "Q",
+      "wave": "0...1.0......."
+    }
+  ],
+  "head": {
+    "text": "D latch: internal X and Q follow during the enabled window, then feedback holds"
+  }
+}

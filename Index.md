@@ -1,4 +1,8 @@
-# Hardware Design — Index (chip-design-flow order)
+# Silicon Design Notebook · Subject index
+
+[Start here](Start_Here_Learning_Path.md) · [First lab](lab/README.md) · [Tool theory](Tool_Theory.md) · [Glossary](Glossary.md)
+
+Use this index to find a reference. The learning path selects a smaller sequence from 169 chapters across nine areas. Architecture has four specialist books. Power and cross-cutting engineering apply throughout the design flow.
 
 ```mermaid
 flowchart LR
@@ -17,45 +21,12 @@ flowchart LR
     XC -. "constrains" .-> SO
 ```
 
-> A research-depth technical notebook for digital IC design, CPU/GPU/NPU and AI-system architecture, and verification.
-> Target roles: architecture research, RTL design, physical design, STA/signoff, DFT, verification, and performance modeling.
-> Style: newcomer-accessible definitions + deep theory + implementation-reconstructable detail + measurable evidence + worked research reasoning.
->
-> **Organized by the chip design flow.** The folders are numbered `00 → 07` in flow order — early PPA/architecture, frontend RTL + verification, synthesis, backend, signoff, manufacturing. Power is kept together as a cross-cutting track (02). Pages inside each folder are numbered in reading order, and every folder has its own `00_Index`. **Start with the [Chip Design Flow Overview](Chip_Design_Flow_Overview.md)** — it maps every stage, hand-off, and iteration loop.
->
-> **158 flow pages** (+12 interview-prep banks).
+## Reading routes
 
----
-
-## November 2026 research updates
-
-| Design question | Read the worked case |
-|---|---|
-| Why can a wide vertical memory interface leave a decode engine stalled? | [Raptor silicon, ATLAS simulation and a runnable channel-mapping trace](01_Architecture_and_PPA/02_GPU_Architecture/02_Memory_System/02_HBM_and_Advanced_Memory_Systems.md#101-logic-on-dram-for-decode-isca-and-micro-2026) |
-| Which NPU component can slow down while the batch still meets its deadline? | [eNPU timing and energy break-even](02_Power_and_Low_Power/11_Low_Power_in_CPU_GPU_and_NPU.md#56-component-level-dvfs-during-llm-serving-micro-2026) |
-| What must a network interface guarantee before a consumer can read a reduced tensor? | [Meta MTIA 300 and HCCL collective offload](01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/08_Implementation_Blueprints/02_NoC_QoS_IO_and_Chiplet_Integration_Blueprint.md#711-mtia-300-moves-collective-execution-into-the-network-interface-sc26) |
-
-For a verification example, [trace an INT8 rounding discrepancy from compiler to writeback](01_Architecture_and_PPA/03_NPU_Architecture/05_AI_Workloads_and_Serving/06_NPU_AI_Stack_Verification_Operations_and_Deployment_Blueprint.md#21-find-the-first-divergent-operation-in-a-quantized-tile).
-
-## ▶ New here? Start with the on-ramp
-
-If your background is a single undergraduate digital-design course, do **not** start at a topic page — the depth here assumes constraints you have not met yet.
-
-| Page | What it is for |
-|---|---|
-| ▶ **[Start Here — Learning Path](Start_Here_Learning_Path.md)** | The ordered curriculum: five capability stages from "I passed digital logic" to expert, each with an entry check, an exact reading order, a build-it project, and exit questions you must be able to answer without looking. Also the three career tracks and what each reads twice. |
-| **[Concept Dependency Map](Concept_Dependency_Map.md)** | The lookup tool for "this page assumes something I don't know." A dependency table of ~150 concepts — what each requires, where it is derived, and what specific confusion results from skipping the prerequisite. Plus the artifact graph and the six genuine circular dependencies, with how to break each. |
-| **[Glossary](Glossary.md)** | Every acronym and term in the notebook, defined once, each pointing at the page that derives it. Opens with three real dense engineering sentences decoded word by word. |
-
----
-
-## ▶ [Chip Design Flow Overview](Chip_Design_Flow_Overview.md) — read this first
-
-The spine: spec → architecture → RTL → synthesis → backend → signoff → silicon, with the hand-off contract and cost-of-late-change at each boundary.
-
-Use the [Research-Depth and Evidence Standard](Research_Depth_and_Evidence_Standard.md) when studying, extending, or auditing any chapter. It defines the notebook-wide requirements for terminology, causal mechanisms, derivations, counter/trace evidence, simulation validity, reproducibility, open research questions, and reconstruction of an implementable block/state/interface/verification specification.
-
----
+- [Learn the flow](Chip_Design_Flow_Overview.md) from specification to measured silicon.
+- [Check prerequisites](Concept_Dependency_Map.md) when a chapter assumes an unfamiliar concept.
+- [Practice a review](interview_prep/00_Index.md) with 12 question banks.
+- [Evaluate a research claim](Research_Depth_and_Evidence_Standard.md) against the assumptions and evidence behind it.
 
 ## [00 · Fundamentals](00_Fundamentals/00_Index.md)
 *Device physics, logic, and arithmetic the rest of the flow assumes.*
@@ -73,7 +44,7 @@ Use the [Research-Depth and Evidence Standard](Research_Depth_and_Evidence_Stand
 ---
 
 ## [01 · Architecture and PPA](01_Architecture_and_PPA/00_Index.md)
-*Explore each chip architecture as a coherent book, including its own workload, AI-serving and AI-stack implementation, performance, physical-design, PPA, simulation methods, and hardware implementation blueprints before register-transfer level (RTL) implementation. The section contains **93 chapters in 34 focused subdomains**.*
+*Explore each chip architecture as a coherent book, including its own workload, AI-serving and AI-stack implementation, performance, physical-design, PPA, simulation methods, and hardware implementation blueprints before register-transfer level (RTL) implementation. The section contains **106 chapters in 34 focused subdomains**.*
 
 New readers should enter through the method chapter for the architecture they want to study. Each one introduces its concepts and abbreviations before applying them: [CPU methods](01_Architecture_and_PPA/01_CPU_Architecture/00_Design_Methodology/00_Index.md), [GPU methods](01_Architecture_and_PPA/02_GPU_Architecture/00_Design_Methodology/00_Index.md), [NPU methods](01_Architecture_and_PPA/03_NPU_Architecture/00_Design_Methodology/00_Index.md), or [SoC/chiplet methods](01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/00_Index.md).
 
@@ -217,3 +188,13 @@ Per-folder Q&A consolidated out of the topic pages above, plus two cross-cutting
 | [Hardware Interview Questions](interview_prep/09_Hardware_Interview_Questions.md) | worked numeric problems + snap answers per domain |
 | [Digital-IC Frontend Interview Bank](interview_prep/10_Digital_IC_Frontend_Interview_Bank.md) | real-company questions by topic, each cross-linked to the section that answers it |
 | [Condensed Cram Sheet](interview_prep/11_Condensed_Cram_Sheet.md) | last-mile recall: highest-frequency concepts + RTL/C coding, one-line answers |
+
+## November 2026 research updates
+
+| Design question | Read the worked case |
+|---|---|
+| Why can a wide vertical memory interface leave a decode engine stalled? | [Raptor silicon, ATLAS simulation and a runnable channel-mapping trace](01_Architecture_and_PPA/02_GPU_Architecture/02_Memory_System/02_HBM_and_Advanced_Memory_Systems.md#101-logic-on-dram-for-decode-isca-and-micro-2026) |
+| Which NPU component can slow down while the batch still meets its deadline? | [eNPU timing and energy break-even](02_Power_and_Low_Power/11_Low_Power_in_CPU_GPU_and_NPU.md#56-component-level-dvfs-during-llm-serving-micro-2026) |
+| What must a network interface guarantee before a consumer can read a reduced tensor? | [Meta MTIA 300 and HCCL collective offload](01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/08_Implementation_Blueprints/02_NoC_QoS_IO_and_Chiplet_Integration_Blueprint.md#711-mtia-300-moves-collective-execution-into-the-network-interface-sc26) |
+
+For a verification example, [trace an INT8 rounding discrepancy from compiler to writeback](01_Architecture_and_PPA/03_NPU_Architecture/05_AI_Workloads_and_Serving/06_NPU_AI_Stack_Verification_Operations_and_Deployment_Blueprint.md#21-find-the-first-divergent-operation-in-a-quantized-tile).

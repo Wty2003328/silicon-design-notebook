@@ -1,0 +1,43 @@
+{
+  "signal": [
+    {
+      "name": "CLK",
+      "wave": "p......."
+    },
+    {
+      "name": "write_enable",
+      "wave": "010....."
+    },
+    {
+      "name": "write_addr",
+      "wave": "x3.x....",
+      "data": [
+        "r5"
+      ]
+    },
+    {
+      "name": "write_data",
+      "wave": "x3.x....",
+      "data": [
+        "NEW"
+      ]
+    },
+    {
+      "name": "read_addr",
+      "wave": "x3.....x",
+      "data": [
+        "r5"
+      ]
+    },
+    {
+      "name": "read-new out",
+      "wave": "x.3....x",
+      "data": [
+        "NEW via bypass"
+      ]
+    }
+  ],
+  "head": {
+    "text": "Same-cycle read/write collision under an explicit read-new bypass contract"
+  }
+}

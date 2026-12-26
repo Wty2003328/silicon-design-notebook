@@ -1,10 +1,12 @@
 # End-to-End Artificial-Intelligence Inference and Serving on Neural Processing Units
 
-> **First-time reader orientation:** Inference is the numerical evaluation of a trained model. **Serving** surrounds inference with storage, networking, request admission, batching, state management, scheduling, failure handling, and response delivery. An NPU can execute a kernel quickly while the service remains slow because it is waiting for a checkpoint, tokenizer, host queue, KV-cache page, collective, or another request. This chapter follows the complete path and names the ownership boundary at every step.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** artificial intelligence (AI); neural processing unit (NPU); central processing unit (CPU); graphics processing unit (GPU); large language model (LLM); intermediate representation (IR); application programming interface (API); key–value (KV) cache; grouped-query attention (GQA); direct memory access (DMA); input-output memory management unit (IOMMU); Peripheral Component Interconnect Express (PCIe); remote procedure call (RPC); network interface card (NIC); high-bandwidth memory (HBM); dynamic random-access memory (DRAM); solid-state drive (SSD); time to first token (TTFT); time per output token (TPOT); inter-token latency (ITL); service-level objective (SLO); quality of service (QoS); tensor parallelism (TP); pipeline parallelism (PP); expert parallelism (EP); mixture of experts (MoE); first in, first out (FIFO); reliability, availability, and serviceability (RAS).
+**A new sequence length triggers compilation on a live request. How do you include that cost?**
 
-> **Prerequisites:** [AI Workload and Graph Mapping](01_AI_Workload_and_Graph_Mapping_to_NPUs.md), [Transformer and Attention Engine Microarchitecture](../01_Compute_Dataflows/03_Transformer_and_Attention_Engine_Microarchitecture.md), and [Host Interface, Memory Visibility, and Scheduling](../03_System_Integration/01_Host_Interface_Memory_Visibility_and_Scheduling.md).
+Inference is the numerical evaluation of a trained model. **Serving** surrounds inference with storage, networking, request admission, batching, state management, scheduling, failure handling, and response delivery. An NPU can execute a kernel quickly while the service remains slow because it is waiting for a checkpoint, tokenizer, host queue, KV-cache page, collective, or another request. This chapter follows the complete path and names the ownership boundary at every step.
+
+> **Prerequisites** · [AI Workload and Graph Mapping](01_AI_Workload_and_Graph_Mapping_to_NPUs.md), [Transformer and Attention Engine Microarchitecture](../01_Compute_Dataflows/03_Transformer_and_Attention_Engine_Microarchitecture.md), and [Host Interface, Memory Visibility, and Scheduling](../03_System_Integration/01_Host_Interface_Memory_Visibility_and_Scheduling.md).
 
 ---
 
@@ -440,6 +442,43 @@ Now suppose prefill produces 2 GiB ($2\times2^{30}$ bytes) of KV and a disaggreg
 | online SLO | admission, deadline-aware batching, bounded queues | queueing conservation and empirical per-request percentiles | arrival/admission/schedule/token timestamps, rejection/cancellation, queue depth | replay representative burst/length distribution; fails near saturation or when hidden load shedding changes accepted work |
 
 Open research questions include hardware-visible preemption points for chunked prefill, safe device-resident scheduling, KV compression with bounded quality/error, remote-KV consistency and security, joint network/device scheduling for disaggregation, speculative-decoding state that avoids KV copying, and tail-aware compilation that selects kernels for deadlines rather than mean device time.
+
+## Design check
+
+Report cold and warm latency separately and measure the workload frequency of each shape. Include queue buildup while compilation occupies shared resources.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| API | application programming interface |
+| CPU | central processing unit |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| EP | expert parallelism |
+| FIFO | first in, first out |
+| GPU | graphics processing unit |
+| GQA | grouped-query attention |
+| HBM | high-bandwidth memory |
+| IOMMU | input-output memory management unit |
+| IR | intermediate representation |
+| ITL | inter-token latency |
+| KV cache | key–value cache |
+| LLM | large language model |
+| MoE | mixture of experts |
+| NIC | network interface card |
+| NPU | neural processing unit |
+| PCIe | Peripheral Component Interconnect Express |
+| PP | pipeline parallelism |
+| QoS | quality of service |
+| RAS | reliability, availability, and serviceability |
+| RPC | remote procedure call |
+| SLO | service-level objective |
+| SSD | solid-state drive |
+| TP | tensor parallelism |
+| TPOT | time per output token |
+| TTFT | time to first token |
 
 ## References
 

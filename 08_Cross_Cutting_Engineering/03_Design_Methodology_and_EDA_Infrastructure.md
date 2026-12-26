@@ -1,11 +1,14 @@
 # Design Methodology and EDA Infrastructure — the machinery that makes a chip project reproducible
 
-> **Prerequisites:** [Synthesis_Flow_and_QoR_Closure](../04_Synthesis/04_Synthesis_Flow_and_QoR_Closure.md) (what a synthesis run consumes and emits, and what "QoR" — quality of results — means as a set of scraped numbers), [Verification_Planning_and_Coverage_Closure](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md) (the verification plan, coverage models, and what "closure" means; this page builds the machine that *runs* those tests thousands of times a night).
-> **Hands off to:** [IP_Reuse_Integration_and_Register_Automation](04_IP_Reuse_Integration_and_Register_Automation.md) (takes the repository, versioning, and generation discipline here and applies it to the specific problem of packaging and re-integrating IP and register maps).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Can a second engineer reproduce a reported timing improvement from a Git revision alone?**
+
+> **Prerequisites** · [Synthesis Flow and QoR Closure](../04_Synthesis/04_Synthesis_Flow_and_QoR_Closure.md) (what a synthesis run consumes and emits, and what "QoR" — quality of results — means as a set of scraped numbers), [Verification Planning and Coverage Closure](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md) (the verification plan, coverage models, and what "closure" means; this page builds the machine that *runs* those tests thousands of times a night).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Folder 08 is a **cross-cutting track**, the same way folder 02 (power) is: it is not a stage in the spec-to-silicon pipeline but a concern that runs *through* every stage. [Power and Low Power](../02_Power_and_Low_Power/00_Index.md) cuts across architecture, RTL, synthesis, place-and-route, and signoff because every one of those stages can spend or save watts. This folder cuts across the same stages because every one of them can spend or save *engineering credibility* — security (page 01), safety (page 02), methodology and infrastructure (this page), and reuse (page 04) are all properties of the whole project, not of one tool invocation.
 
@@ -80,7 +83,7 @@ flowchart TD
 
 **One concrete trace.** The IP team releases version 2.3 of a 4 KB single-port SRAM compiler instance. That release contains five views. PD consumes the LEF for the macro outline and pin locations and the GDS for the final stream-out. Synthesis and STA consume the Liberty `.lib` for setup/hold arcs and output slew tables. DV consumes the behavioral Verilog model. Now suppose 2.3 fixed a hold-time arc in the `.lib` but the behavioral model was not respun. Simulation continues to pass because the behavioral model has no timing. STA, using the new `.lib`, correctly reports a hold violation that PD fixes with buffers. Everything looks fine. Then someone runs gate-level simulation with SDF (standard delay format) back-annotation, and it fails — because the behavioral model's implicit timing disagrees with the `.lib`. The bug was created by a violated *consistency* contract on a single edge of this graph, and it cost three weeks because nothing in the flow was checking that edge.
 
-**The trade-off the figure illustrates:** the `PD -> SYN` back-edge is a *cycle*. Synthesis needs a netlist to hand to PD, but the netlist's timing is only trustworthy once PD has produced real parasitics — which requires the netlist. Every real chip flow contains this loop, and the entire discipline of "physical synthesis" and "timing convergence" exists to make the loop converge in three or four iterations instead of diverging. See [Physical_Synthesis_and_Design_Planning](../04_Synthesis/05_Physical_Synthesis_and_Design_Planning.md) for how the loop is shortened.
+**The trade-off the figure illustrates:** the `PD -> SYN` back-edge is a *cycle*. Synthesis needs a netlist to hand to PD, but the netlist's timing is only trustworthy once PD has produced real parasitics — which requires the netlist. Every real chip flow contains this loop, and the entire discipline of "physical synthesis" and "timing convergence" exists to make the loop converge in three or four iterations instead of diverging. See [Physical Synthesis and Design Planning](../04_Synthesis/05_Physical_Synthesis_and_Design_Planning.md) for how the loop is shortened.
 
 ### 1.3 The milestone ladder
 
@@ -105,7 +108,7 @@ flowchart TD
     M7 -.->|"signoff violation<br/>forces ECO"| M6
 ```
 
-The dotted back-edges are the ones that destroy schedules. Notice they get *more* expensive as you go right: an RTL2 slip costs weeks, an M5 respin costs a month of re-synthesis and re-verification, and an M7 finding costs an engineering change order (ECO) cycle on a netlist that is already placed and routed — see [Signoff_Orchestration_ECO_and_Tapeout_Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md). Every exit criterion below is designed to make one of those back-edges less likely.
+The dotted back-edges are the ones that destroy schedules. Notice they get *more* expensive as you go right: an RTL2 slip costs weeks, an M5 respin costs a month of re-synthesis and re-verification, and an M7 finding costs an engineering change order (ECO) cycle on a netlist that is already placed and routed — see [Signoff Orchestration ECO and Tapeout Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md). Every exit criterion below is designed to make one of those back-edges less likely.
 
 | Milestone | Exit criteria — what must be *demonstrated*, not asserted | Typical duration | Cumulative month |
 |---|---|---|---|
@@ -510,7 +513,7 @@ clock clk_ddr_2x         viol     4  WNS   -0.061  TNS     -0.19
 clock unclocked          viol    17  WNS   -9.999  TNS    -99.99
 ```
 
-Three separate problems, and the third is the important one. Without grouping, `report_timing` would have shown ten `clk_core` paths and you would have spent the day on the ALU. The `unclocked` bucket with implausible slack is a *constraint bug*, not a timing bug — those endpoints have no clock reaching them, meaning a generated clock is undefined or a clock-gating cell is unconstrained. That is a five-minute fix worth more than a week of ALU retiming, and it is invisible in an ungrouped report. Constraint provenance is covered in [Constraints_SDC](../04_Synthesis/02_Constraints_SDC.md).
+Three separate problems, and the third is the important one. Without grouping, `report_timing` would have shown ten `clk_core` paths and you would have spent the day on the ALU. The `unclocked` bucket with implausible slack is a *constraint bug*, not a timing bug — those endpoints have no clock reaching them, meaning a generated clock is undefined or a clock-gating cell is unconstrained. That is a five-minute fix worth more than a week of ALU retiming, and it is invisible in an ungrouped report. Constraint provenance is covered in [Constraints SDC](../04_Synthesis/02_Constraints_SDC.md).
 
 **Utility 2 — diff two report files.** After every flow change you need to answer "what moved?" A generic scraper plus a diff answers it for any report with `key : value` lines.
 
@@ -920,19 +923,11 @@ Peak demand exceeds average demand by 30 %, and it is concentrated in ten hours.
 
 That last option is why the daily rhythm looks like this:
 
-```wavedrom
-{ "signal": [
-  {"name": "developer commits",  "wave": "0..........1...............0....", "node": "...........a..................."},
-  {"name": "on-commit CI",       "wave": "0..........1...............0...."},
-  {"name": "nightly regression", "wave": "1..........0...............1....", "node": "...........................b..."},
-  {},
-  {"name": "sim license usage",  "wave": "3..........4...............3....", "data": ["95%","55%","95%"]},
-  {"name": "PD trial backfill",  "wave": "0..........5...............0....", "data": ["preemptible"]}
- ],
- "edge": ["a~>b work queued during the day is cut into the 20:00 regression"],
- "head": {"text": "one UTC day on a chip-project farm, hour 0 at left, 32 slots of 45 min: nightly owns 20:00-08:00"}
-}
-```
+![one UTC day on a chip-project farm, hour 0 at left, 32 slots of 45 min: nightly owns 20:00-08:00](../figures/timing/102-design-methodology-and-eda-infrastr.svg)
+
+one UTC day on a chip-project farm, hour 0 at left, 32 slots of 45 min: nightly owns 20:00-08:00
+
+- `a~>b` work queued during the day is cut into the 20:00 regression
 
 **Contract of the figure:** each slot is 45 minutes of one UTC day. The nightly regression owns the farm from 20:00 to 08:00 and drives simulation-license usage to 95 %; during working hours, on-commit CI takes priority but uses far less capacity, leaving a trough. The trace to follow is `a` to `b`: a commit landing at 09:00 is validated within the hour by the CI tier of §8, but its full regression evidence does not exist until the 20:00 cut, so **the feedback latency on a real bug is up to 23 hours** even though the commit gate is fast. The trade-off illustrated: filling the daytime trough with preemptible PD trial work raises utilization from roughly 45 % to 70 % and pays for itself, but every preemption throws away partial PnR progress, so only *checkpointable* work belongs in the backfill.
 
@@ -954,7 +949,7 @@ The rule that keeps it sustainable: **waveforms are off by default and enabled o
 
 ## 7. The verification regression system
 
-The verification *content* — what to test, which coverage models, what closure means — belongs to [Verification_Planning_and_Coverage_Closure](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md). This section owns the *machine that runs it twenty thousand times a night and tells you what happened*.
+The verification *content* — what to test, which coverage models, what closure means — belongs to [Verification Planning and Coverage Closure](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md). This section owns the *machine that runs it twenty thousand times a night and tells you what happened*.
 
 ### 7.1 Three cadences, three purposes
 
@@ -964,7 +959,7 @@ The verification *content* — what to test, which coverage models, what closure
 | **Nightly** | 20:00 cut of `main` | 5,000–50,000 tests, constrained-random with fresh seeds | 8–12 h | "Is the design converging, and did we find new bugs?" |
 | **Weekly** | Friday cut | full regression plus long tests, gate-level sim, emulation | 48–60 h | "Does it work in configurations we cannot afford nightly?" |
 
-The reason all three exist is a latency-versus-coverage trade. On-commit must be fast enough that a developer waits for it, which bounds it to a few hundred tests — it cannot find deep bugs and is not meant to. Nightly is where constrained-random actually earns its keep, because **fresh seeds every night mean the same test explores new state**, and cumulative coverage rises even with a static test list. Weekly absorbs everything too slow for nightly: gate-level simulation with SDF annotation ([Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md)), power-aware simulation with UPF, and multi-hour system boots.
+The reason all three exist is a latency-versus-coverage trade. On-commit must be fast enough that a developer waits for it, which bounds it to a few hundred tests — it cannot find deep bugs and is not meant to. Nightly is where constrained-random actually earns its keep, because **fresh seeds every night mean the same test explores new state**, and cumulative coverage rises even with a static test list. Weekly absorbs everything too slow for nightly: gate-level simulation with SDF annotation ([Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md)), power-aware simulation with UPF, and multi-hour system boots.
 
 A fourth cadence, **continuous**, runs regressions back-to-back on idle farm capacity to burn seeds. It is a pure coverage-accumulation engine and it is the cheapest coverage you will ever buy, because it uses capacity that would otherwise be idle.
 
@@ -1098,7 +1093,7 @@ that is, when the cost of running it on every commit is far less than the cost o
 | **T3 nightly** | 20:00 cut | full ranked regression 5k–20k tests with fresh seeds; synthesis dry run on all blocks; coverage merge; full lint/CDC signoff run | 8–12 h | 1,200 peak | non-blocking, gates the morning report |
 | **T4 weekly** | Friday cut | full unranked regression; gate-level simulation; power-aware sim; **full PD trial** on all blocks through route + STA + DRC/LVS; QoR trend update | 48–60 h | 400 sustained, preemptible | non-blocking, feeds the weekly review |
 
-Two details in T1 are load-bearing and usually missing. **"SDC reads without warnings"** catches the wildcard-matched-nothing bug of §4.4 before it reaches signoff, and it costs seconds. **"Register YAML regenerates identically"** catches the single most common integration break on any SoC: someone hand-edits a generated header or a generated RTL file, and the generator's next run silently reverts it — see [IP_Reuse_Integration_and_Register_Automation](04_IP_Reuse_Integration_and_Register_Automation.md).
+Two details in T1 are load-bearing and usually missing. **"SDC reads without warnings"** catches the wildcard-matched-nothing bug of §4.4 before it reaches signoff, and it costs seconds. **"Register YAML regenerates identically"** catches the single most common integration break on any SoC: someone hand-edits a generated header or a generated RTL file, and the generator's next run silently reverts it — see [IP Reuse Integration and Register Automation](04_IP_Reuse_Integration_and_Register_Automation.md).
 
 ### 8.3 "No commit may break elaboration," and how it is enforced
 
@@ -1146,7 +1141,7 @@ Check against week 22: $C(22) = 100(1 - e^{-22/12.93}) = 100(1 - e^{-1.702}) = 8
 
 $$t_{99} = -\tau \ln(0.01) = 12.00 \times 4.605 = 55.3\ \text{weeks}$$
 
-That is the whole lesson. **Linear extrapolation from 84 % at week 22 with a 2.2 pt/week slope predicts closure at week 29. The exponential fit predicts week 55.** Linear extrapolation of a saturating curve is the single most common way chip schedules are wrong, and it is always wrong in the optimistic direction. The engineering response is not to argue with the model — it is to *change the constant*: add coverage-directed test generation, add formal for the unreachable-looking bins ([Formal_Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md)), or reduce $C_\infty$ by reviewing and waiving bins with rationale.
+That is the whole lesson. **Linear extrapolation from 84 % at week 22 with a 2.2 pt/week slope predicts closure at week 29. The exponential fit predicts week 55.** Linear extrapolation of a saturating curve is the single most common way chip schedules are wrong, and it is always wrong in the optimistic direction. The engineering response is not to argue with the model — it is to *change the constant*: add coverage-directed test generation, add formal for the unreachable-looking bins ([Formal Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md)), or reduce $C_\infty$ by reviewing and waiving bins with rationale.
 
 ### 9.2 Bug open/close rate and its derivative
 
@@ -1182,7 +1177,7 @@ TNS matters more than WNS and is more often ignored. WNS = −50 ps with TNS = �
 
 ### 9.5 DRC violation count
 
-**What it is:** design rule check violations from physical verification ([Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md)). **Healthy trend:** a large number early, dropping by orders of magnitude, hitting zero and *staying* zero.
+**What it is:** design rule check violations from physical verification ([Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md)). **Healthy trend:** a large number early, dropping by orders of magnitude, hitting zero and *staying* zero.
 
 The important property is that the target is exactly zero, not "low" — this is one of the few binary metrics on the project, and treating it as a trend to be managed rather than a gate to be passed is how a tape-out slips at the last minute.
 
@@ -1218,7 +1213,7 @@ A review is not a status meeting. It is an attempt to move defect detection *ear
 | Block simulation | 1 day |
 | SoC integration | 1 week |
 | Post-netlist-freeze | 1 month, plus re-verification |
-| Silicon | 3 months, plus a mask set: **$1.5–2 M at 28 nm, $8–12 M at 7 nm, $10–40 M for a full leading-node set** ([Signoff Orchestration §4.5](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md)) |
+| Silicon | 3 months, plus a mask set: **USD 1.5–2 M at 28 nm, USD 8–12 M at 7 nm, USD 10–40 M for a full leading-node set** ([Signoff Orchestration §4.5](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md)) |
 
 A two-hour review with five engineers costs 10 engineer-hours. It pays for itself if it catches one defect that would otherwise have reached SoC integration. It does not need to be efficient; it needs to be *early*.
 
@@ -1251,13 +1246,13 @@ The second: **feed escapes back into the checklist.** Every bug found after the 
 
 ### 10.3 A concrete RTL review checklist
 
-Reviewed against the code, before the block joins the nightly regression. See [RTL_Design_Methodology](../03_Frontend_RTL_and_Verification/01_RTL_Design_Methodology.md) and [RTL_Design_Patterns](../03_Frontend_RTL_and_Verification/14_RTL_Design_Patterns.md) for the underlying practice.
+Reviewed against the code, before the block joins the nightly regression. See [RTL Design Methodology](../03_Frontend_RTL_and_Verification/01_RTL_Design_Methodology.md) and [RTL Design Patterns](../03_Frontend_RTL_and_Verification/14_RTL_Design_Patterns.md) for the underlying practice.
 
 **Specification conformance**
 1. Every feature in the block spec is implemented, or explicitly listed as not implemented with an owner.
 2. Every register matches the register spec bit-for-bit, and the RTL is *generated* from it, not hand-written (page 04).
 3. Reset values in RTL match the register spec for every field.
-4. Interface protocol compliance is asserted, not assumed — AXI/AHB/APB rules are checked by an assertion or a protocol checker ([AHB_AXI_APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md)).
+4. Interface protocol compliance is asserted, not assumed — AXI/AHB/APB rules are checked by an assertion or a protocol checker ([AHB AXI APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md)).
 
 **Synthesizability and coding**
 5. `always_ff` uses non-blocking `<=`; `always_comb` uses blocking `=`; no mixing within a block.
@@ -1269,7 +1264,7 @@ Reviewed against the code, before the block joins the nightly regression. See [R
 11. Parameter and localparam usage is consistent, and no magic numbers appear in more than one place.
 
 **Clocking, reset, and CDC**
-12. Every clock domain crossing uses an approved synchronizer, and the source is stable for the required duration ([Async_Design_and_CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md)).
+12. Every clock domain crossing uses an approved synchronizer, and the source is stable for the required duration ([Async Design and CDC](../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md)).
 13. Multi-bit CDC uses a gray code, a handshake, or an async FIFO — never independent per-bit synchronizers.
 14. Reset assertion is asynchronous where required and release is synchronized to each domain.
 15. Lint and CDC are clean, and every waiver has a written rationale reviewed by someone other than the author.
@@ -1283,8 +1278,8 @@ Reviewed against the code, before the block joins the nightly regression. See [R
 **Testability and safety**
 20. All memories are MBIST-accessible and all flops are scannable; no unscannable logic without a documented exception.
 21. Clock gating is implemented with library ICG cells, which are scan-controllable in test mode.
-22. Where required, safety mechanisms (ECC, parity, lockstep) are present and their error signals reach the fault handler ([Functional_Safety_and_Reliability_Engineering](02_Functional_Safety_and_Reliability_Engineering.md)).
-23. Security-relevant state honors lifecycle and debug-lockout rules ([Hardware_Security_Architecture](01_Hardware_Security_Architecture.md)).
+22. Where required, safety mechanisms (ECC, parity, lockstep) are present and their error signals reach the fault handler ([Functional Safety and Reliability Engineering](02_Functional_Safety_and_Reliability_Engineering.md)).
+23. Security-relevant state honors lifecycle and debug-lockout rules ([Hardware Security Architecture](01_Hardware_Security_Architecture.md)).
 
 **Verification and maintainability**
 24. Assertions exist for every interface contract and every "this cannot happen" assumption in the author's head.
@@ -1362,11 +1357,11 @@ Documentation rots because it is written once and never re-read by anyone with t
 | Document | Written by | Read by, and when | Rots when | Kept alive by |
 |---|---|---|---|---|
 | **Architecture / microarchitecture spec** | architect, RTL lead | RTL and DV, heavily during M1–M3; almost nobody after M4 | immediately after RTL2, because RTL changes stop flowing back | requiring that any RTL change altering an interface or a state machine updates the doc in the same commit |
-| **Interface and register spec** | architect with firmware | firmware constantly, DV for register tests, validation forever | never, if generated | **generating** RTL, headers, UVM register model, and HTML from one machine-readable source — see [IP_Reuse_Integration_and_Register_Automation](04_IP_Reuse_Integration_and_Register_Automation.md) |
-| **Verification plan** | DV owner | DV daily, program management weekly, the M4 gate | when coverage is tracked in a tool and the plan becomes a stale copy | making the vplan *the* coverage database key, so the plan and the report are one object ([Verification_Planning_and_Coverage_Closure](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md)) |
+| **Interface and register spec** | architect with firmware | firmware constantly, DV for register tests, validation forever | never, if generated | **generating** RTL, headers, UVM register model, and HTML from one machine-readable source — see [IP Reuse Integration and Register Automation](04_IP_Reuse_Integration_and_Register_Automation.md) |
+| **Verification plan** | DV owner | DV daily, program management weekly, the M4 gate | when coverage is tracked in a tool and the plan becomes a stale copy | making the vplan *the* coverage database key, so the plan and the report are one object ([Verification Planning and Coverage Closure](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md)) |
 | **Integration guide** | block owner | the SoC integrator, once per integration — then never again until the next project | between projects; nobody notices for 18 months | reuse: it is re-read on the derivative chip, and its errors surface loudly then |
-| **Safety manual** | safety engineer | the customer's safety assessor and the certification body | when a safety mechanism changes and the assumptions of use are not updated | external audit — the one reader who *checks* rather than reads ([Functional_Safety_and_Reliability_Engineering](02_Functional_Safety_and_Reliability_Engineering.md)) |
-| **Bring-up guide** | validation lead with RTL and firmware | the bring-up team in the lab, at 3 a.m., three days after silicon arrives | it is written too late — during the frantic month before silicon | writing it *during* verification, because every debug hook, test mode, and boot sequence in it is exercised in simulation first ([Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md)) |
+| **Safety manual** | safety engineer | the customer's safety assessor and the certification body | when a safety mechanism changes and the assumptions of use are not updated | external audit — the one reader who *checks* rather than reads ([Functional Safety and Reliability Engineering](02_Functional_Safety_and_Reliability_Engineering.md)) |
+| **Bring-up guide** | validation lead with RTL and firmware | the bring-up team in the lab, at 3 a.m., three days after silicon arrives | it is written too late — during the frantic month before silicon | writing it *during* verification, because every debug hook, test mode, and boot sequence in it is exercised in simulation first ([Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md)) |
 
 Three rules fall out of that table.
 
@@ -1403,7 +1398,7 @@ The fastest path to all of it is the **OSS CAD Suite** nightly tarball (Yosys, s
 
 ### 13.2 A worked end-to-end flow
 
-Take a small synchronous FIFO — the design from [Flow_Control_and_FIFOs](../03_Frontend_RTL_and_Verification/15_Flow_Control_and_FIFOs.md) is exactly the right size — and push it all the way to GDS.
+Take a small synchronous FIFO — the design from [Flow Control and FIFOs](../03_Frontend_RTL_and_Verification/15_Flow_Control_and_FIFOs.md) is exactly the right size — and push it all the way to GDS.
 
 **Step 1 — simulate.** Verilator's `--binary` mode compiles and links in one command:
 
@@ -1415,7 +1410,7 @@ obj_dir/sim_fifo +verilator+rand+reset+2      # randomize uninitialized state
 
 The `+verilator+rand+reset+2` flag is worth understanding: it randomizes signals that would be X in a 4-state simulator, which is Verilator's substitute for X-propagation. Run it with several different `+verilator+seed+N` values and a design that depends on an un-reset flop will fail on some seeds — the same reproducible-seed discipline as §7.2, at student scale.
 
-**Step 2 — a real testbench in cocotb.** This is where you learn the constrained-random and scoreboard concepts of [UVM_Methodology](../03_Frontend_RTL_and_Verification/10_UVM_Methodology.md) without SystemVerilog's ceremony:
+**Step 2 — a real testbench in cocotb.** This is where you learn the constrained-random and scoreboard concepts of [UVM Methodology](../03_Frontend_RTL_and_Verification/10_UVM_Methodology.md) without SystemVerilog's ceremony:
 
 ```python
 # test_fifo.py
@@ -1482,7 +1477,7 @@ rtl/fifo.sv
 sby -f fifo.sby
 ```
 
-`mode prove` attempts unbounded proof by k-induction; `mode bmc` only checks up to `depth` cycles. When it fails it emits a counterexample VCD — a minimal trace to the violation, which is the thing that makes formal worth learning. See [Formal_Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md).
+`mode prove` attempts unbounded proof by k-induction; `mode bmc` only checks up to `depth` cycles. When it fails it emits a counterexample VCD — a minimal trace to the violation, which is the thing that makes formal worth learning. See [Formal Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md).
 
 **Step 4 — synthesize.**
 
@@ -1520,7 +1515,7 @@ report_tns
 sta -exit sta.tcl
 ```
 
-That script is real SDC and real TCL — the same commands, in the same language, as §4. Reduce the period until WNS goes negative and you have measured your design's maximum frequency, which is the number [Synthesis_Flow_and_QoR_Closure](../04_Synthesis/04_Synthesis_Flow_and_QoR_Closure.md) is about.
+That script is real SDC and real TCL — the same commands, in the same language, as §4. Reduce the period until WNS goes negative and you have measured your design's maximum frequency, which is the number [Synthesis Flow and QoR Closure](../04_Synthesis/04_Synthesis_Flow_and_QoR_Closure.md) is about.
 
 **Step 6 — place and route to GDS.**
 
@@ -1551,7 +1546,7 @@ You now have a GDSII file of a circuit you designed, produced by the same sequen
 The open flow is genuinely real and genuinely limited. Knowing the boundary matters, because interviews probe it.
 
 - **The process nodes are old.** SKY130 is 130 nm, GF180 is 180 nm, IHP SG13G2 is 130 nm BiCMOS. Every intuition about density, leakage, wire-dominated delay, multi-patterning, and FinFET/GAA-specific effects comes from advanced nodes and *will not* be built here. You learn the flow, not the node.
-- **Verilator is 2-state and cycle-based.** No X-propagation, no `#delay` timing semantics in the classic sense, no SDF back-annotation, no gate-level simulation with real timing. Use Icarus for 4-state behavior; accept that timing-annotated GLS ([Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md)) is not available.
+- **Verilator is 2-state and cycle-based.** No X-propagation, no `#delay` timing semantics in the classic sense, no SDF back-annotation, no gate-level simulation with real timing. Use Icarus for 4-state behavior; accept that timing-annotated GLS ([Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md)) is not available.
 - **SystemVerilog support is partial.** Yosys and Verilator cover the synthesizable subset well; full UVM, class-based randomization with `randc` and complex constraints, and much of the assertion language are not supported. cocotb is the practical substitute for the testbench half, and it teaches the same concepts.
 - **No commercial-grade signoff.** OpenSTA is a genuine STA engine, but there is no signoff-quality parasitic extraction, no OCV/AOCV/POCV derating methodology tuned to a node, no crosstalk-aware delay calculation, no IR-drop signoff, and no foundry-qualified DRC/LVS sign-off deck. KLayout DRC on the open PDKs is real but is not what a foundry accepts from a commercial customer.
 - **No advanced DFT.** No scan compression, no ATPG, no MBIST insertion. You can insert scan chains manually and learn the concept, but not the tooling.
@@ -1563,7 +1558,13 @@ Two things make it worth doing anyway. First, **every concept transfers**: SDC i
 
 ---
 
-## Numbers to memorize
+## How a build system decides what to rerun
+
+Represent generated files and prerequisites as a directed graph. A changed input invalidates dependent products. A cache is sound only when the key captures every material input including tool versions, scripts and environment choices.
+
+**Try it.** Change a Liberty file without touching RTL. Timing and library-dependent mapping should rerun, while unrelated source formatting should not. Compare the dependency log with a clean rebuild.
+
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1760,12 +1761,18 @@ With 2 CAD engineers owning this, the sustainable scope is T1–T3 fully automat
 
 ---
 
+## Design check
+
+Record tools, library and constraint versions, seeds, environment, scripts and input hashes. Repeat the baseline and the changed run under the same conditions.
+
+**Read next** · [IP Reuse Integration and Register Automation](04_IP_Reuse_Integration_and_Register_Automation.md) (takes the repository, versioning, and generation discipline here and applies it to the specific problem of packaging and re-integrating IP and register maps).
+
 ## Cross-references
 
-- **Down the stack (what this consumes):** [Synthesis_Flow_and_QoR_Closure](../04_Synthesis/04_Synthesis_Flow_and_QoR_Closure.md) (the run whose QoR §5.6 scrapes and §9.3 trends), [Verification_Planning_and_Coverage_Closure](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md) (the plan and coverage model that §7 executes and merges), [Constraints_SDC](../04_Synthesis/02_Constraints_SDC.md) (the constraints §4.4 generates and §9.3 warns you not to game), [Standard_Cell_Libraries_and_Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (the library releases §11.1 versions and §3.5 records), [RTL_Design_Methodology](../03_Frontend_RTL_and_Verification/01_RTL_Design_Methodology.md) (the practice the §10.3 checklist audits), [Chip_Design_Flow_Overview](../Chip_Design_Flow_Overview.md) (the stage sequence the §5.2 DAG automates).
-- **Up the stack (what consumes this):** [IP_Reuse_Integration_and_Register_Automation](04_IP_Reuse_Integration_and_Register_Automation.md) (applies §2's repository discipline and §8's regenerate-and-diff gate to register maps and packaged IP), [Signoff_Orchestration_ECO_and_Tapeout_Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md) (the tape-out gate that consumes the manifests of §3.5 and the frozen tool versions of §11.4), [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md) and [Floorplanning_and_Power_Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) (the runs the §6 farm and §5 flow exist to execute), [STA](../06_Signoff/01_STA.md) (the corner fan-out of §5.5 and the memory footprint of §6.2), [Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (consumes the bring-up guide of §12 and the archived artifacts of §6.5).
-- **Adjacent (cross-cutting siblings):** [Hardware_Security_Architecture](01_Hardware_Security_Architecture.md) (its lifecycle and key-provisioning claims depend on the configuration control of §3 and §11), [Functional_Safety_and_Reliability_Engineering](02_Functional_Safety_and_Reliability_Engineering.md) (its traceability, tool confidence, and fault-injection campaigns are literally the mechanisms of §3.5, §11.3, and §7), [Power_and_Low_Power](../02_Power_and_Low_Power/00_Index.md) (the other cross-cutting track, and the source of the power numbers §9.4 trends).
-- **Section index:** [00_Index](00_Index.md). **Glossary:** [Glossary](../Glossary.md). **Learning path:** [Start_Here_Learning_Path](../Start_Here_Learning_Path.md).
+- **Down the stack (what this consumes):** [Synthesis Flow and QoR Closure](../04_Synthesis/04_Synthesis_Flow_and_QoR_Closure.md) (the run whose QoR §5.6 scrapes and §9.3 trends), [Verification Planning and Coverage Closure](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md) (the plan and coverage model that §7 executes and merges), [Constraints SDC](../04_Synthesis/02_Constraints_SDC.md) (the constraints §4.4 generates and §9.3 warns you not to game), [Standard Cell Libraries and Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (the library releases §11.1 versions and §3.5 records), [RTL Design Methodology](../03_Frontend_RTL_and_Verification/01_RTL_Design_Methodology.md) (the practice the §10.3 checklist audits), [Chip Design Flow Overview](../Chip_Design_Flow_Overview.md) (the stage sequence the §5.2 DAG automates).
+- **Up the stack (what consumes this):** [IP Reuse Integration and Register Automation](04_IP_Reuse_Integration_and_Register_Automation.md) (applies §2's repository discipline and §8's regenerate-and-diff gate to register maps and packaged IP), [Signoff Orchestration ECO and Tapeout Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md) (the tape-out gate that consumes the manifests of §3.5 and the frozen tool versions of §11.4), [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) and [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) (the runs the §6 farm and §5 flow exist to execute), [STA](../06_Signoff/01_STA.md) (the corner fan-out of §5.5 and the memory footprint of §6.2), [Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (consumes the bring-up guide of §12 and the archived artifacts of §6.5).
+- **Adjacent (cross-cutting siblings):** [Hardware Security Architecture](01_Hardware_Security_Architecture.md) (its lifecycle and key-provisioning claims depend on the configuration control of §3 and §11), [Functional Safety and Reliability Engineering](02_Functional_Safety_and_Reliability_Engineering.md) (its traceability, tool confidence, and fault-injection campaigns are literally the mechanisms of §3.5, §11.3, and §7), [Power and Low Power](../02_Power_and_Low_Power/00_Index.md) (the other cross-cutting track, and the source of the power numbers §9.4 trends).
+- **Section index:** [00 Index](00_Index.md). **Glossary:** [Glossary](../Glossary.md). **Learning path:** [Start Here Learning Path](../Start_Here_Learning_Path.md).
 
 ---
 

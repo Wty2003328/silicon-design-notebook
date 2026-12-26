@@ -1,0 +1,23 @@
+{
+  "signal": [
+    {
+      "name": "CLK",
+      "wave": "p........."
+    },
+    {
+      "name": "D",
+      "wave": "0.1....0.."
+    },
+    {
+      "name": "M",
+      "wave": "0.1....0.."
+    },
+    {
+      "name": "Q",
+      "wave": "0...1....0"
+    }
+  ],
+  "head": {
+    "text": "Master–slave behavior: M tracks in the low phase; Q receives frozen M after a rising edge"
+  }
+}

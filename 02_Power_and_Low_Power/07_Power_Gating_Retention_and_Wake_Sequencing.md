@@ -1,17 +1,17 @@
 # Power Gating, Retention, and Wake Sequencing — Turning a Block Off and Getting It Back
 
-> **First-time-reader orientation:** *power gating* means physically disconnecting a block from its supply rail with a large transistor, so that the block's leakage current stops flowing. Everything hard about it follows from four consequences of that one act: the switch is a resistor when closed, a huge transient when it closes, an undefined output when it is open, and a lost machine state for as long as it stays open. This page builds the switch, sizes it, places it, sequences it, and lists the ways it fails in silicon.
->
-> **Abbreviation key — skim now and return as needed:** always-on (AON); automatic test pattern generation (ATPG); clock tree synthesis (CTS); design for test (DFT); electromigration (EM); electronic design automation (EDA); enable level shifter (ELS); high threshold voltage (HVT); current-resistance voltage drop (IR drop); multi-threshold CMOS (MTCMOS); on-chip variation (OCV); power delivery network (PDN); power-good (PG); power-management unit (PMU); power, performance, and area (PPA); power state table (PST); register-transfer level (RTL); static timing analysis (STA); state-retention power gating (SRPG); Unified Power Format (UPF); virtual $V_{DD}$ (VVDD); virtual $V_{SS}$ (VVSS).
->
-> **Prerequisites:** [Power Fundamentals](01_Power_Fundamentals.md) (the $P=\alpha C V_{DD}^2 f + V_{DD}I_{leak}$ split, subthreshold leakage, and its temperature dependence); [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (MOSFET on-resistance, body effect, transmission gates, latch structures); [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (why a design has these power-domain boundaries at all); [Power Reduction Techniques](04_Power_Reduction_Techniques.md) §4 (power gating as one lever among many — this page is the mechanism behind that entry).
-> **Hands off to:** [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) (the language that tells the tools to build everything on this page); [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (proving the droop, the inrush, and the electromigration limits); [Runtime Power Management and Adaptive Voltage-Frequency Control](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (the controller that decides *when* to run the sequence this page defines); [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) (where the switch fabric physically goes).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Sleep saves 4 mW but entry and exit cost 8 µJ. How long must the block sleep?**
+
+*power gating* means physically disconnecting a block from its supply rail with a large transistor, so that the block's leakage current stops flowing. Everything hard about it follows from four consequences of that one act: the switch is a resistor when closed, a huge transient when it closes, an undefined output when it is open, and a lost machine state for as long as it stays open. This page builds the switch, sizes it, places it, sequences it, and lists the ways it fails in silicon.
+> **Prerequisites** · [Power Fundamentals](01_Power_Fundamentals.md) (the $P=\alpha C V_{DD}^2 f + V_{DD}I_{leak}$ split, subthreshold leakage, and its temperature dependence); [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (MOSFET on-resistance, body effect, transmission gates, latch structures); [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (why a design has these power-domain boundaries at all); [Power Reduction Techniques](04_Power_Reduction_Techniques.md) §4 (power gating as one lever among many — this page is the mechanism behind that entry).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
-Every low-power survey states that power gating removes leakage, quotes an area overhead, and moves on. That is enough to *choose* power gating and nowhere near enough to *build* it. The gap is not conceptual — "put a switch in the supply" is a one-sentence idea. The gap is that the switch is a real device with a resistance, a capacitance downstream of it, a turn-on transient, an off-state leakage of its own, a placement problem, a routing problem, a characterization problem, and a sequencing problem, and every one of those has an arithmetic answer that a designer must produce. A block that is power-gated by a designer who has only read the survey will do one of a small number of specific, predictable things wrong: it will lose 12 % of its frequency to a switch that is too small, or it will brown out its neighbors every time it wakes, or it will come back with three flops holding the wrong value, or it will sit in "sleep" burning 40× the leakage it was supposed to save.
+Every low-power survey states that power gating removes leakage, quotes an area overhead, and moves on. That is enough to *choose* power gating and nowhere near enough to *build* it. The gap is not conceptual — "put a switch in the supply" is a one-sentence idea. The gap is that the switch is a real device with a resistance, a capacitance downstream of it, a turn-on transient, an off-state leakage of its own, a placement problem, a routing problem, a characterization problem, and a sequencing problem, and every one of those has an arithmetic answer that a designer must produce. A block that is power-gated by a designer who has only read the survey will do one of a few specific, predictable things wrong: it will lose 12 % of its frequency to a switch that is too small, or it will brown out its neighbors every time it wakes, or it will come back with three flops holding the wrong value, or it will sit in "sleep" burning 40× the leakage it was supposed to save.
 
 This page owns the circuit and the sequence. It starts from the naive act — cut the supply — and derives every mechanism in a modern power-gated block as a repair for a specific failure of that act. It sizes a switch fabric end to end for a concrete block and shows what the frequency costs when you make it half as big. It derives the inrush current from first principles, shows that a single simultaneous enable would demand 4.8 A from a rail designed for 240 mA, and derives the two-stage daisy-chained turn-on that fixes it — including the closed-form relationship between chain length and peak current, which is the design equation nobody writes down. It works the break-even residency and shows the surprising result that the *energy* floor is a fraction of a microsecond while the *latency* floor is tens of microseconds, and that the ratio between them changes by 8× between a hot die and a cold one. It builds the retention flop three ways, prices each, and turns "what should we retain" into arithmetic. Then it lays out the power-down and power-up sequences edge by edge, with the exact failure that each ordering constraint prevents.
 
@@ -98,43 +98,7 @@ There are exactly two series positions in a block's supply path. A **header swit
 
 The device that gets used is always a **high-threshold (HVT)** variant. The switch is the one device that is off during the entire sleep interval, and its own subthreshold leakage sets the floor on how much the shutdown saves; a threshold 100 mV higher buys a full decade of leakage reduction at a speed cost that does not matter here, because the switch's "speed" is its on-resistance and that is set by width, not by threshold urgency. This pairing — an HVT switch gating ordinary (often low-threshold) logic — is why the technique's classical name is **MTCMOS**, multi-threshold CMOS, from Mutoh's 1995 paper.
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.82,transform shape]
-  % true VDD rail
-  \draw (-0.8,5.4) node[left]{$V_{DD}$} -- (7.6,5.4);
-  % header switch
-  \draw (1.6,5.4) node[pmos,anchor=S](H){};
-  \draw (H.G) -- ++(-0.9,0) node[left]{$EN_H$};
-  \draw (H.D) -- (1.6,3.6);
-  \node[font=\small,anchor=west] at (2.1,4.6) {HVT PMOS header};
-  % virtual VDD rail
-  \draw (0.6,3.6) -- (2.2,3.6) to[R=$R_{sw}$] (3.9,3.6) -- (7.4,3.6);
-  \draw (1.6,3.6) node[circ]{};
-  \node[anchor=south east] at (7.3,3.7) {$VV_{DD}$};
-  % block
-  \draw (3.4,1.6) rectangle (5.6,2.8);
-  \node at (4.5,2.2) {gated logic};
-  \draw (4.5,2.8) -- (4.5,3.6);
-  \draw (4.5,3.6) node[circ]{};
-  \draw (4.5,1.6) -- (4.5,0.8);
-  \draw (4.5,0.8) node[circ]{};
-  % C_virt
-  \draw (7.0,3.6) node[circ]{} to[C=$C_{virt}$] (7.0,0.8) node[circ]{};
-  % virtual VSS rail
-  \draw (0.6,0.8) -- (7.4,0.8);
-  \node[anchor=north east] at (7.3,0.7) {$VV_{SS}$};
-  % footer switch
-  \draw (1.6,-0.8) node[nmos,anchor=S,yscale=-1](F){};
-  \draw (F.D) -- (1.6,0.8);
-  \draw (F.G) -- ++(-0.9,0) node[left]{$EN_F$};
-  \node[font=\small,anchor=west] at (2.1,-0.1) {HVT NMOS footer};
-  % true VSS rail
-  \draw (-0.8,-0.8) node[left]{$V_{SS}$} -- (7.6,-0.8);
-\end{circuitikz}
-\end{document}
-```
+![Alternative positions for a header and a footer switch](../figures/circuits/header-footer.png)
 
 **Contract of the figure.** Both switch positions are drawn together so the symmetry is visible; a real design uses one, not both (§2.4 explains when both appear). $EN_H$ is active low, $EN_F$ active high. The resistor labeled $R_{sw}$ is not a separate component — it is the on-resistance of the header itself, drawn explicitly because §3 treats it as a circuit element with a budget. $C_{virt}$ is the total capacitance from VVDD to VVSS: device gate and junction capacitance, local strap capacitance, and intentional decap. The figure abstracts away the fact that $R_{sw}$ and $C_{virt}$ are both *distributed* — there are hundreds of switches and the capacitance is spread over a square millimeter — which §5 restores.
 
@@ -171,7 +135,9 @@ It has **capacitance** $C_{virt}$, which is the sum of every capacitance referen
 
 Two consequences follow immediately and are worth stating before they are derived. First, decap and wake energy are in direct conflict: every picofarad added to steady the rail while the block runs is a picofarad that must be recharged every time the block wakes, at $CV^2$ per wake. Second, $C_{virt}$ is *state-dependent* — the gate capacitance term depends on how many inputs are high — so the wake transient is not perfectly repeatable, and signoff must use a bounding value rather than a nominal one.
 
-It has a **defined voltage only when the switch is on**. When the switch is off, VVDD is a floating node whose potential is set by the ratio of the switch's off-state leakage (charging it up) to the block's leakage (discharging it down). It settles somewhere, usually within tens of millivolts of VVSS, but "usually" is not a specification. This is why every real power-gating scheme defines **power-good** at a *threshold* — typically 90–95 % of nominal on the way up — and never as "the rail equals $V_{DD}$", and why the OFF state in a power state table is a state with an undefined internal voltage, not a state with zero volts.
+**How low is an off rail?** With the switch off, leakage through the header can charge VVDD while leakage through the block discharges it. A residual voltage can persist even though logic values are invalid. Model that uncertainty in the OFF state.
+
+To declare the rail usable, specify where the monitor samples, its rising threshold, hysteresis and settling time. For example, 95% of 0.8 V is 0.76 V at the sensor. A remote cell behind another 40 mV of drop sees only 0.72 V. Compare that voltage with the characterized minimum for the next operation.
 
 ### 2.4 When both switches appear
 
@@ -418,32 +384,7 @@ The repair has two halves. The first is a second, deliberately weak switch devic
 
 Note the structure of the problem: the inrush is large because the *fully-sized* fabric is presented to a *fully-discharged* rail. Those two conditions have to coincide for the problem to exist. Break the coincidence by charging the rail with a much weaker device first, and only closing the strong fabric once the rail is nearly full.
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.82,transform shape]
-  \draw (-0.8,3.6) node[left]{$V_{DD}$} -- (7.8,3.6);
-  % weak first-pass device
-  \draw (1.4,3.6) node[pmos,anchor=S](W){};
-  \draw (W.G) -- ++(-0.7,0) node[left]{$EN_1$};
-  \draw (W.D) -- (1.4,1.6);
-  \node[font=\small,anchor=west] at (1.9,2.9) {$W_1 = W/40$};
-  % strong device
-  \draw (4.6,3.6) node[pmos,anchor=S](S){};
-  \draw (S.G) -- ++(-0.7,0) node[left]{$EN_2$};
-  \draw (S.D) -- (4.6,1.6);
-  \node[font=\small,anchor=west] at (5.1,2.9) {$W_2 = W$};
-  % virtual rail
-  \draw (0.4,1.6) -- (7.6,1.6);
-  \draw (1.4,1.6) node[circ]{};
-  \draw (4.6,1.6) node[circ]{};
-  \node[anchor=south east] at (7.5,1.7) {$VV_{DD}$};
-  % load and decap
-  \draw (6.2,1.6) node[circ]{} to[I=$I_{blk}$] (6.2,-0.5) node[ground]{};
-  \draw (7.4,1.6) node[circ]{} to[C=$C_{virt}$] (7.4,-0.5) node[ground]{};
-\end{circuitikz}
-\end{document}
-```
+![A weak header precharges the rail before a strong header turns on](../figures/circuits/staged-wake.png)
 
 **Contract of the figure.** One switch cell contains two PMOS devices in parallel between the true rail and the virtual rail, with independent gate signals. $EN_1$ (active low) closes the weak, high-resistance first-pass device; $EN_2$ closes the strong device that carries the operating current. Both are HVT. In sleep both are open. $I_{blk}$ stands for the block's aggregate current draw and $C_{virt}$ for its aggregate capacitance, both drawn lumped although both are distributed across 800 such cells.
 
@@ -847,7 +788,9 @@ A level shifter is needed only where the *voltage* differs, which is orthogonal 
 - **Input-rail tolerance.** The cell's input side must be specified as tolerant of its input supply being at 0 V or floating. That is a library attribute, not an assumption; a shifter that is only characterized with both rails valid may draw current through its input stage when one rail is gone.
 - **Direction.** An ELS is directional. Using an up-shifter where the boundary needs down-shifting is a functional bug that synthesis will not catch if the intent file says only "insert an isolation-and-shift cell here."
 
-**Cost.** An ELS occupies roughly 2–4× a plain buffer, adds 50–150 ps depending on the voltage ratio and load, and adds signoff corners: the cell must be timed at every combination of its two rails' voltages, so a domain with three DVFS operating points against a fixed always-on rail triples that boundary's corner count. That corner multiplication, described in [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) §10, is usually a bigger cost than the cells themselves. The syntax for requesting these cells (`set_level_shifter`, `use_interface_cell`) is in [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) §§10.9 and 10.12.
+**How many timing views?** A level shifter depends on both rails. Pair three legal DVFS voltages with one fixed always-on voltage and you have three voltage pairs before considering process and temperature. If both rails vary, enumerate the legal pairs from the power states. Check that the library characterizes each pair. Read the area and delay at the actual input slew and output load.
+
+See [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) §10 for view selection and [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) §§10.9 and 10.12 for `set_level_shifter` and `use_interface_cell`.
 
 ---
 
@@ -870,23 +813,9 @@ Each step exists because of what happens without it. The "if omitted or misorder
 
 Two notes on step 6, because it is the subtle one. Reset is asserted *after* the save so that it cannot disturb the value being saved, and it is held through the entire off state so that when the rail returns, every non-retained flop settles to its reset value rather than to a random powered-up value. This requires a library property: **the retention cell's stored value must be immune to the domain reset.** In balloon-style cells this is automatic (the balloon is a separate latch on a separate rail with no reset input); in some live-slave cells it is not, and the datasheet must be read. If the property does not hold, reset cannot be asserted between save and restore at all, and the sequence must instead reset only the non-retained flops through a separately gated reset — more logic, and a partition that DFT must respect.
 
-```wavedrom
-{ "signal": [
-  { "name": "clk (domain)",     "wave": "p.....0............." },
-  { "name": "q_req (to block)", "wave": "01.................." },
-  { "name": "q_accept",         "wave": "0..1................" },
-  { "name": "drain_done",       "wave": "0....1.............." },
-  { "name": "save",             "wave": "0......1.0.........." },
-  { "name": "iso_en",           "wave": "0.........1........." },
-  { "name": "rst_n",            "wave": "1..........0........" },
-  { "name": "sw_en2 (strong)",  "wave": "1...........0......." },
-  { "name": "sw_en1 (weak)",    "wave": "1............0......" },
-  { "name": "VVDD",             "wave": "4.............5...6.", "data": ["0.75 V","decay","0 V"] },
-  { "name": "pwr_off_ack",      "wave": "0..................1" }
- ],
- "head": {"text": "power-down: quiesce, drain, stop clock, save, isolate, reset, open switches"}
-}
-```
+![power-down: quiesce, drain, stop clock, save, isolate, reset, open switches](../figures/timing/078-power-gating-retention-and-wake-seq.svg)
+
+power-down: quiesce, drain, stop clock, save, isolate, reset, open switches
 
 **Contract of the figure.** Time runs left to right in arbitrary units, not clock cycles — the intervals between these edges range from one cycle (isolation assertion) to hundreds of nanoseconds (rail decay). The ordering constraints, not the spacings, are what the figure asserts. `save` is drawn as a dual-pin pulse; a single-pin design would show `ret` rising at the same point and staying high until the restore in §12.2.
 
@@ -909,32 +838,26 @@ Two notes on step 6, because it is the subtle one. Reset is asserted *after* the
 | 9 | Enable the domain clock | AON | before restore, see step 7; before de-isolation it is harmless but pointless |
 | 10 | Complete the handshake to the controller; interfaces resume | PMU + block | the requester never learns the block is available |
 
-```wavedrom
-{ "signal": [
-  { "name": "pwr_req",         "wave": "0.1...................", "node": "..................." },
-  { "name": "sw_en1 (weak)",   "wave": "0..1..................", "node": "...a.................." },
-  { "name": "VVDD",            "wave": "2..3.......4..........", "data": ["0 V","precharge via weak chain","0.75 V, strong chain closed"] },
-  { "name": "ack1 (weak)",     "wave": "0........1............", "node": ".........b............" },
-  { "name": "sw_en2 (strong)", "wave": "0.........1..........." },
-  { "name": "pg (power good)", "wave": "0............1........", "node": ".............c........" },
-  { "name": "rst_n",           "wave": "0.............1......." },
-  { "name": "restore",         "wave": "0..............1.0....", "node": "...............e......" },
-  { "name": "iso_en",          "wave": "1.................0...", "node": "..................d..." },
-  { "name": "clk (domain)",    "wave": "0..................p..", "node": "...................f.." },
-  { "name": "pwr_ack",         "wave": "0....................1" }
- ],
- "edge": ["a~>b weak chain ripple, about 80 ns",
-          "c~>d isolation released only after power-good",
-          "e~>f restore completes before the first clock edge"],
- "head": {"text": "power-up: precharge, strong chain, power-good, release reset, restore, de-isolate, clock"}
-}
-```
+![power-up: precharge, strong chain, power-good, release reset, restore, de-isolate, clock](../figures/timing/079-power-gating-retention-and-wake-seq.svg)
 
-**Contract of the figure.** The three edges named in the `edge` list are the three ordering constraints that matter most, and the figure is drawn to satisfy them: `iso_en` falls at position 18, well after `pg` rises at 13; `restore` pulses at 15–17, after `pg` and before the clock starts at 19; `rst_n` is released at 14, after power-good and *before* the restore, so no reset event can occur after the retained values are reloaded. As in §12.1 the horizontal spacings are not to scale — the interval from `sw_en1` to `pg` is about 250 ns while the interval from `rst_n` to `restore` is a couple of cycles.
+power-up: precharge, strong chain, power-good, release reset, restore, de-isolate, clock
 
-**One concrete trace.** The controller asserts `pwr_req`. One unit later `sw_en1` goes active and VVDD begins its precharge; over the next 126 ns of real time (§6.5) it rises from 0 V to about 99 % of nominal while the peak supply current stays near 35 mA. `ack1` returns, proving the weak enable reached every one of the 800 cells. `sw_en2` asserts and ripples; the strong fabric closes onto a nearly full rail, contributing at most 48 mA. `pg` asserts. `rst_n` releases; the 40,000 non-retained flops now hold their reset values instead of X. `restore` pulses for two units with the clock still stopped, and the 20,000 retained flops reload from their shadow latches. `iso_en` falls; the always-on world now sees the block's real, architecturally correct outputs for the first time since the shutdown. `clk` starts. `pwr_ack` completes the handshake.
+- `a~>b` weak chain ripple, about 80 ns
+- `c~>d` isolation released only after power-good
+- `e~>f` restore completes before the first clock edge
 
-**The trade-off it shows.** The figure is 22 units wide and the block does no useful work in any of them. Compressing it is the whole business of wake-latency optimization, and the compressible parts are limited: the chain ripple (shorten by using parallel chains, at the cost of inrush), the precharge settling (shorten by a larger weak device, at the cost of inrush), and the restore (fixed by the cell). The incompressible part, if the clock source was gated, is PLL relock — which is why the biggest single wake-latency decision is whether to keep the clock generator alive, and that decision is made in [Runtime Power Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md).
+Read the drawing as an ordering diagram. The positions show events. The spacing is schematic. For instance, precharge and the strong chain together can take about 250 ns in this example.
+
+| Event in this design | What the controller can conclude |
+|---|---|
+| `pwr_req` starts the weak chain | In the §6.5 model the rail reaches about 99% in 126 ns with a peak near 35 mA. |
+| `ack1` returns | The enable reached the end of the chain. A broken switch or a local droop could still leave part of the domain unpowered. |
+| `sw_en2` starts the strong chain | The model predicts up to 48 mA of additional current. Wait for the qualified power-good indication. |
+| `pg` rises at 13, then `rst_n` rises at 14 | The 40,000 non-retained flops in this example use asynchronous reset. A synchronous reset would need clock edges. Check reset release against the first active edge. |
+| `restore` pulses from 15 to 17 | The 20,000 retained flops reload while the clock is stopped. Verify the retention cell’s restore width and reset priority. |
+| Isolation releases at 18, clock starts at 19 | Neighbors can see valid state. Complete the handshake with `pwr_ack`. |
+
+**Where can we save time?** Split the switch chain or enlarge the weak devices and then rerun the inrush check. Preserve the restore width required by the library. Gating a downstream clock can leave its PLL locked. If the PLL itself loses lock, include reacquisition in the wake budget and check whether it can overlap precharge. Compare the standby cost in [Runtime Power Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md).
 
 ### 12.3 The two edges people get wrong
 
@@ -1150,7 +1073,7 @@ the fully-off leakage. The switch fabric's 24 µW becomes 1.8 mW, and the "off" 
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1233,12 +1156,50 @@ Look at the rails. The switch enable is driven from a 0.65 V always-on domain, b
 
 ---
 
+## Design check
+
+The energy break-even time is 8 µJ / 4 mW = 2 ms of effective sleep. Budget transition time and the wake deadline separately.
+
+**Read next**
+
+- [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) (the language that tells the tools to build everything on this page)
+- [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (proving the droop, the inrush, and the electromigration limits)
+- [Runtime Power Management and Adaptive Voltage-Frequency Control](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (the controller that decides *when* to run the sequence this page defines)
+- [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) (where the switch fabric physically goes)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AON | always-on |
+| ATPG | automatic test pattern generation |
+| CTS | clock tree synthesis |
+| DFT | design for test |
+| EDA | electronic design automation |
+| ELS | enable level shifter |
+| EM | electromigration |
+| HVT | high threshold voltage |
+| IR drop | current-resistance voltage drop |
+| MTCMOS | multi-threshold CMOS |
+| OCV | on-chip variation |
+| PDN | power delivery network |
+| PG | power-good |
+| PMU | power-management unit |
+| PPA | power, performance, and area |
+| PST | power state table |
+| RTL | register-transfer level |
+| SRPG | state-retention power gating |
+| STA | static timing analysis |
+| UPF | Unified Power Format |
+| VVDD | virtual $V_{DD}$ |
+| VVSS | virtual $V_{SS}$ |
+
 ## Cross-references
 
 - **Down the stack (what this consumes):** [Power Fundamentals](01_Power_Fundamentals.md) (the leakage physics and its temperature dependence that set $P_{saved}$); [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (on-resistance, body effect, latch structures behind the retention cell); [Power Reduction Techniques](04_Power_Reduction_Techniques.md) (the alpha-power delay model of §3.2, and power gating's position among the other levers); [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (where the domain boundaries came from).
 - **Up the stack (what consumes this):** [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) (expresses every structure on this page as machine-readable intent: `create_power_switch`, `set_isolation`, `set_retention`, `set_repeater`, and the power state table); [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (proves the droop, the wake transient, and the electromigration limits derived here); [Runtime Power Management](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (the controller that decides when to run these sequences, using the latencies and break-even numbers computed here).
 - **Adjacent (implementation and signoff):** [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) (the always-on mesh the switch fabric taps and the virtual mesh it drives); [Standard Cell Libraries and Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (how the switch, isolation, retention, and level-shifter cells get characterized); [Clock Tree Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) (building a tree into a domain that can vanish); [STA](../06_Signoff/01_STA.md) (timing across the virtual rail and the domain boundary); [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) (scanning and testing a domain that can be off); [Gate-Level Simulation and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) (the only place several of §14's failures reproduce); [Signal Integrity and Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) (electromigration on the switch's via stack); [AMBA Family Signals and Low-Power Interfaces](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/02_AMBA_Family_Signals_and_Low_Power_Interfaces.md) (the quiescence handshakes that make the `ready` clamp question answerable); [Memory Circuits and Technologies](../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) (array-level gating and always-on SRAM for checkpointing).
-- **Section index:** [00_Index](00_Index.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

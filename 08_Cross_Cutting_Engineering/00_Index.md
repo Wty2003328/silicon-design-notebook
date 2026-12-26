@@ -1,6 +1,8 @@
 # 08 · Cross-Cutting Engineering — Folder Index
 
-*The second cross-cutting track. Like [02 · Power](../02_Power_and_Low_Power/00_Index.md), nothing here is a stage in the flow — every page is a constraint or a practice that rides alongside architecture, RTL, implementation, and signoff at the same time.*
+[Course](../Start_Here_Learning_Path.md) · [How the tools work](../Tool_Theory.md) · [Lab](../lab/README.md)
+
+Apply these checks while writing the block specification. Revisit them when a reset, interface, privilege boundary or tool version changes.
 
 Folders `00 → 07` answer *how a chip is built*. This folder answers four questions that the flow order cannot express, because each of them applies at every stage at once:
 

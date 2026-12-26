@@ -1,14 +1,17 @@
 # Memory Circuits and Technologies — the storage arrays every design is mostly made of
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Why can making an SRAM access device stronger help a write and hurt a read?**
+
 > **Stage:** 00 · Fundamentals — the physical storage substrate. Every cache line, scratchpad entry, FIFO slot, branch-predictor counter, and DRAM page in this notebook eventually lands in one of the arrays derived here.
-> **Prerequisites:** [CMOS Fundamentals](01_CMOS_Fundamentals.md) (the MOSFET as a ratioed switch, the inverter voltage-transfer curve, noise margin, the RC delay model, and §12's transistor-level 6T bitcell and static-noise-margin definition — this page starts where that section stops), [Logic Building Blocks](02_Logic_Building_Blocks.md) (latches, flip-flops, decoders, multiplexers, and register files *as logic* — this page prices them against a real array).
-> **Hands off to:** [Cache Microarchitecture](../01_Architecture_and_PPA/01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (turns banks, access time, and port count into hit latency and associativity), [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) (memory BIST, repair-chain scan, and testing logic around a black-box macro), [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) (places the macros this page produces, with their halos, blockages, and peak currents).
+> **Prerequisites** · [CMOS Fundamentals](01_CMOS_Fundamentals.md) (the MOSFET as a ratioed switch, the inverter voltage-transfer curve, noise margin, the RC delay model, and §12's transistor-level 6T bitcell and static-noise-margin definition — this page starts where that section stops), [Logic Building Blocks](02_Logic_Building_Blocks.md) (latches, flip-flops, decoders, multiplexers, and register files *as logic* — this page prices them against a real array).
 
 **First-use vocabulary.** A **bitcell** is the smallest circuit that stores one bit. An **array** is a two-dimensional tiling of bitcells sharing wordlines along rows and bitlines along columns. A **wordline (WL)** selects one row; a **bitline (BL)** carries data for one column. A **macro** is a pre-laid-out, pre-characterized hard block — you instantiate it, you do not synthesize it. A **memory compiler** is the program that generates a macro from a parameter set. **Static random-access memory (SRAM)** holds a bit in cross-coupled inverters and needs no refresh; **dynamic random-access memory (DRAM)** holds it as charge on a capacitor and does. **Read-only memory (ROM)** is written by a mask; **one-time-programmable (OTP)** memory is written once electrically. **Non-volatile memory (NVM)** survives power removal. **Error-correcting code (ECC)** adds redundant bits so that a corrupted word can be repaired. **Failures in time (FIT)** is failures per $10^9$ device-hours. **Redundancy** is spare rows and columns swapped in for defective ones. **Built-in self-test (BIST)** and **built-in self-repair (BISR)** are on-chip engines that find and fix array defects.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Open the floorplan of any modern digital chip and count area. Between 40% and 70% of it is memory — SRAM in caches, register files, queues, branch predictors, translation buffers, line buffers, and accelerator scratchpads, plus ROM for boot code and eFuse for identity and repair. The notebook talks about all of these constantly: cache microarchitecture assumes an array with a known access time, the NPU pages assume a scratchpad with a known bandwidth, the DDR controller page assumes a DRAM device with `tRCD` and `tRP` already defined. None of those pages explains what the array physically *is*, why its access time is what it is, or where the macro in your floorplan came from. That is this page.
 
@@ -123,49 +126,7 @@ The cost of the macro side of that trade: the array is a black box to synthesis 
 
 ### 2.1 The circuit
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.85,transform shape]
-  \node[pmos,xscale=-1] (P1) at (0,2.8) {};
-  \node[nmos,xscale=-1] (N1) at (0,0.6) {};
-  \node[pmos] (P2) at (5,2.8) {};
-  \node[nmos] (N2) at (5,0.6) {};
-  \draw (P1.S) -- (0,3.9) node[above]{$V_{DD}$};
-  \draw (P2.S) -- (5,3.9) node[above]{$V_{DD}$};
-  \draw (N1.S) -- (0,-0.6);
-  \draw (0,-0.6) node[ground]{};
-  \draw (N2.S) -- (5,-0.6);
-  \draw (5,-0.6) node[ground]{};
-  \draw (P1.D) -- (0,1.7) coordinate (Q) -- (N1.D);
-  \draw (P2.D) -- (5,1.7) coordinate (QB) -- (N2.D);
-  \draw (Q) -- (-1.5,1.7) -- (-1.5,-2.6) -- (3.8,-2.6) -- (3.8,0.6);
-  \draw (3.8,0.6) -- (3.8,2.8);
-  \draw (P2.G) -- (3.8,2.8);
-  \draw (N2.G) -- (3.8,0.6);
-  \draw (QB) -- (6.5,1.7) -- (6.5,5.6) -- (1.2,5.6) -- (1.2,2.8);
-  \draw (1.2,2.8) -- (1.2,0.6);
-  \draw (P1.G) -- (1.2,2.8);
-  \draw (N1.G) -- (1.2,0.6);
-  \node[nmos] (M5) at (-1.5,3.6) {};
-  \node[nmos,xscale=-1] (M6) at (8.0,3.6) {};
-  \draw (M5.S) -- (-1.5,1.7);
-  \draw (M6.S) -- (8.0,1.7) -- (6.5,1.7);
-  \draw (M5.D) -- (-1.5,6.4) node[above]{$BL$};
-  \draw (M6.D) -- (8.0,6.4) node[above]{$\overline{BL}$};
-  \draw (M5.G) -- (-2.9,3.6) node[left]{$WL$};
-  \draw (M6.G) -- (9.4,3.6) node[right]{$WL$};
-  \fill (-1.5,1.7) circle (2.2pt);
-  \fill (6.5,1.7) circle (2.2pt);
-  \node at (-0.75,2.4) {\small $M_1$};
-  \node at (-0.75,0.2) {\small $M_2$};
-  \node at (5.75,2.4) {\small $M_3$};
-  \node at (5.75,0.2) {\small $M_4$};
-  \node at (-2.4,4.4) {\small $M_5$};
-  \node at (8.9,4.4) {\small $M_6$};
-\end{circuitikz}
-\end{document}
-```
+![Four transistors hold data and two connect the cell to bitlines](../figures/circuits/sram-6t.png)
 
 **Contract.** $M_1/M_2$ and $M_3/M_4$ are two inverters wired output-to-input in both directions, so the pair has exactly two stable DC solutions: $(Q,\overline{Q}) = (1,0)$ or $(0,1)$. $M_5$ and $M_6$ are **access transistors**, both NMOS, both gated by the same wordline, connecting the two storage nodes to a complementary bitline pair. With $WL$ low the cell is an isolated bistable drawing only leakage; with $WL$ high it is electrically merged with two long, heavily loaded wires it must either drive (read) or be driven by (write).
 
@@ -294,46 +255,7 @@ Before every access, both bitlines of every column are pulled to $V_{DD}$ by a p
 
 A 110 mV differential on a 0.75 V rail is not a logic level. The sense amplifier's job is to convert it into one, quickly, and its own input-referred offset is the reason 110 mV was the target in the first place. The workhorse is a **latch-type (cross-coupled) sense amplifier**: the same regenerative structure as the bitcell, with an enable device that holds it inert until the differential is ready.
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.85,transform shape]
-  \node[pmos,xscale=-1] (P1) at (0,2.8) {};
-  \node[nmos,xscale=-1] (N1) at (0,0.6) {};
-  \node[pmos] (P2) at (5,2.8) {};
-  \node[nmos] (N2) at (5,0.6) {};
-  \draw (P1.S) -- (0,3.8) -- (5,3.8) -- (P2.S);
-  \draw (N1.S) -- (0,-0.5) -- (5,-0.5) -- (N2.S);
-  \node[pmos] (PH) at (2.5,4.7) {};
-  \node[nmos] (NF) at (2.5,-1.5) {};
-  \draw (PH.D) -- (2.5,3.8);
-  \draw (PH.S) -- (2.5,5.7) node[above]{$V_{DD}$};
-  \draw (PH.G) -- (1.2,4.7) node[left]{$\overline{SAE}$};
-  \draw (NF.D) -- (2.5,-0.5);
-  \draw (NF.S) -- (2.5,-2.5);
-  \draw (2.5,-2.5) node[ground]{};
-  \draw (NF.G) -- (1.2,-1.5) node[left]{$SAE$};
-  \draw (P1.D) -- (0,1.7) -- (N1.D);
-  \draw (P2.D) -- (5,1.7) -- (N2.D);
-  \draw (1.2,0.6) -- (1.2,2.8);
-  \draw (P1.G) -- (1.2,2.8);
-  \draw (N1.G) -- (1.2,0.6);
-  \draw (3.8,0.6) -- (3.8,2.8);
-  \draw (P2.G) -- (3.8,2.8);
-  \draw (N2.G) -- (3.8,0.6);
-  \draw (0,2.1) -- (3.8,2.1);
-  \draw (5,1.3) -- (1.2,1.3);
-  \fill (0,2.1) circle (2.2pt);
-  \fill (5,1.3) circle (2.2pt);
-  \fill (3.8,2.1) circle (2.2pt);
-  \fill (1.2,1.3) circle (2.2pt);
-  \draw (0,1.7) -- (-1.5,1.7) node[left]{$BL$};
-  \draw (5,1.7) -- (6.5,1.7) node[right]{$\overline{BL}$};
-  \fill (0,1.7) circle (2.2pt);
-  \fill (5,1.7) circle (2.2pt);
-\end{circuitikz}
-\end{document}
-```
+![Gated cross-coupled inverters amplify the bitline differential](../figures/circuits/sense-amplifier.png)
 
 **Contract.** While $SAE$ is low and $\overline{SAE}$ is high, both the foot NMOS and the head PMOS are off: the latch has no current path and cannot regenerate, so its two nodes simply follow the bitlines. When $SAE$ rises and $\overline{SAE}$ falls, the latch is powered and its positive feedback amplifies whatever differential exists at that instant to full rail in a few tens of picoseconds. The two crossings in the drawing are wire crossings, not connections; the four dots are connections. In a real column the bitlines are separated from the latch nodes by isolation devices, so that the latch drives a small local capacitance instead of the full bitline — that shortens resolution time by an order of magnitude but does not change the argument below.
 
@@ -373,21 +295,12 @@ Everything else in the macro's control block is derived from the same principle:
 
 ### 3.7 A full read cycle
 
-```wavedrom
-{ "signal": [
-  { "name": "CLK",      "wave": "1...0...1...0..." },
-  { "name": "CEN low",  "wave": "0.......1......." },
-  { "name": "ADDR",     "wave": "=.......=.......", "data": ["A0","A1"] },
-  { "name": "PCH",      "wave": "10.........1...." },
-  { "name": "WL",       "wave": "0.1.......0.....", "node": "..a............." },
-  { "name": "BL - BLB", "wave": "x.2..3..4..x....", "data": ["0 mV","55 mV","110 mV"] },
-  { "name": "SAE",      "wave": "0.......1...0...", "node": "........b......." },
-  { "name": "Q",        "wave": "x.........=.....", "data": ["data at A0"], "node": "..........c....." }
- ],
- "edge": ["a~>b develop 235 ps", "b~>c resolve plus output 200 ps"],
- "head": {"text": "one SRAM read cycle, eight divisions per clock period"}
-}
-```
+![one SRAM read cycle, eight divisions per clock period](../figures/timing/020-memory-circuits-and-technologies.svg)
+
+one SRAM read cycle, eight divisions per clock period
+
+- `a~>b` develop 235 ps
+- `b~>c` resolve plus output 200 ps
 
 **Contract.** Chip-enable and address are sampled on the rising edge at division 0. The precharge is released one division later, the wordline rises at division 2, the differential grows linearly through divisions 2–8, the sense enable fires at division 8, output is valid at division 10, and precharge reasserts at division 11 so the array is ready for the next edge.
 
@@ -941,24 +854,7 @@ The [DDR Controller](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/
 
 ### 10.1 The 1T1C cell
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=1.0]
-  \node[nmos] (M) at (0,0) {};
-  \draw (M.G) -- (-1.8,0) node[left]{$WL$};
-  \draw (M.D) -- (0,1.2) -- (3.2,1.2) node[right]{$BL$};
-  \draw (2.0,1.2) -- (2.0,-0.4);
-  \draw (2.0,-0.4) to[C=$C_{BL}$] (2.0,-1.8);
-  \draw (2.0,-1.8) node[ground]{};
-  \draw (M.S) -- (0,-1.1);
-  \draw (0,-1.1) to[C=$C_s$] (0,-2.5);
-  \draw (0,-2.5) node[ground]{};
-  \fill (2.0,1.2) circle (2.2pt);
-  \node[right] at (0.2,-1.0) {\small storage node};
-\end{circuitikz}
-\end{document}
-```
+![A wordline transistor connects a storage capacitor to the bitline](../figures/circuits/dram-1t1c.png)
 
 **Contract.** One NMOS access transistor and one capacitor. The bit is the presence or absence of charge on $C_s$. There is no feedback, no restoring circuit, and no static power — and therefore no mechanism to hold the value against leakage. Everything difficult about DRAM follows from the absence of that feedback loop, which is also the reason the cell is 6 F² (F = the process half-pitch) instead of the ~120 F² of a 6T SRAM cell. Modern DRAM builds $C_s \approx 6$–10 fF into a deep trench or a tall stacked pillar with a high-permittivity dielectric, keeping the capacitance roughly constant across generations while the footprint shrinks — a heroic and increasingly expensive piece of process engineering.
 
@@ -1007,18 +903,13 @@ That single fact defines the DRAM command set. The sense amplifiers of one row c
 
 **$t_{RC} \approx 46$ ns is the number that shapes system architecture.** One bank can start a new row every 46 ns — about 21.7 million row activations per second. A single bank therefore cannot come close to saturating a modern data bus, and that is why a DRAM device has 8–32 banks and why the controller's entire job is finding independent banks to keep busy. That argument, and the row-buffer hit/miss/conflict cost model built on it, is developed in [DDR Controller](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md).
 
-```wavedrom
-{ "signal": [
-  { "name": "CMD",     "wave": "=..=...=..=.........", "data": ["ACT","RD","PRE","ACT"], "node": "a..b...c..d........." },
-  { "name": "WL",      "wave": "01.....0............" },
-  { "name": "BL pair", "wave": "=.=..=.=..=.........", "data": ["VDD/2","charge share","latch and restore","equalize","VDD/2"] },
-  { "name": "SAE",     "wave": "0.1....0............" },
-  { "name": "DQ",      "wave": "x....=..x...........", "data": ["burst"] }
- ],
- "edge": ["a~>b tRCD", "a~>c tRAS", "c~>d tRP"],
- "head": {"text": "one DRAM row cycle, about 5 ns per division, rounded to the grid"}
-}
-```
+![one DRAM row cycle, about 5 ns per division, rounded to the grid](../figures/timing/021-memory-circuits-and-technologies.svg)
+
+one DRAM row cycle, about 5 ns per division, rounded to the grid
+
+- `a~>b` tRCD
+- `a~>c` tRAS
+- `c~>d` tRP
 
 **Contract and trace.** ACT at division 0 raises the wordline; the bitline pair leaves its $V_{array}/2$ common mode and develops 137.5 mV by division 2, at which point the sense amplifier fires and both latches *and* begins restoring the cell. The RD at division 3 is legal because $t_{RCD}$ has elapsed and the row buffer already holds valid data — the column access is a mux, not a memory access. PRE cannot be issued until division 7 because the restore must finish ($t_{RAS}$), and the next ACT cannot come until division 10 ($t_{RP}$ after PRE, making the ACT-to-ACT span the 50 ns $t_{RC}$ of §10.4). **The failure this illustrates:** issuing PRE early does not merely lose performance, it corrupts the row, because the cell has not been recharged. $t_{RAS}$ is a data-integrity constraint, not a performance one — which is why it is enforced by the controller and not left to a scheduler heuristic.
 
@@ -1251,7 +1142,7 @@ All of these are the floorplanner's constraints, and they are the reason macro p
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1464,11 +1355,21 @@ $$
 
 ---
 
+## Design check
+
+A stronger access transistor can overpower the cell during a write. During a read it can also lift the stored low node toward the inverter trip point. Compare both margins under the same conditions.
+
+**Read next**
+
+- [Cache Microarchitecture](../01_Architecture_and_PPA/01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (turns banks, access time, and port count into hit latency and associativity)
+- [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) (memory BIST, repair-chain scan, and testing logic around a black-box macro)
+- [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) (places the macros this page produces, with their halos, blockages, and peak currents)
+
 ## Cross-references
 
 - **Down the stack (what this consumes):** [CMOS Fundamentals](01_CMOS_Fundamentals.md) (the ratioed-switch model, the inverter VTC and noise margin, Pelgrom variation, and the transistor-level bitcell this page's arrays are built from), [Logic Building Blocks](02_Logic_Building_Blocks.md) (decoders, multiplexers, latches and flip-flops — the periphery of every array and the baseline §1 prices against), [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (the lithography and defect mechanisms behind push rules and the yield model of §7), [Standard Cell Libraries and Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (the Liberty format and characterization methodology a macro's `.lib` uses).
 - **Up the stack (what consumes this):** [Cache Microarchitecture](../01_Architecture_and_PPA/01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (turns §4's access-time law and §5's port limits into hit latency, associativity, and banking), [Arithmetic and Memory RTL](../03_Frontend_RTL_and_Verification/16_Arithmetic_and_Memory_RTL.md) (how to write RTL that infers or instantiates these structures correctly), [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) (memory BIST algorithms, the memory collar, and the repair chain of §7 and §13.5), [STA](../06_Signoff/01_STA.md) (constraining and checking the macro timing arcs of §13.2), [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) and [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) (macro placement, halos, blockages, and the power grid of §13.6), [Physical Verification DRC and LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (bitcell rule waivers and macro LVS), [UPF and CPF Power Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) and [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) (retention and shutdown of §13.4), [DDR Controller](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) and [DRAM Simulators](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/06_Simulation/01_DRAM_Simulators.md) (the scheduler and models built on §10's device timing), [HBM and Advanced Memory Systems](../01_Architecture_and_PPA/02_GPU_Architecture/02_Memory_System/02_HBM_and_Advanced_Memory_Systems.md) (stacking §10's device), [Operand Collectors, Register Files and Scoreboards](../01_Architecture_and_PPA/02_GPU_Architecture/01_Core_Architecture/03_Operand_Collectors_Register_Files_and_Scoreboards.md) (the extreme case of §5's port problem), [Decoupled Access-Execute and Scratchpad Scheduling](../01_Architecture_and_PPA/03_NPU_Architecture/02_Mapping_and_Memory/03_Decoupled_Access_Execute_and_Scratchpad_Scheduling.md) (accelerator scratchpads built from these macros), [Functional Safety and Reliability Engineering](../08_Cross_Cutting_Engineering/02_Functional_Safety_and_Reliability_Engineering.md) (FIT budgets and latent-fault arguments over §8), [Hardware Security Architecture](../08_Cross_Cutting_Engineering/01_Hardware_Security_Architecture.md) (fuse-based keys and lifecycle state of §9.3).
-- **Section index:** [00_Index](00_Index.md). Terminology: [Glossary](../Glossary.md).
+- **Section index:** [00 Index](00_Index.md). Terminology: [Glossary](../Glossary.md).
 
 ---
 

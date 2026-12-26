@@ -1,0 +1,20 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.95,transform shape]
+  \draw (0,3.4) node[vcc]{$V_{DD}$} -- (0,2.8);
+  \path (0,2.8) node[nmos,anchor=D](M0){};
+  \draw (M0.G) -- ++(-0.9,0) node[left]{$0$};
+  \draw (M0.S) -- (0,-0.2) node[ground]{};
+  \node[align=center] at (0,-1.5) {one off device\\$V_{DS}=V_{DD}$\\leaks $I_{off}$};
+  \draw (5,3.4) node[vcc]{$V_{DD}$} -- (5,2.8);
+  \path (5,2.8) node[nmos,anchor=D](M2){};
+  \draw (M2.G) -- ++(-0.9,0) node[left]{$0$};
+  \draw (M2.S) -- ++(0,-0.25) coordinate(VM);
+  \path (VM) node[nmos,anchor=D](M1){};
+  \draw (M1.G) -- ++(-0.9,0) node[left]{$0$};
+  \draw (M1.S) -- (5,-0.2) node[ground]{};
+  \draw (VM) -- ++(1.2,0) node[right,align=left]{$V_M$: floats up\\to 20--100 mV};
+  \node[align=center] at (5,-1.5) {two off devices in series\\leaks $I_{off}/2$ to $I_{off}/10$};
+\end{circuitikz}
+\end{document}

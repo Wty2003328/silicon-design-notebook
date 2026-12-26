@@ -1,11 +1,14 @@
 # Floorplanning and Power Planning — committing to a geometry you cannot undo
 
-> **Prerequisites:** [Physical_Design](01_Physical_Design.md) (the PnR flow this page heads; its §2 sketches floorplanning at concept level — here we own the mechanics), [Physical_Synthesis_and_Design_Planning](../04_Synthesis/05_Physical_Synthesis_and_Design_Planning.md) (the netlist, block partition, and early area/pin budgets you arrive holding).
-> **Hands off to:** [Placement_Legalization_and_Optimization](04_Placement_Legalization_and_Optimization.md) (consumes the frozen die, rows, macros, blockages, and grid as hard boundary conditions), [Clock_Tree_Synthesis](05_Clock_Tree_Synthesis.md) (builds inside the metal and placement room reserved here), [Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md) (IR-drop and EM *analysis* of the grid this page constructs).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A 0.60 mm² cell area targets 75% utilization. How much usable placement area is required?**
+
+> **Prerequisites** · [Physical Design](01_Physical_Design.md) (the PnR flow this page heads; its §2 sketches floorplanning at concept level — here we own the mechanics), [Physical Synthesis and Design Planning](../04_Synthesis/05_Physical_Synthesis_and_Design_Planning.md) (the netlist, block partition, and early area/pin budgets you arrive holding).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Every other backend step optimizes inside a box. Floorplanning *draws the box*: die outline, core area, rows, macro locations, I/O, and the path by which current reaches every transistor. Placement, clock tree synthesis (CTS), and routing then search the space that remains, and no search recovers a space drawn wrong. The irreversibility is arithmetic: moving a macro 200 µm invalidates every placement made relative to it, every clock buffer balanced against those placements, and every route between them. A floorplan change on day one costs an hour; the same change after CTS costs days and usually fails. Yet the *symptoms* — congestion, IR hotspots, a stubborn set of paths — all look like problems more optimization effort should fix, so teams spend weeks on tool settings instead of redrawing the box.
 
@@ -73,7 +76,7 @@ with $U^{target}_{eff}$ = 0.75–0.80 for buffer/flop-heavy datapath at 16 nm, 0
 
 ## 3. Aspect ratio and the routing-resource argument
 
-For fixed core area $A = WH$, the longest Manhattan span is $W + A/W$, minimized at $W=\sqrt{A}$. For $A = 1$ mm²: $AR{=}1$ gives 2000 µm, $AR{=}4$ (500 × 2000) gives 2500 µm (+25%), $AR{=}16$ gives 4250 µm (+113%). With $\tau \propto L^2$ before repeatering ([Physical_Design](01_Physical_Design.md) §1.1), that is a real frequency cost on anything crossing the block.
+For fixed core area $A = WH$, the longest Manhattan span is $W + A/W$, minimized at $W=\sqrt{A}$. For $A = 1$ mm²: $AR{=}1$ gives 2000 µm, $AR{=}4$ (500 × 2000) gives 2500 µm (+25%), $AR{=}16$ gives 4250 µm (+113%). With $\tau \propto L^2$ before repeatering ([Physical Design](01_Physical_Design.md) §1.1), that is a real frequency cost on anything crossing the block.
 
 The sharper argument is not the expected one. Horizontal track supply, as available wire length, is $(H/p)W = A/p$; vertical is $(W/p)H = A/p$. **Supply is identical in both directions and independent of aspect ratio.** What $AR$ changes is *demand*: in a 4:1 tall block nets travel four times as far vertically, so vertical demand far exceeds horizontal while supply stays isotropic — the vertical layers saturate while the horizontal layers idle, and adding layers cannot fix it because layers alternate direction. Usable window: $AR \in [0.8, 1.25]$ comfortable, $[0.5, 2.0]$ before anisotropy dominates.
 
@@ -85,7 +88,7 @@ The sharper argument is not the expected one. Horizontal track supply, as availa
 
 ## 4. I/O planning
 
-**Pad ring versus bump array.** A **pad ring** is what wire bonding requires: I/O cells in a ring around the core, each holding a driver, receiver, ESD (electrostatic discharge) clamp, and bond pad. The cells **abut** — rails connect by adjacency, not routing — so the ring must be continuous, making three non-logic cell types mandatory: **corner cells** that carry rails around the corner, **filler I/O** closing gaps, and **rail clamps** distributed around the ring. One missing filler breaks a supply rail for every pad downstream. A **bump array** is what flip-chip allows: bumps on an area grid over the die face connected through a redistribution layer, so drivers need not be peripheral — C4 at 130–180 µm, micro-bumps at 40–55 µm ([IC_Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md) §2).
+**Pad ring versus bump array.** A **pad ring** is what wire bonding requires: I/O cells in a ring around the core, each holding a driver, receiver, ESD (electrostatic discharge) clamp, and bond pad. The cells **abut** — rails connect by adjacency, not routing — so the ring must be continuous, making three non-logic cell types mandatory: **corner cells** that carry rails around the corner, **filler I/O** closing gaps, and **rail clamps** distributed around the ring. One missing filler breaks a supply rail for every pad downstream. A **bump array** is what flip-chip allows: bumps on an area grid over the die face connected through a redistribution layer, so drivers need not be peripheral — C4 at 130–180 µm, micro-bumps at 40–55 µm ([IC Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md) §2).
 
 **Pad-limited dies.** A peripheral ring makes area scale with the *square* of pad count: $N_{pad}p \le 4L$, so $A_{die} \ge (N_{pad}p/4)^2$. For 400 pads at 60 µm pitch, $L \ge 6000$ µm and $A \ge 36$ mm²; if the logic needs 9 mm², three quarters of the die is silicon bought to hold pads. Escapes: **staggered pads** (two offset rows, so $A$ falls ~4×), pad-over-active, and flip-chip. This is the quantitative reason to prefer a narrow serial interface over a wide parallel one.
 
@@ -164,7 +167,7 @@ Both panels hold eight identical macros in an identical core, so *area and utili
 
 **Halo versus blockage.** A halo is an *attribute of a macro instance* — it moves with the macro and regenerates. A blockage is an *independent object at absolute coordinates*. During exploration you want halos; once frozen, convert the load-bearing ones to explicit blockages, because a blockage is visible identically to every tool while halo semantics vary between tools and can be silently dropped in a DEF round-trip.
 
-**Cap density; do not ban placement.** A 100 × 100 µm hotspot at 85% holds 8500 µm² of cells. Hard-blocking it means those 8500 µm² must go somewhere, and the nearest space — a 20 µm annulus of 4400 µm² total — cannot hold them, so the placer pushes globally, wirelength jumps, and the congestion often reappears as a *denser ring* just outside. A hard blockage is a **discontinuity** in the placer's density field. A **partial blockage at 45%** is structurally different: analytical placement already carries a density penalty (the electrostatic model of [Physical_Design](01_Physical_Design.md) §3.2), and lowering the *target density* folds into the same smooth potential, so 4000 µm² redistribute over a region an order of magnitude larger than the annulus and the surroundings rise two or three points. **Hard blockages express physical impossibility; partial blockages express density preference.**
+**Cap density; do not ban placement.** A 100 × 100 µm hotspot at 85% holds 8500 µm² of cells. Hard-blocking it means those 8500 µm² must go somewhere, and the nearest space — a 20 µm annulus of 4400 µm² total — cannot hold them, so the placer pushes globally, wirelength jumps, and the congestion often reappears as a *denser ring* just outside. A hard blockage is a **discontinuity** in the placer's density field. A **partial blockage at 45%** is structurally different: analytical placement already carries a density penalty (the electrostatic model of [Physical Design](01_Physical_Design.md) §3.2), and lowering the *target density* folds into the same smooth potential, so 4000 µm² redistribute over a region an order of magnitude larger than the annulus and the surroundings rise two or three points. **Hard blockages express physical impossibility; partial blockages express density preference.**
 
 ---
 
@@ -210,7 +213,7 @@ $$
 
 where $t_\ell$ is the **feed pitch** into layer $\ell$ — the strap pitch of the layer above, or the effective power-bump pitch at the top. Three consequences: **drop scales with the square of the feed pitch**, so doubling the spacing above quadruples the drop below; **drop scales inversely with $\phi$**, the routing cost, so widening is a linear purchase while feeding more often is a quadratic one; and the formula covers the M1 rail unchanged with $\phi_{M1} = w_{rail}/h_{row}$, making the rail the last term of the same ladder rather than a special case.
 
-**A worked grid.** Representative 16 nm-class constants (order-of-magnitude, foundry-specific), obtained from $R_s = \rho_{eff}/T$ with the *thin-film* resistivity of [Routing_and_Parasitic_Extraction](06_Routing_and_Parasitic_Extraction.md) §1.1 rather than bulk copper's 1.7 µΩ·cm — surface and grain-boundary scattering plus the barrier liner put $\rho_{eff}$ at 5.4 µΩ·cm on 1× metal, 3.6 on 2×, 2.9 on 4×, 2.0 on the thick AP. So: 1× layers M1–M5 ~0.09 µm thick at $R_s \approx 600$ mΩ/□ (rail 680); 2× layers M6–M8 ~0.18 µm at 200 mΩ/□; 4× layers M9–M10 ~0.36 µm at 80 mΩ/□; AP 1–3 µm at 7–20 mΩ/□. *Sizing a grid with bulk-copper sheet resistance understates every fine-layer term by two to three times, which is exactly where the margin is thinnest.* For the §7 block with C4 bumps at 150 µm pitch, a third of them VDD (effective VDD-bump pitch 245 µm):
+**A worked grid.** Representative 16 nm-class constants (order-of-magnitude, foundry-specific), obtained from $R_s = \rho_{eff}/T$ with the *thin-film* resistivity of [Routing and Parasitic Extraction](06_Routing_and_Parasitic_Extraction.md) §1.1 rather than bulk copper's 1.7 µΩ·cm — surface and grain-boundary scattering plus the barrier liner put $\rho_{eff}$ at 5.4 µΩ·cm on 1× metal, 3.6 on 2×, 2.9 on 4×, 2.0 on the thick AP. So: 1× layers M1–M5 ~0.09 µm thick at $R_s \approx 600$ mΩ/□ (rail 680); 2× layers M6–M8 ~0.18 µm at 200 mΩ/□; 4× layers M9–M10 ~0.36 µm at 80 mΩ/□; AP 1–3 µm at 7–20 mΩ/□. *Sizing a grid with bulk-copper sheet resistance understates every fine-layer term by two to three times, which is exactly where the margin is thinnest.* For the §7 block with C4 bumps at 150 µm pitch, a third of them VDD (effective VDD-bump pitch 245 µm):
 
 | Layer | $t$ | $R_s$ | $\phi$ | $\Delta V = J_A t^2 R_s/8\phi$ |
 |---|---|---|---|---|
@@ -244,42 +247,25 @@ END SPECIALNETS
 
 ## 9. Power planning III — the checks the grid must survive
 
-**Static IR.** Solve the extracted grid as $G\mathbf{v}=\mathbf{i}$ with average current injected per cell; criterion 3–5% of $V_{DD}$. The §8 hand calculation is a screening estimate of exactly this, available at floorplan time when the fix is free. Corners, current-source modeling, and the package boundary condition are [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) §5.
+**Static IR.** Solve the extracted grid as $G\mathbf{v}=\mathbf{i}$ with average current injected per cell; criterion 3–5% of $V_{DD}$. The §8 hand calculation is a screening estimate of exactly this, available at floorplan time when the fix is free. Corners, current-source modeling, and the package boundary condition are [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) §5.
 
 **Dynamic IR, and why decap is not optional.** Model the current as 3.2 A average with a triangular excess pulse peaking at 8 A for 150 ps each clock edge. Then $di/dt \approx 5\times10^{10}$ A/s, and even 30 pH of bump inductance would give $L\,di/dt = 1.5$ V. That does not happen, because **the transient is supplied on-die by capacitance, not through the package at all** — nothing outside the die responds in 150 ps. Decap is the mechanism by which per-edge current exists, not a margin accessory.
 
 **The decap budget.** From charge conservation $C \ge Q_{transient}/\Delta V$: for the triangular pulse $Q = \tfrac12(8-3.2)(150\,\text{ps}) = 360$ pC, so allocating 30 mV gives $C \ge 12$ nF. Before panicking, count **intrinsic decap** — gate, junction, and well capacitance of everything *not* switching this cycle. From $P_{dyn}=\alpha CV^2f$ with 2.0 W dynamic, $C_{sw} = 2.37$ nF; at effective activity ~0.1 total device capacitance is ~24 nF, of which the non-switching ~90% decouples. **~21 nF intrinsic** covers the 12 nF requirement, which is why uniform blocks pass with little explicit decap.
 
-**The failure is local.** In a hotspot the gates are not quiet — they are the ones drawing current — so intrinsic decap is unavailable exactly where needed. The step everyone skips is that **the two factors making a hotspot do not scale together**: current density is the product of *placement* density, which cannot exceed the block average by much more than 1.3× before legalization fails, and *activity*, which is unbounded. Take a 200 × 200 µm region at 4× the block's average current density, decomposed as 1.3× density × 3× activity. It is 1/36 of the block but draws $4/36 = 11\%$ of the charge (40 pC), needing 1.33 nF. Its device capacitance scales with *density only*: $1.3 \times 23.7/36 = 0.86$ nF. Its quiet fraction scales with *activity*: at 3× the block's 0.1 the region switches 30% and only ~70% of its gates decouple, against 90% elsewhere, so the usable part is $0.70 \times 0.86 = 0.60$ nF. The ~0.73 nF deficit is 92,000 µm² at 8 nF/mm² — **2.3× the hotspot's own area** — and decap 100 µm away is behind rail resistance too large to respond in 150 ps. *Had the 4× been pure density the deficit would nearly vanish, and had it been pure activity it would double; which one you have is the first thing to measure.* **You cannot decap your way out of a hotspot.** The fixes are upstream: de-densify with a partial blockage (§6), spread the high-activity cells, densify the local grid, and — highest leverage — **deliberately skew the clock across the region** so its flops fire over 100 ps rather than 20 ps, cutting $i_{peak}$ 3–5× at zero area cost. That is built in [Clock_Tree_Synthesis](05_Clock_Tree_Synthesis.md), but reserving the skew budget is a floorplan decision.
+**The failure is local.** In a hotspot the gates are not quiet — they are the ones drawing current — so intrinsic decap is unavailable exactly where needed. The step everyone skips is that **the two factors making a hotspot do not scale together**: current density is the product of *placement* density, which cannot exceed the block average by much more than 1.3× before legalization fails, and *activity*, which is unbounded. Take a 200 × 200 µm region at 4× the block's average current density, decomposed as 1.3× density × 3× activity. It is 1/36 of the block but draws $4/36 = 11\%$ of the charge (40 pC), needing 1.33 nF. Its device capacitance scales with *density only*: $1.3 \times 23.7/36 = 0.86$ nF. Its quiet fraction scales with *activity*: at 3× the block's 0.1 the region switches 30% and only ~70% of its gates decouple, against 90% elsewhere, so the usable part is $0.70 \times 0.86 = 0.60$ nF. The ~0.73 nF deficit is 92,000 µm² at 8 nF/mm² — **2.3× the hotspot's own area** — and decap 100 µm away is behind rail resistance too large to respond in 150 ps. *Had the 4× been pure density the deficit would nearly vanish, and had it been pure activity it would double; which one you have is the first thing to measure.* **You cannot decap your way out of a hotspot.** The fixes are upstream: de-densify with a partial blockage (§6), spread the high-activity cells, densify the local grid, and — highest leverage — **deliberately skew the clock across the region** so its flops fire over 100 ps rather than 20 ps, cutting $i_{peak}$ 3–5× at zero area cost. That is built in [Clock Tree Synthesis](05_Clock_Tree_Synthesis.md), but reserving the skew budget is a floorplan decision.
 
 **Decap versus leakage.** Explicit decap is thin-oxide gate area with source and drain tied: no subthreshold path, but gate leakage, and it displaces logic. Thin-oxide MOS filler gives 6–10 nF/mm² at ~1–10 nW/µm²; thick-oxide or long-channel gives 2–4 nF/mm² at 0.02–0.1× that leakage; MIM capacitors in upper metal give 1–4 nF/mm² with negligible leakage. The trade lands on **standby**: 92,000 µm² at ~5 nW/µm² burns ~0.46 mW, or 0.02% of 2.4 W active — nothing, until the block is retained and its power drops to milliwatts, when that same 0.46 mW is a large fraction of the standby budget. Hence **thick-oxide decap in anything powered during retention**, and **place decap by the droop map, not uniformly as filler**.
 
-**Electromigration.** Power straps carry unidirectional DC, the harshest case ([Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md) §3): $w \ge I/(J^{DC}_{max}t_m)$. A 4× M9 strap 1.5 µm wide and 0.4 µm thick carrying 30 mA gives $J = 5$ MA/cm² — failing a 1–3 MA/cm² limit by 2–5×; at $J_{max}=2$ the required width is 3.75 µm. **IR sets the average $\phi$; EM sets the local width.** The two agree in direction but bite in different places — EM where current concentrates (under a bump, at a ring corner, at a macro's power pins), IR as a distributed average — so clearing the average $\phi$ does not clear EM. Vias are worse: at ~0.1–0.2 mA per cut, a bump delivering 169 mA needs ≥ 845 cuts, which is why the connection is a large pad with a via *array* (a 20 × 20 µm pad at 0.6 µm via pitch gives $33^2 = 1089$). Arrays are simultaneously an EM fix, an IR fix, and a yield fix.
+**Electromigration.** Power straps carry unidirectional DC, the harshest case ([Signal Integrity Reliability](02_Signal_Integrity_Reliability.md) §3): $w \ge I/(J^{DC}_{max}t_m)$. A 4× M9 strap 1.5 µm wide and 0.4 µm thick carrying 30 mA gives $J = 5$ MA/cm² — failing a 1–3 MA/cm² limit by 2–5×; at $J_{max}=2$ the required width is 3.75 µm. **IR sets the average $\phi$; EM sets the local width.** The two agree in direction but bite in different places — EM where current concentrates (under a bump, at a ring corner, at a macro's power pins), IR as a distributed average — so clearing the average $\phi$ does not clear EM. Vias are worse: at ~0.1–0.2 mA per cut, a bump delivering 169 mA needs ≥ 845 cuts, which is why the connection is a large pad with a via *array* (a 20 × 20 µm pad at 0.6 µm via pitch gives $33^2 = 1089$). Arrays are simultaneously an EM fix, an IR fix, and a yield fix.
 
 ---
 
 ## 10. Multi-voltage floorplanning
 
-**Why a power domain becomes geometry.** A row has exactly one VDD followpin, and it is one net; cells connect to it by abutment, with no choice. Therefore **a row cannot hold cells from two supplies**, and a domain boundary must fall on a row boundary or at a vertical cut where the rail is severed and the halves driven by different nets. A **voltage area** (DEF `REGION` plus `GROUP`) is that constraint: only cells of domain $D$ may be placed here, and rails inside belong to $VDD\_D$. Size it 5–15% above the naive cell-area figure to hold power switches, isolation and level-shifter cells, decap on the *switched* rail, and always-on structures crossing it; shape it as few large rectangles, because a ragged boundary has an enormous rail-cut perimeter and every cut is a grid discontinuity of the §8 kind. The logical side is [UPF_and_CPF_Power_Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md); the partitioning rationale is [Low_Power_Architecture_and_Domain_Partitioning](../02_Power_and_Low_Power/03_Low_Power_Architecture_and_Domain_Partitioning.md).
+**Why a power domain becomes geometry.** A row has exactly one VDD followpin, and it is one net; cells connect to it by abutment, with no choice. Therefore **a row cannot hold cells from two supplies**, and a domain boundary must fall on a row boundary or at a vertical cut where the rail is severed and the halves driven by different nets. A **voltage area** (DEF `REGION` plus `GROUP`) is that constraint: only cells of domain $D$ may be placed here, and rails inside belong to $VDD\_D$. Size it 5–15% above the naive cell-area figure to hold power switches, isolation and level-shifter cells, decap on the *switched* rail, and always-on structures crossing it; shape it as few large rectangles, because a ragged boundary has an enormous rail-cut perimeter and every cut is a grid discontinuity of the §8 kind. The logical side is [UPF and CPF Power Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md); the partitioning rationale is [Low Power Architecture and Domain Partitioning](../02_Power_and_Low_Power/03_Low_Power_Architecture_and_Domain_Partitioning.md).
 
-```tikz
-\begin{document}
-\begin{circuitikz}[scale=1.0]
-  \draw (-1,4) -- (8,4);
-  \node at (-1.9,4) {VDD};
-  \node[pmos] (M1) at (2,3.2) {};
-  \draw (M1.S) -- (2,4);
-  \draw (M1.G) -- (0.4,3.2) node[left]{nSLEEP};
-  \draw (M1.D) -- (2,2.2);
-  \draw (-1,2.2) -- (8,2.2);
-  \node at (-1.9,2.2) {VVDD};
-  \draw (5,2.2) to[R, l=$R_{rail}$] (5,1.2) to[C, l=$C_{blk}$] (5,0.2);
-  \draw (7,2.2) to[C, l=$C_{dec}$] (7,0.2);
-  \draw (-1,0.2) -- (8,0.2);
-  \node at (-1.9,0.2) {VSS};
-\end{circuitikz}
-\end{document}
-```
+![A sleep switch feeds a virtual rail and decoupling capacitor](../figures/circuits/virtual-rail.png)
 
 A header PMOS puts $R_{on}$ in series with the rail resistance and the domain capacitance; with `nSLEEP` low, VVDD tracks VDD minus $IR_{on,total}$. For 3.2 A with a 20 mV switch budget, $R_{on,total} \le 6.25$ mΩ, so at ~3 Ω per header you need **480 headers in parallel** — ~4 µm² each, 1920 µm², 0.13% of the block. *Area is not the constraint.* The constraints are that those 480 switches must be distributed so no part of the domain is far from one (the $t^2$ law applies to VVDD as to VDD) and that they must be sequenced.
 
@@ -287,20 +273,12 @@ A header PMOS puts $R_{on}$ in series with the rail resistance and the domain ca
 
 **Inrush and the daisy chain.** Turning 480 headers on at once charges the domain: $I = C\,dV/dt = 3\,\text{nF} \times 0.75/1\,\text{ns} = 2.25$ A appearing on the always-on rail, drooping *neighboring* logic that was working correctly a nanosecond ago. Decap cannot absorb it, so the fix is to slow it: a **daisy-chained enable** where each switch's acknowledge drives the next through a buffer, usually a **weak** chain of high-$R_{on}$ switches first to bound inrush, then a **strong** chain for operating current.
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",        "wave": "p........." },
-  { "name": "pwr_req",    "wave": "01........", "node": ".a........" },
-  { "name": "weak_ack",   "wave": "0...1.....", "node": "....b....." },
-  { "name": "strong_ack", "wave": "0.......1.", "node": "........c." },
-  { "name": "iso_en",     "wave": "1........0" },
-  { "name": "vvdd",       "wave": "x.2..3..4.", "data": ["ramp", "near final", "full"] },
-  { "name": "i_inrush",   "wave": "0.3.4.3.0.", "data": ["rise", "peak", "decay"] }
- ],
- "edge": ["a~>b weak chain bounds di/dt", "b~>c strong chain closes"],
- "head": {"text": "power-switch wake-up: sequencing is what makes inrush affordable"}
-}
-```
+![power-switch wake-up: sequencing is what makes inrush affordable](../figures/timing/093-floorplanning-and-power-planning.svg)
+
+power-switch wake-up: sequencing is what makes inrush affordable
+
+- `a~>b` weak chain bounds di/dt
+- `b~>c` strong chain closes
 
 `pwr_req` starts the weak chain; `weak_ack` means the rail is near final; only then does the strong chain fire, and isolation releases last. With 480 switches in 60 links at four gate delays each, the ramp spreads over ~15 ns and peak inrush falls from 2.25 A to ~150 mA. The cost is wake-up latency — a domain waking in 15 ns cannot be gated per instruction, raising the break-even idle time that makes gating profitable. And because the chain's physical order sets the spatial wake-up wavefront, **the chain must be routed in geometric order**; one jumping across the domain creates scattered simultaneous turn-on and defeats itself.
 
@@ -322,7 +300,7 @@ These are physical-only cells and reservations: they have no netlist counterpart
 
 **Decap and filler.** Fillers close gaps so N-well and implant stay continuous and carry required dummy patterns. Insert decap first, guided by the droop map (§9), then filler. Two constraints: the narrowest filler is several sites wide, so legalization must avoid one-site gaps nothing can fill; and filler is often deferred or made removable until after the last ECO, since it must be carved out for every ECO cell.
 
-**Physical-only cells and LVS.** Taps, endcaps, fillers, decaps, antenna diodes, and unconnected spares appear in layout but not the netlist, so LVS must be configured to expect them ([Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md)). A missing exclusion rule reports thousands of unmatched devices that are not real defects, and proving that takes a day you did not budget.
+**Physical-only cells and LVS.** Taps, endcaps, fillers, decaps, antenna diodes, and unconnected spares appear in layout but not the netlist, so LVS must be configured to expect them ([Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md)). A missing exclusion rule reports thousands of unmatched devices that are not real defects, and proving that takes a day you did not budget.
 
 **Clock spine or mesh reservation.** A clock mesh or global spine needs metal on the same 2×/4× layers the mid power grid wants, and placement room for its large clustered drivers. CTS runs *after* the grid is frozen, so if the grid claimed those layers there is nowhere to build. Reserve explicitly: interleave mesh tracks into the strap pattern so ~5–10% of two layers is set aside, and place partial blockages where the mesh drivers will sit.
 
@@ -366,7 +344,7 @@ A floorplan iteration costs hours; recovery after CTS costs days to weeks and fr
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -419,11 +397,21 @@ $Q = \tfrac12(8.0-3.2)(150\times10^{-12}) = 360$ pC, so $C \ge 360\,\text{pC}/0.
 
 ---
 
+## Design check
+
+At least 0.80 mm² for those cells under that definition. Separately budget macros, keepouts and unavailable rows before choosing core dimensions.
+
+**Read next**
+
+- [Placement Legalization and Optimization](04_Placement_Legalization_and_Optimization.md) (consumes the frozen die, rows, macros, blockages, and grid as hard boundary conditions)
+- [Clock Tree Synthesis](05_Clock_Tree_Synthesis.md) (builds inside the metal and placement room reserved here)
+- [Signal Integrity Reliability](02_Signal_Integrity_Reliability.md) (IR-drop and EM *analysis* of the grid this page constructs)
+
 ## Cross-references
 
-- **Down the stack (what this consumes):** [Physical_Synthesis_and_Design_Planning](../04_Synthesis/05_Physical_Synthesis_and_Design_Planning.md) (netlist, partition, early area and pin budgets), [Standard_Cell_Libraries_and_Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (site, row height, rail width, pin geometry), [Constraints_SDC](../04_Synthesis/02_Constraints_SDC.md) (I/O timing constraining pin placement), [Block_Activity_and_Power](../02_Power_and_Low_Power/02_Block_Activity_and_Power.md) (the power number that starts §7), [Low_Power_Architecture_and_Domain_Partitioning](../02_Power_and_Low_Power/03_Low_Power_Architecture_and_Domain_Partitioning.md) and [UPF_and_CPF_Power_Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) (the domains §10 turns into voltage areas), [IC_Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md) (bump array, pad ring, PDN inductance the die face must match).
-- **Up the stack (what consumes this):** [Placement_Legalization_and_Optimization](04_Placement_Legalization_and_Optimization.md) (treats die, rows, macros, blockages, and grid as immovable), [Clock_Tree_Synthesis](05_Clock_Tree_Synthesis.md) (uses the metal and placement room §11 reserved and the skew budget §9 asks for), [Routing_and_Parasitic_Extraction](06_Routing_and_Parasitic_Extraction.md) (routes in the supply left after §8), [Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md) (IR and EM *analysis* of this grid), [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (signoff criteria for IR, EM, decap), [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (checks §11's endcap, tap, and physical-only-cell rules).
-- **Adjacent:** [Physical_Design](01_Physical_Design.md) (the flow this page heads), [STA](../06_Signoff/01_STA.md) (the virtual-clock timing check of §12). **Section index:** [00_Index](00_Index.md).
+- **Down the stack (what this consumes):** [Physical Synthesis and Design Planning](../04_Synthesis/05_Physical_Synthesis_and_Design_Planning.md) (netlist, partition, early area and pin budgets), [Standard Cell Libraries and Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (site, row height, rail width, pin geometry), [Constraints SDC](../04_Synthesis/02_Constraints_SDC.md) (I/O timing constraining pin placement), [Block Activity and Power](../02_Power_and_Low_Power/02_Block_Activity_and_Power.md) (the power number that starts §7), [Low Power Architecture and Domain Partitioning](../02_Power_and_Low_Power/03_Low_Power_Architecture_and_Domain_Partitioning.md) and [UPF and CPF Power Intent](../02_Power_and_Low_Power/05_UPF_and_CPF_Power_Intent.md) (the domains §10 turns into voltage areas), [IC Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md) (bump array, pad ring, PDN inductance the die face must match).
+- **Up the stack (what consumes this):** [Placement Legalization and Optimization](04_Placement_Legalization_and_Optimization.md) (treats die, rows, macros, blockages, and grid as immovable), [Clock Tree Synthesis](05_Clock_Tree_Synthesis.md) (uses the metal and placement room §11 reserved and the skew budget §9 asks for), [Routing and Parasitic Extraction](06_Routing_and_Parasitic_Extraction.md) (routes in the supply left after §8), [Signal Integrity Reliability](02_Signal_Integrity_Reliability.md) (IR and EM *analysis* of this grid), [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (signoff criteria for IR, EM, decap), [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (checks §11's endcap, tap, and physical-only-cell rules).
+- **Adjacent:** [Physical Design](01_Physical_Design.md) (the flow this page heads), [STA](../06_Signoff/01_STA.md) (the virtual-clock timing check of §12). **Section index:** [00 Index](00_Index.md).
 
 ---
 

@@ -1,0 +1,19 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.9,transform shape]
+\node[not port] (L) at (3,1.1) {};
+\node[not port,xscale=-1] (R) at (3,-1.1) {};
+\draw (L.in) -- (0,1.1) node[circ]{} -- (0,-1.1) -- (R.out);
+\draw (L.out) -- (6,1.1) node[circ]{} -- (6,-1.1) -- (R.in);
+\node[left] at (0,1.1) {$Q$};
+\node[right] at (6,1.1) {$\overline{Q}$};
+\node[nmos,xscale=-1] (A) at (0,2.5) {};
+\node[nmos] (B) at (6,2.5) {};
+\draw (A.S) -- (0,1.1) (B.S) -- (6,1.1);
+\draw (A.D) -- (0,3.7) node[above]{$BL$};
+\draw (B.D) -- (6,3.7) node[above]{$\overline{BL}$};
+\draw (A.G) -- (B.G) node[midway,above]{$WL$};
+\node at (3,0) {\small 2 transistors per inverter};
+\end{circuitikz}
+\end{document}

@@ -1,5 +1,9 @@
 # Clock Division and Glitch-Free Clock Switching
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Why can changing a clock mux select while either clock is high generate a short pulse?**
+
 ```mermaid
 flowchart LR
     SRC["source clock"] --> DIV["counter / toggle / fractional divider"]
@@ -13,21 +17,15 @@ flowchart LR
     OR --> OUT["selected clock"]
 ```
 
-```wavedrom
-{ "signal": [
-  { "name": "clk_in (A)", "wave": "p........." },
-  { "name": "div2 (B)",   "wave": "0101010101" },
-  { "name": "select_B",   "wave": "0...1....." },
-  { "name": "clk_out",    "wave": "p...0..101" }
-], "head": { "text": "Divider and glitch-free switch: div2 toggles once per clk_in cycle (half the frequency); clk_out changes source only through an inactive interval" } }
-```
+![Divider and glitch-free switch: div2 toggles once per clk_in cycle (half the frequency); clk_out changes source only through an inactive interval](../figures/timing/088-clock-division-and-switching.svg)
 
-> **Prerequisites:** [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the flip-flop and its setup/hold/clk-to-Q §4.2, metastability §4.4, and *why a combinational clock mux glitches* §2.3), [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the buffer as a real, band-limited gate).
-> **Hands off to:** [PLL_DLL_and_Clock_Distribution](05_PLL_DLL_and_Clock_Distribution.md) (how clean clocks are *generated* and *distributed* — the PLL alternative to dividers), [Async_Design_and_CDC](06_Async_Design_and_CDC.md) (metastability and the two-FF synchronizer this page reuses), [STA](../06_Signoff/01_STA.md) (`create_generated_clock`, min-pulse-width and clock-gating checks that sign off everything here).
+Divider and glitch-free switch: div2 toggles once per clk_in cycle (half the frequency); clk_out changes source only through an inactive interval
+
+> **Prerequisites** · [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the flip-flop and its setup/hold/clk-to-Q §4.2, metastability §4.4, and *why a combinational clock mux glitches* §2.3), [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the buffer as a real, band-limited gate).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Every flip-flop in a domain obeys exactly one net: its clock. A *data* net can carry a hazard — a momentary wrong value — and the machine survives, because the receiving flop only inspects that net inside a narrow setup/hold window and the hazard has settled by then. The *clock* net has no such immunity. **A clock net is not sampled; it is obeyed.** Every transition on it is taken as a command to capture. So a spurious edge, a runt pulse, or a pulse too narrow to meet a flip-flop's minimum width does not average out — it double-clocks, half-clocks, or drives the domain metastable, and it does so to *every* flop at once.
 
@@ -141,7 +139,7 @@ Here is the point the signal-level view misses entirely. The moment a flop's *ou
 2. **The divider straddles two clocks.** The flop that *generates* the clock is timed on the source; the flops that *consume* it are timed on the generated clock. STA has to relate the two, or the very first transfer out of the divider is mistimed. This is exactly why a generated clock is defined *at the divider's Q pin*, the boundary between the two.
 3. **It gets its own tree.** A generated clock rides its own branch of the clock tree with its own insertion delay and skew; CTS must balance it separately, rooted at the divider flop.
 
-The concept to carry away: **generating a clock in RTL is cheap; accounting for it in timing is not.** A divider is one flop and a counter; the generated-clock constraint, the extra tree branch, and the master-to-generated timing arcs are the real cost — and they are why teams prefer to generate a handful of clocks centrally (near the PLL) rather than scatter dividers through the logic. Where clocks actually come from and how they are distributed is [PLL_DLL_and_Clock_Distribution](05_PLL_DLL_and_Clock_Distribution.md); here we only note that *every divider silently signs the design up for another timed clock.*
+The concept to carry away: **generating a clock in RTL is cheap; accounting for it in timing is not.** A divider is one flop and a counter; the generated-clock constraint, the extra tree branch, and the master-to-generated timing arcs are the real cost — and they are why teams prefer to generate a handful of clocks centrally (near the PLL) rather than scatter dividers through the logic. Where clocks actually come from and how they are distributed is [PLL DLL and Clock Distribution](05_PLL_DLL_and_Clock_Distribution.md); here we only note that *every divider silently signs the design up for another timed clock.*
 
 ---
 
@@ -210,7 +208,7 @@ But read the cost, because it is why the trick is used sparingly:
 | **Merges two clocks in a combinational OR** | if the pos- and neg-edge sub-clocks ever transition together (skew between them), the OR emits a sliver — the §1 runt sneaking back in *through the fix*; the halves must be skew-matched to a few ps |
 | **Duty rides on rise/fall matching** | any pull-up/pull-down asymmetry in the OR and following buffers pulls the duty off 50% |
 
-So the honest answer to "how do I get an odd divide with 50% duty" is often **don't**: either tolerate the non-50% duty (usually fine), or generate the clean 50% clock in the **PLL/MMCM**, where a real phase relationship is available ([PLL_DLL_and_Clock_Distribution](05_PLL_DLL_and_Clock_Distribution.md)), rather than bolting a negedge divider and an OR gate onto the clock net. Many FPGA flows discourage the negedge divider for exactly this reason.
+So the honest answer to "how do I get an odd divide with 50% duty" is often **don't**: either tolerate the non-50% duty (usually fine), or generate the clean 50% clock in the **PLL/MMCM**, where a real phase relationship is available ([PLL DLL and Clock Distribution](05_PLL_DLL_and_Clock_Distribution.md)), rather than bolting a negedge divider and an OR gate onto the clock net. Many FPGA flows discourage the negedge divider for exactly this reason.
 
 ---
 
@@ -301,7 +299,7 @@ This is the **divider-vs-PLL knee**, the real decision the numbers force:
 | Time to a new frequency | immediate (next edge) | µs-scale relock |
 | Best for | integer sub-clocks, coarse ratios, non-critical timing | data-path clocks, exact / fine frequencies, jitter-sensitive loads |
 
-The rule the numbers dictate: **use a divider for integer sub-clocks of an already-clean source; reach for a PLL the moment you need a non-integer ratio at data-path quality.** The fractional accumulator is not useless — it is *exactly* the ΣΔ feedback divider inside a fractional-N PLL — but standing alone in the clock net its jitter goes straight to the flops, whereas inside the PLL loop the filter shapes and integrates it away. The full ΣΔ / MASH noise-shaping treatment and the dual-modulus prescaler that implements the feedback divider belong to the generation page: [PLL_DLL_and_Clock_Distribution](05_PLL_DLL_and_Clock_Distribution.md).
+The rule the numbers dictate: **use a divider for integer sub-clocks of an already-clean source; reach for a PLL the moment you need a non-integer ratio at data-path quality.** The fractional accumulator is not useless — it is *exactly* the ΣΔ feedback divider inside a fractional-N PLL — but standing alone in the clock net its jitter goes straight to the flops, whereas inside the PLL loop the filter shapes and integrates it away. The full ΣΔ / MASH noise-shaping treatment and the dual-modulus prescaler that implements the feedback divider belong to the generation page: [PLL DLL and Clock Distribution](05_PLL_DLL_and_Clock_Distribution.md).
 
 ---
 
@@ -330,7 +328,7 @@ State the root cause as a principle, because it generates the entire fix: **you 
 Three ideas, each forced directly by §6.1:
 
 1. **Gate, don't select.** Replace the mux with two ANDs and an OR: `clk_out = (clk_a & en_a) | (clk_b & en_b)`. Switching now means turning one enable off and the other on — and if an enable only ever *changes while its own clock is low*, that AND's output cannot chop a high phase (it is already low), so no runt originates there.
-2. **Re-time each enable onto its own clock.** To guarantee "`en_a` changes only while `clk_a` is low," pass the raw select through a **two-flop synchronizer clocked by `clk_a`** (and the other through one clocked by `clk_b`). This does double duty: it aligns each enable's change to that clock's edges *and* resolves the metastability of sampling the asynchronous `sel` — the same two-FF synchronizer as [Async_Design_and_CDC](06_Async_Design_and_CDC.md). Pinning the enable change into the inactive phase (sampling toward the falling edge) is what keeps the AND quiet.
+2. **Re-time each enable onto its own clock.** To guarantee "`en_a` changes only while `clk_a` is low," pass the raw select through a **two-flop synchronizer clocked by `clk_a`** (and the other through one clocked by `clk_b`). This does double duty: it aligns each enable's change to that clock's edges *and* resolves the metastability of sampling the asynchronous `sel` — the same two-FF synchronizer as [Async Design and CDC](06_Async_Design_and_CDC.md). Pinning the enable change into the inactive phase (sampling toward the falling edge) is what keeps the AND quiet.
 3. **Cross-gate so both enables can never be high at once.** Feed each clock's enable logic the *inverse of the other clock's enable*: `en_a` can arm only while `en_b` is off, and vice-versa. This is a hardware interlock — a mutual exclusion that makes the "both clocks live on the OR" state *unreachable*, so the OR never merges two running clocks.
 
 The emergent behaviour is a **break-before-make** handoff with a deliberate **dead time**:
@@ -435,7 +433,7 @@ These three costs shape how real SoCs sequence a frequency change such as DVFS. 
                  power-mgmt controller (sel)
 ```
 
-Switching fast→slow: (1) glitch-free-switch the CPU onto the ring oscillator (a safe intermediate, always running); (2) with the fast PLL now idle, reprogram and relock it to the new frequency; (3) glitch-free-switch back. The voltage/frequency ordering is fixed by which combination is *safe to occupy*: raising speed, raise **voltage first** then frequency; lowering speed, drop **frequency first** then voltage — because $V_{low}+f_{high}$ is a setup-violating corner and the transition must never pass through it. (DVFS control policy and the $V$–$f$ operating points live in [Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md).)
+Switching fast→slow: (1) glitch-free-switch the CPU onto the ring oscillator (a safe intermediate, always running); (2) with the fast PLL now idle, reprogram and relock it to the new frequency; (3) glitch-free-switch back. The voltage/frequency ordering is fixed by which combination is *safe to occupy*: raising speed, raise **voltage first** then frequency; lowering speed, drop **frequency first** then voltage — because $V_{low}+f_{high}$ is a setup-violating corner and the transition must never pass through it. (DVFS control policy and the $V$–$f$ operating points live in [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md).)
 
 ---
 
@@ -510,11 +508,11 @@ endmodule
 | DVFS frequency step | **Divide / switch** (§7) | changes $f$, not just activity |
 | Skip work on invalid-data cycles | **Gate** | the enable is a per-cycle data-valid condition |
 
-The clean division of labour: **gating removes cycles (activity $\alpha$); division and muxing change the rate ($f$).** Power *policy* — where enables come from, retention, isolating gated or powered-off domains — is developed in [Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md); the point here is only that the ICG cell obeys the same "switch while low" law as everything else on this page. (A related hazard: a clock-mux input from a *powered-off* domain floats and can inject exactly the spurious edges of §1, so such inputs are clamped by isolation cells fed from the always-on supply — a power-intent detail deferred to that same page.)
+The clean division of labour: **gating removes cycles (activity $\alpha$); division and muxing change the rate ($f$).** Power *policy* — where enables come from, retention, isolating gated or powered-off domains — is developed in [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md); the point here is only that the ICG cell obeys the same "switch while low" law as everything else on this page. (A related hazard: a clock-mux input from a *powered-off* domain floats and can inject exactly the spurious edges of §1, so such inputs are clamped by isolation cells fed from the always-on supply — a power-intent detail deferred to that same page.)
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why / where |
 |---|---|---|
@@ -534,10 +532,20 @@ The clean division of labour: **gating removes cycles (activity $\alpha$); divis
 
 ---
 
+## Design check
+
+The select can cut off one pulse or start another midway. Draw the last old edge and first new edge, then check the switching protocol when one source stops.
+
+**Read next**
+
+- [PLL DLL and Clock Distribution](05_PLL_DLL_and_Clock_Distribution.md) (how clean clocks are *generated* and *distributed* — the PLL alternative to dividers)
+- [Async Design and CDC](06_Async_Design_and_CDC.md) (metastability and the two-FF synchronizer this page reuses)
+- [STA](../06_Signoff/01_STA.md) (`create_generated_clock`, min-pulse-width and clock-gating checks that sign off everything here)
+
 ## Cross-references
 
-- **Down the stack (what this is built from):** [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) — the flip-flop and its setup/hold/clk-to-Q (§4.2), metastability (§4.4), *why a combinational clock mux glitches* (§2.3), and the combinational hazards (§8) that §1 turns into the enemy; [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) — the buffer as a band-limited element that may filter *or* pass a runt (§1).
-- **Up / adjacent (what completes or consumes this):** [PLL_DLL_and_Clock_Distribution](05_PLL_DLL_and_Clock_Distribution.md) — where clean clocks are *generated* (the PLL alternative to the dividers of §5) and *distributed*; [Async_Design_and_CDC](06_Async_Design_and_CDC.md) — metastability and the two-FF synchronizer the glitch-free mux reuses (§6); [Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) — clock-gating *policy*, DVFS operating points, and isolation of off domains (§7–§8).
+- **Down the stack (what this is built from):** [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) — the flip-flop and its setup/hold/clk-to-Q (§4.2), metastability (§4.4), *why a combinational clock mux glitches* (§2.3), and the combinational hazards (§8) that §1 turns into the enemy; [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) — the buffer as a band-limited element that may filter *or* pass a runt (§1).
+- **Up / adjacent (what completes or consumes this):** [PLL DLL and Clock Distribution](05_PLL_DLL_and_Clock_Distribution.md) — where clean clocks are *generated* (the PLL alternative to the dividers of §5) and *distributed*; [Async Design and CDC](06_Async_Design_and_CDC.md) — metastability and the two-FF synchronizer the glitch-free mux reuses (§6); [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) — clock-gating *policy*, DVFS operating points, and isolation of off domains (§7–§8).
 - **Signoff:** [STA](../06_Signoff/01_STA.md) — `create_generated_clock` for every divider (§3, STA §10.2), min-pulse-width checks (§1), and clock-gating checks on the ICG enable (§8, STA §15).
 
 ---

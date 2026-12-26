@@ -1,22 +1,16 @@
 # Graphics Processing Unit (GPU) Simulators — GPGPU-Sim and Accel-Sim
 
-> **First-time reader orientation:** A GPU simulator may execute instructions directly or replay a recorded trace, then estimate scheduling, memory traffic, and timing. GPGPU-Sim is an execution-driven research simulator; Accel-Sim adds trace-driven workflows and correlation infrastructure. Neither tool is accurate by name alone—the modeled generation, workload, warm-up, and calibration define credibility.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); neural processing unit (NPU); instruction set architecture (ISA); instructions per cycle (IPC); design-space exploration (DSE);
-> out-of-order (OoO); miss status holding register (MSHR); arithmetic logic unit (ALU); load-store unit (LSU); register file (RF);
-> single instruction, multiple data (SIMD); single instruction, multiple threads (SIMT); static random-access memory (SRAM); dynamic random-access memory (DRAM); high-bandwidth memory (HBM);
-> first in, first out (FIFO); level-one cache (L1); level-two cache (L2); network on chip (NoC); first come, first served (FCFS);
-> dynamic voltage and frequency scaling (DVFS); general matrix multiplication (GEMM); general-purpose computing on graphics processing units (GPGPU); Parallel Thread Execution (PTX); NVIDIA native machine instructions (SASS);
-> program counter (PC); streaming multiprocessor (SM); CUDA binary (cubin); CUDA fat binary (fatbin); NVIDIA binary-instrumentation tool (NVBit); Open Computing Language (OpenCL); comma-separated values (CSV); artificial intelligence (AI); floating point (FP); fused multiply-add (FMA);
-> floating-point operation (FLOP); read after write (RAW); write after write (WAW); initiation interval (II); region of interest (ROI);
-> gigabyte (GB); terabyte (TB); gigahertz (GHz).
+**A trace-driven GPU model reuses a trace after a kernel change. Which predictions become suspect?**
 
-> **Prerequisites:** [GPU simulation methodology](../00_Design_Methodology/03_GPU_Simulation_Methodology_and_Evidence.md) (PTX/SASS boundaries, execution versus trace paths, timing events, measurement, and error budget), [GPU workload and performance methods](../00_Design_Methodology/01_GPU_Workloads_Performance_and_DSE.md) (the GPU roofline/occupancy model these tools make executable).
-> **Hands off to:** [Full-Chip Modeling §3](../../04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) for the performance→power→thermal ladder, [GPU Core Architecture](../01_Core_Architecture/00_Index.md) for the silicon being modeled, and [GPU AI Performance Analysis and Research Methods](../05_AI_Workloads_and_Serving/03_GPU_AI_Performance_Analysis_and_Research_Methods.md) for composing kernel timing into request/SLO studies.
+A GPU simulator may execute instructions directly or replay a recorded trace, then estimate scheduling, memory traffic, and timing. GPGPU-Sim is an execution-driven research simulator; Accel-Sim adds trace-driven workflows and correlation infrastructure. Neither tool is accurate by name alone—the modeled generation, workload, warm-up, and calibration define credibility.
+
+> **Prerequisites** · [GPU simulation methodology](../00_Design_Methodology/03_GPU_Simulation_Methodology_and_Evidence.md) (PTX/SASS boundaries, execution versus trace paths, timing events, measurement, and error budget), [GPU workload and performance methods](../00_Design_Methodology/01_GPU_Workloads_Performance_and_DSE.md) (the GPU roofline/occupancy model these tools make executable).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A GPU number — "1.9 IPC," "achieved 82% of HBM peak," "230 W" — is only as trustworthy as the model that produced it, and GPUs stress the modeling problem harder than CPUs: performance is a *throughput* emergent property of thousands of warps contending for L1/L2/HBM and an on-chip crossbar, not a per-instruction latency ([GPU workload and performance methods](../00_Design_Methodology/01_GPU_Workloads_Performance_and_DSE.md)). This page explains the two open simulators that dominate architecture research — **GPGPU-Sim** (the execution-driven original) and **Accel-Sim** (the modern trace-driven framework that wraps GPGPU-Sim as its timing model) — at the level of *how the model works and how a CUDA kernel becomes an IPC/bandwidth number*, with the validation story that says whether to believe it (Accel-Sim lands within **~15% of real silicon** on cycles).
 
@@ -113,7 +107,7 @@ The heart of both tools is the **SIMT core** (GPGPU-Sim calls it a *shader core*
 - **Execution units.** Separate pipelines — SP/INT (ALU), SFU (transcendental), LD/ST, and **Tensor Cores** (§4) — each with a configured latency and initiation interval. The units and their counts come from a config file (per-GPU).
 - **Writeback** frees scoreboard entries and wakes dependent warps.
 
-**The point of this model is the same as an OoO core model's ([OoO_Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md)): throughput is set by whichever structure saturates first** — not enough eligible warps (low occupancy)? scheduler starved on scoreboard stalls? operand-collector bank conflicts? execution-unit initiation-interval limited? The simulator tells you *which*, which is the whole reason to run it over a roofline estimate.
+**The point of this model is the same as an OoO core model's ([OoO Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md)): throughput is set by whichever structure saturates first** — not enough eligible warps (low occupancy)? scheduler starved on scoreboard stalls? operand-collector bank conflicts? execution-unit initiation-interval limited? The simulator tells you *which*, which is the whole reason to run it over a roofline estimate.
 
 **What the per-GPU config file actually is — grounding the abstract "config."** Every structure above is a knob in a flat parameter file; a *named GPU configuration* (Accel-Sim ships e.g. `SM7_QV100` for Volta, `SM75_RTX2060` for Turing) is a curated set of these values. This is the "config" that §6.3's `run_simulations.py` selects, and it is what §8 warns is *not itself validation*. A schematic excerpt — flag names real, values illustrative:
 
@@ -148,7 +142,7 @@ $$\mathcal R \;=\; \big\{\,w\in\mathcal W \;:\; \text{scoreboard}(w)=\text{clear
 
 where $\mathcal R$ = issue-eligible warps and $\text{policy}$ is **GTO** (greedy-then-oldest: keep issuing $w^\star$ from the previous cycle until it stalls, then take the oldest ready warp) or **LRR** (loose round-robin: rotate). The two policies are not cosmetic: GTO preserves a single warp's L1/row-buffer locality (fewer cache/DRAM-row conflicts) at the cost of clustering that warp's misses, while LRR spreads issue evenly; the model reproduces the measured few-percent IPC gap between them because it schedules event-by-event, not from a closed form. If $\mathcal R=\varnothing$ the **issue slot goes idle for that cycle** — and that single idle-slot event is where every latency-hiding number is born.
 
-Three per-instruction accountings turn one issued warp-instruction into memory/compute events, each the executable form of a [GPU_Architecture](../01_Core_Architecture/01_GPU_Architecture.md) derivation:
+Three per-instruction accountings turn one issued warp-instruction into memory/compute events, each the executable form of a [GPU Architecture](../01_Core_Architecture/01_GPU_Architecture.md) derivation:
 
 - **Divergence → active-mask serialization.** On a branch that splits the warp, the SIMT stack ([GPU_Architecture §3](../01_Core_Architecture/01_GPU_Architecture.md)) makes the model issue the taken arm under its reduced mask and *then* the not-taken arm under the complementary mask — two issue slots for one source branch. The model tallies active lanes per issued instruction and reports $\eta_{\text{SIMT}}=\overline{\text{active}}/32$; because it bills *one full issue slot per masked instruction*, a balanced if-else of arms $\ell_T,\ell_N$ costs $\ell_T+\ell_N$ issued slots to deliver $\max(\ell_T,\ell_N)$-worth of MIMD work — the $\eta=\tfrac12$ of [GPU_Architecture §3](../01_Core_Architecture/01_GPU_Architecture.md), *measured*, not assumed.
 - **Coalescing → transaction count.** At an LD/ST the model reads the warp's 32 active byte addresses (from the SASS trace or the functional pass) and emits the distinct-sector count $N_{\text{txn}}=\big|\{\lfloor a_i/G\rfloor\}\big|$ ([GPU_Architecture §6](../01_Core_Architecture/01_GPU_Architecture.md)) as separate cache-access events — this is §3's coalescer, and it is what makes achieved bandwidth an output.
@@ -200,8 +194,8 @@ Memory is where GPU performance is usually won or lost, and where the "achieved 
 
 - **Coalescer.** A warp's 32 per-lane addresses are merged into the fewest memory transactions. GPGPU-Sim (GT200 era) coalesces at half-warp granularity; **Accel-Sim models a sub-warp, sectored coalescer on 32-byte sectors**, matching the sector structure reverse-engineered on Pascal/Volta/Turing. A perfectly coalesced access touches one line; a scattered one explodes into many transactions — the model counts the *post-coalescer* access count, which is what actually hits the caches.
 - **L1 / L2.** Both sectored (32 B sectors within 128 B lines) with MSHRs bounding outstanding misses. Accel-Sim adds an **adaptive, streaming L1** and an **IPOLY-hashed L2** that scatters addresses across L2 slices to avoid *partition camping* (a few hot slices serializing traffic) — the GPU cousin of the DRAM bank-hashing in [DRAM_Simulators §5](../../04_SoC_and_Chiplet_Architecture/06_Simulation/01_DRAM_Simulators.md). Write-back + write-allocate with sub-sector write merging to conserve DRAM bandwidth.
-- **Interconnect.** GPGPU-Sim routes SM↔L2-slice traffic through **BookSim** (a detailed virtual-channel NoC simulator; separate request/response networks to avoid protocol deadlock); Accel-Sim uses a configurable crossbar with set flit size and bandwidth. **This is the contention layer** — the shared resource where two SMs' memory streams serialize (the [Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) theory, in-package).
-- **DRAM (GDDR/HBM).** A cycle-level GDDR/HBM controller with row buffers, Joint Electron Device Engineering Council (JEDEC)-style timing, and first in, first out (FIFO) or first-ready, first-come, first-served (FR-FCFS) scheduling — the same kind of model as the [DRAM_Simulators](../../04_SoC_and_Chiplet_Architecture/06_Simulation/01_DRAM_Simulators.md) page, just wider and hotter. Achieved HBM bandwidth is an *output* of this stack.
+- **Interconnect.** GPGPU-Sim routes SM↔L2-slice traffic through **BookSim** (a detailed virtual-channel NoC simulator; separate request/response networks to avoid protocol deadlock); Accel-Sim uses a configurable crossbar with set flit size and bandwidth. **This is the contention layer** — the shared resource where two SMs' memory streams serialize (the [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) theory, in-package).
+- **DRAM (GDDR/HBM).** A cycle-level GDDR/HBM controller with row buffers, Joint Electron Device Engineering Council (JEDEC)-style timing, and first in, first out (FIFO) or first-ready, first-come, first-served (FR-FCFS) scheduling — the same kind of model as the [DRAM Simulators](../../04_SoC_and_Chiplet_Architecture/06_Simulation/01_DRAM_Simulators.md) page, just wider and hotter. Achieved HBM bandwidth is an *output* of this stack.
 
 The queueing intuition from [GPU simulation methodology](../00_Design_Methodology/03_GPU_Simulation_Methodology_and_Evidence.md) applies at every one of these shared resources: latency stays flat until utilization nears saturation, then climbs as $\sim 1/(1-\rho)$. **Accel-Sim's tuning of this layer is exactly what closed the accuracy gap** — it reaches ~82% of theoretical HBM bandwidth and ~85% of L1 bandwidth on microbenchmarks, versus GPGPU-Sim 3.x's ~62% and ~33%, because the older coalescer/cache/interconnect models under-delivered bytes.
 
@@ -495,7 +489,13 @@ Then use differential tests: infinite-cache versus finite-cache, zero-latency ve
 
 ---
 
-## Numbers to memorize
+## What a GPU trace can predict
+
+A trace-driven model replays observed dynamic instructions, masks and addresses. A scheduler selects eligible warps and reserves pipelines. A memory model returns responses that clear dependencies. A trace fixes behavior that might itself depend on timing.
+
+**Try it.** Compare two cache latencies on one trace and inspect eligible warps. Then consider a spin loop whose trip count changes with response time. Regenerate the trace or use execution-driven simulation before drawing a conclusion about that loop.
+
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -521,10 +521,67 @@ Then use differential tests: infinite-cache versus finite-cache, zero-latency ve
 
 ---
 
+## Design check
+
+Regenerate the trace if instructions, control flow or addresses change. A fixed trace can compare compatible hardware choices while missing software feedback.
+
+**Read next**
+
+- [Full-Chip Modeling §3](../../04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) for the performance→power→thermal ladder
+- [GPU Core Architecture](../01_Core_Architecture/00_Index.md) for the silicon being modeled, and [GPU AI Performance Analysis and Research Methods](../05_AI_Workloads_and_Serving/03_GPU_AI_Performance_Analysis_and_Research_Methods.md) for composing kernel timing into request/SLO studies
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| ALU | arithmetic logic unit |
+| CPU | central processing unit |
+| CSV | comma-separated values |
+| cubin | CUDA binary |
+| DRAM | dynamic random-access memory |
+| DSE | design-space exploration |
+| DVFS | dynamic voltage and frequency scaling |
+| fatbin | CUDA fat binary |
+| FCFS | first come, first served |
+| FIFO | first in, first out |
+| FLOP | floating-point operation |
+| FMA | fused multiply-add |
+| FP | floating point |
+| GB | gigabyte |
+| GEMM | general matrix multiplication |
+| GHz | gigahertz |
+| GPGPU | general-purpose computing on graphics processing units |
+| HBM | high-bandwidth memory |
+| II | initiation interval |
+| IPC | instructions per cycle |
+| ISA | instruction set architecture |
+| L1 | level-one cache |
+| L2 | level-two cache |
+| LSU | load-store unit |
+| MSHR | miss status holding register |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| NVBit | NVIDIA binary-instrumentation tool |
+| OoO | out-of-order |
+| OpenCL | Open Computing Language |
+| PC | program counter |
+| PTX | Parallel Thread Execution |
+| RAW | read after write |
+| RF | register file |
+| ROI | region of interest |
+| SASS | NVIDIA native machine instructions |
+| SIMD | single instruction, multiple data |
+| SIMT | single instruction, multiple threads |
+| SM | streaming multiprocessor |
+| SRAM | static random-access memory |
+| TB | terabyte |
+| WAW | write after write |
+
 ## Cross-references
 
-- **The hardware this simulates:** [GPU_Architecture](../01_Core_Architecture/01_GPU_Architecture.md) — the page derives what this one makes *executable*: Little's-law latency-hiding and the fill factor $\phi$ ([§1, §7](../01_Core_Architecture/01_GPU_Architecture.md) → §2.2 here), SIMT divergence efficiency $\eta_{\text{SIMT}}$ ([§3](../01_Core_Architecture/01_GPU_Architecture.md) → §2.1, and the reconvergence-stack state machine that *produces* it, §2.3), the coalescer and sectored access $N_{\text{txn}},\varepsilon$ ([§6](../01_Core_Architecture/01_GPU_Architecture.md) → §2.1, §3), and the below-roof $\phi\cdot\min(\eta_{\text{SIMT}}\pi,\varepsilon\beta I)$ occupancy/roofline model ([§7](../01_Core_Architecture/01_GPU_Architecture.md)).
-- **Down the stack:** [DRAM_Simulators](../../04_SoC_and_Chiplet_Architecture/06_Simulation/01_DRAM_Simulators.md) (the GDDR/HBM tier behind the GPU memory system — same model, wider), [Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (the SM↔L2 interconnect/BookSim contention layer), [OoO_Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (the "which structure saturates first" framing, borrowed for warps).
+- **The hardware this simulates:** [GPU Architecture](../01_Core_Architecture/01_GPU_Architecture.md) — the page derives what this one makes *executable*: Little's-law latency-hiding and the fill factor $\phi$ ([§1, §7](../01_Core_Architecture/01_GPU_Architecture.md) → §2.2 here), SIMT divergence efficiency $\eta_{\text{SIMT}}$ ([§3](../01_Core_Architecture/01_GPU_Architecture.md) → §2.1, and the reconvergence-stack state machine that *produces* it, §2.3), the coalescer and sectored access $N_{\text{txn}},\varepsilon$ ([§6](../01_Core_Architecture/01_GPU_Architecture.md) → §2.1, §3), and the below-roof $\phi\cdot\min(\eta_{\text{SIMT}}\pi,\varepsilon\beta I)$ occupancy/roofline model ([§7](../01_Core_Architecture/01_GPU_Architecture.md)).
+- **Down the stack:** [DRAM Simulators](../../04_SoC_and_Chiplet_Architecture/06_Simulation/01_DRAM_Simulators.md) (the GDDR/HBM tier behind the GPU memory system — same model, wider), [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (the SM↔L2 interconnect/BookSim contention layer), [OoO Execution](../../01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (the "which structure saturates first" framing, borrowed for warps).
 - **Up the stack:** [GPU simulation methodology](../00_Design_Methodology/03_GPU_Simulation_Methodology_and_Evidence.md) defines the CUDA/SASS input boundaries, event semantics, metrics, and error budget this page instantiates; [GPU workload and performance methods](../00_Design_Methodology/01_GPU_Workloads_Performance_and_DSE.md) supplies the GPU roofline/occupancy models; [NPU simulators](../../03_NPU_Architecture/04_Simulation/01_Accelerator_and_NPU_Simulators.md) cover the operator-level accelerator analogue; [Full-Chip Modeling](../../04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) composes GPU performance→power→thermal behavior; [Root Index](../../../Index.md).
 - **AI execution and serving:** [AI Workloads and Serving](../05_AI_Workloads_and_Serving/00_Index.md) supplies the operator, inference-pipeline, and service-level workload context whose kernels this simulator can model.
 

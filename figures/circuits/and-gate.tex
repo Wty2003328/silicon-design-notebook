@@ -1,0 +1,10 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.9,transform shape]
+  \node[and port] (g) at (0,0) {};
+  \draw (g.in 1) -- ++(-0.8,0) node[left] {$A$};
+  \draw (g.in 2) -- ++(-0.8,0) node[left] {$B$};
+  \draw (g.out) -- ++(0.8,0) node[right] {$Y$};
+\end{circuitikz}
+\end{document}

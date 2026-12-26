@@ -1,0 +1,25 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.82,transform shape]
+  \draw (-0.8,3.6) node[left]{$V_{DD}$} -- (7.8,3.6);
+  % weak first-pass device
+  \draw (1.4,3.6) node[pmos,anchor=S](W){};
+  \draw (W.G) -- ++(-0.7,0) node[left]{$EN_1$};
+  \draw (W.D) -- (1.4,1.6);
+  \node[font=\small,anchor=west] at (1.6,3.23) {$W/40$};
+  % strong device
+  \draw (6.3,3.6) node[pmos,anchor=S](S){};
+  \draw (S.G) -- ++(-0.7,0) node[left]{$EN_2$};
+  \draw (S.D) -- (6.3,1.6);
+  \node[font=\small,anchor=west] at (6.8,2.9) {$W_2 = W$};
+  % virtual rail
+  \draw (0.4,1.6) -- (7.6,1.6);
+  \draw (1.4,1.6) node[circ]{};
+  \draw (6.3,1.6) node[circ]{};
+  \node[anchor=south east] at (3.9,1.7) {$VV_{DD}$};
+  % load and decap
+  \draw (6.3,1.6) node[circ]{} to[I=$I_{blk}$] (6.3,-0.5) node[ground]{};
+  \draw (7.4,1.6) node[circ]{} to[C=$C_{virt}$] (7.4,-0.5) node[ground]{};
+\end{circuitikz}
+\end{document}

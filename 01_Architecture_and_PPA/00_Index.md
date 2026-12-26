@@ -1,14 +1,10 @@
 # Architecture and Power, Performance, and Area (PPA) — Chip-Architecture Books
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); system on chip (SoC); register-transfer level (RTL);
-> single instruction, multiple threads (SIMT); high-bandwidth memory (HBM); double data rate (DDR); network on chip (NoC); Advanced Microcontroller Bus Architecture (AMBA);
-> tera operations per second (TOPS); input/output (I/O).
+[Course](../Start_Here_Learning_Path.md) · [How the tools work](../Tool_Theory.md) · [Lab](../lab/README.md)
 
-Architecture and AI-stack co-design turn software needs into hardware structure, executable work, runtime policy, and an operable service. The material is organized by the kind of chip being designed—not by detached subsystem names or a shared-method book. It contains **93 substantive chapters in 34 focused subdomains**.
+Start with one workload. Choose a CPU, GPU, NPU or SoC implementation, predict the bottleneck and identify the counters that could disprove your prediction.
 
-Every research claim should follow the notebook-wide [Research-Depth and Evidence Standard](../Research_Depth_and_Evidence_Standard.md): define terminology and boundaries, derive the mechanism and assumptions, connect it to measurable evidence, validate intermediate observables, and state failure conditions and open questions. Its implementation-reconstruction contract additionally requires enough state, interface, sizing, policy, invariant, physical, verification, and bring-up detail to derive an original block specification without copying code.
-
-> **New to computer architecture?** Choose the processor/system you want to understand and begin with its architecture-owned methodology: [CPU](01_CPU_Architecture/00_Design_Methodology/00_Index.md), [GPU](02_GPU_Architecture/00_Design_Methodology/00_Index.md), [NPU](03_NPU_Architecture/00_Design_Methodology/00_Index.md), or [SoC/chiplet](04_SoC_and_Chiplet_Architecture/00_Design_Methodology/00_Index.md). Each introduces terminology through that architecture's own workloads, structures, PPA constraints, and simulator flow.
+The four books contain 106 technical chapters in 34 subdomains. Begin with [CPU](01_CPU_Architecture/00_Index.md), [GPU](02_GPU_Architecture/00_Index.md), [NPU](03_NPU_Architecture/00_Index.md) or [SoC and chiplet](04_SoC_and_Chiplet_Architecture/00_Index.md) design.
 
 ## Ownership rule
 

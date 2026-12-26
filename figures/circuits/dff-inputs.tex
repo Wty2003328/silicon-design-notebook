@@ -1,0 +1,33 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.82,transform shape]
+  \tikzset{ff/.style={draw,minimum width=1.5cm,minimum height=0.9cm,align=center},logic/.style={draw,rounded corners,minimum width=2.9cm,minimum height=0.9cm,align=center}}
+  \node[ff] (FD) at (6.2,2.7) {DFF};
+  \draw[->] (-0.5,2.7) node[left]{$D$} -- (FD);
+  \draw[->] (FD) -- ++(1.7,0) coordinate (QD) node[right]{$Q$};
+
+  \node[xor port] (XT) at (3.1,0.9) {};
+  \node[ff] (FT) at (6.2,0.9) {DFF};
+  \draw (XT.in 1) -- ++(-1.0,0) node[left]{$T$};
+  \draw[->] (XT.out) -- (FT);
+  \draw[->] (FT) -- ++(1.7,0) coordinate (QT) node[circ]{} node[right]{$Q$};
+  \draw (QT) -- ++(0,-0.65) -| (XT.in 2);
+
+  \node[logic] (LJ) at (3.1,-0.9) {$D=J\overline Q+\overline KQ$};
+  \node[ff] (FJ) at (6.2,-0.9) {DFF};
+  \draw[->] (-0.5,-0.65) node[left]{$J$} -- (1.65,-0.65);
+  \draw[->] (-0.5,-1.15) node[left]{$K$} -- (1.65,-1.15);
+  \draw[->] (LJ) -- (FJ);
+  \draw[->] (FJ) -- ++(1.7,0) coordinate (QJ) node[circ]{} node[right]{$Q$};
+  \draw (QJ) -- ++(0,-0.85) -| (LJ.south);
+
+  \node[logic] (LS) at (3.1,-2.8) {$D=S+\overline RQ$};
+  \node[ff] (FS) at (6.2,-2.8) {DFF};
+  \draw[->] (-0.5,-2.55) node[left]{$S$} -- (1.65,-2.55);
+  \draw[->] (-0.5,-3.05) node[left]{$R$} -- (1.65,-3.05);
+  \draw[->] (LS) -- (FS);
+  \draw[->] (FS) -- ++(1.7,0) coordinate (QS) node[circ]{} node[right]{$Q$};
+  \draw (QS) -- ++(0,-0.85) -| (LS.south) ;
+\end{circuitikz}
+\end{document}

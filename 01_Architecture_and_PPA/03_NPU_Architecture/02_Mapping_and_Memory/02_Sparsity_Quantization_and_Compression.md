@@ -1,17 +1,16 @@
 # Sparsity, Quantization, and Compression — When Fewer Bits Become Hardware Work
 
-> **First-time reader orientation:** Sparsity means some represented values are zero; quantization represents values with fewer or different numeric levels; compression stores data in a smaller encoded form. Hardware benefits only if skipped arithmetic and reduced movement exceed metadata, decoding, imbalance, conversion, and accuracy costs. The chapter derives that break-even boundary rather than assuming zeros are free.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** neural processing unit (NPU); register file (RF); static random-access memory (SRAM); high-bandwidth memory (HBM); error-correcting code (ECC);
-> network on chip (NoC); direct memory access (DMA); processing element (PE); multiply-accumulate (MAC); artificial intelligence (AI);
-> floating point (FP); tera operations per second (TOPS); 8-bit integer (INT8); control and status register (CSR).
+**A format omits half the weights. Can its stored size still exceed the dense size?**
 
-> **Prerequisites:** [Systolic, Spatial, and Vector Dataflows](../01_Compute_Dataflows/02_Systolic_Spatial_and_Vector_Dataflows.md), [Tensor Tiling and Data Movement](01_Tensor_Tiling_and_Data_Movement.md), and [Floating Point](../../../00_Fundamentals/04_Floating_Point.md).
-> **Hands off to:** model/compiler calibration and verification, compressed memory/NoC formats, and precision-configurable compute. This page owns their architectural contract and overheads.
+Sparsity means some represented values are zero; quantization represents values with fewer or different numeric levels; compression stores data in a smaller encoded form. Hardware benefits only if skipped arithmetic and reduced movement exceed metadata, decoding, imbalance, conversion, and accuracy costs. The chapter derives that break-even boundary rather than assuming zeros are free.
+
+> **Prerequisites** · [Systolic, Spatial, and Vector Dataflows](../01_Compute_Dataflows/02_Systolic_Spatial_and_Vector_Dataflows.md), [Tensor Tiling and Data Movement](01_Tensor_Tiling_and_Data_Movement.md), and [Floating Point](../../../00_Fundamentals/04_Floating_Point.md).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Narrow values and zeros can reduce multiplier area/energy, storage, and bandwidth. They do not produce speedup automatically. Hardware must encode metadata, unpack values, align operands, balance irregular work, size accumulators, and preserve model quality.
 
@@ -340,7 +339,7 @@ Counters:
 - compression ratio at HBM/SRAM/NoC levels;
 - task-quality metric tied to configuration.
 
-## 13. Numbers to remember
+## 13. Estimates and design rules
 
 - Quantization requires scale, zero-point/format, rounding, saturation, and accumulator semantics.
 - Narrow operands still need wide accumulation proportional to reduction length.
@@ -460,6 +459,31 @@ $$
 - **Per-channel can still win.** If a tensor's range is already narrow (well-behaved activations), a single per-channel scale (§1) captures it with even less overhead than a per-32 block; MX's advantage shows up specifically with localized outliers and wide intra-tensor range, as in large-language-model activations. MXFP4's 25% relative step also makes it a weight/tolerant-tensor format, not a universal one.
 
 The block scale is decoded per group in the requantization pipeline of §10; the accumulator-width rule of §2 still applies to the wide sum before requantization; and SR belongs to the training path of §11.
+
+## Design check
+
+Yes. For eight-bit weights and a 16-bit index per nonzero, half density costs 12 bits per original position before headers.
+
+**Read next** · model/compiler calibration and verification, compressed memory/NoC formats, and precision-configurable compute. This page owns their architectural contract and overheads.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| CSR | control and status register |
+| DMA | direct memory access |
+| ECC | error-correcting code |
+| FP | floating point |
+| HBM | high-bandwidth memory |
+| INT8 | 8-bit integer |
+| MAC | multiply-accumulate |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| PE | processing element |
+| RF | register file |
+| SRAM | static random-access memory |
+| TOPS | tera operations per second |
 
 ## Cross-references
 

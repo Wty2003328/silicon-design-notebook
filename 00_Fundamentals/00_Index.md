@@ -1,6 +1,10 @@
 # 00 · Fundamentals — from device behavior to executable models
 
-This folder builds the smallest mechanisms used everywhere else in the notebook. It does not assume that a term is already familiar: a first occurrence introduces the full name, the contract, and the reason the mechanism exists. Read in numeric order for the complete construction path; follow the focused routes below when returning for one design task.
+[Course](../Start_Here_Learning_Path.md) · [How the tools work](../Tool_Theory.md) · [Lab](../lab/README.md)
+
+Follow a charge into a logic gate, then a register. Build arithmetic and memory from that state. Check the approximations against a circuit solver before using them in a system model.
+
+Read §§2–4 of the first chapter, then §4 of Logic Building Blocks. The table below gives the longer construction sequence.
 
 ```mermaid
 flowchart TD
@@ -58,19 +62,8 @@ If a section gives only a taxonomy or a final block diagram, treat it as incompl
 - **Build a signal-processing or quantized-AI datapath:** Adders §§1–8 → Arithmetic RTL Q-format/saturation/rounding → DSP §§1–5 → DSP §§8–9 → DSP §11. This route goes from carry structures through word-length engineering to filter architectures, iterative function evaluation, and neural-network quantization.
 - **Build or evaluate a simulator:** SystemC §§1–6 → each architecture folder's simulation methodology. Keep host execution speed, target simulated time, fidelity, and derived architectural metrics separate.
 
-## Diagram notation in this Obsidian vault
+## How to read a diagram
 
-The vault uses more than one notation because one renderer cannot express circuit topology, event timing, and causal architecture equally well. The complete authoring rules and render test are in [Diagram Authoring Standard](../Diagram_Authoring_Standard.md).
-
-| Question the figure answers | Notation | Reading rule |
-|---|---|---|
-| Which gates, transistors, or datapath blocks are wired together? | TikZJax with CircuiTikZ (`tikz` fence) | symbols are components; lines are wires; junctions and feedback paths are electrically meaningful |
-| On which cycle/delta/phase does a value change? | WaveDrom (`wavedrom` fence) | rows share a time axis; labels identify values or protocol phases; analog behavior is only qualitative |
-| Why does one mechanism lead to another, or which component owns a step? | Mermaid (`mermaid` fence) | arrows mean causality, dependency, state transition, or transaction direction—not an electrical net unless explicitly stated |
-| What happens if values are changed interactively? | optional CircuitJS lab | the lab supplements, but never replaces, the equations, trace, and expected result in the note |
-
-TikZJax, Mermaid Zoom, and WaveDrom are vault dependencies. A page should still teach correctly if a renderer is temporarily disabled: every figure needs adjacent prose stating its contract, one trace, and the important failure or tradeoff.
-
----
+A dot marks a wire junction. Signal rows share a time axis. A flowchart arrow describes dependency or transfer. Use the [figure check](../Diagram_Authoring_Standard.md) if a picture is missing.
 
 [Root Index](../Index.md) · [Start Here](../Start_Here_Learning_Path.md) · [Flow Overview](../Chip_Design_Flow_Overview.md) · next ➡ [01 · Architecture and PPA](../01_Architecture_and_PPA/00_Index.md)

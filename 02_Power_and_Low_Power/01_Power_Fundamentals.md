@@ -1,11 +1,14 @@
 # Power Fundamentals — Where a Chip's Power Goes, and the Levers That Move It
 
-> **Prerequisites:** [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) — this page *assumes* its §4 (the transistor-level derivation of the three powers and the energy–delay knee), §1.3 (subthreshold conduction and the 60 mV/dec wall), §13 (the leakage family), and §4.5 (Dennard). We take those results as given and reason one level up, at the chip/budget scale.
-> **Hands off to:** [Block Activity and Power](02_Block_Activity_and_Power.md) (per-block/per-mode modeling), [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (partitioning power, voltage, clock, and reset domains), [Power Reduction Techniques](04_Power_Reduction_Techniques.md) (the mechanisms that spend these levers), [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) (encoding the architecture), [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (measuring it), [Power Gating, Retention and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) (the circuit that cuts the leakage term of §4), [Runtime Power Management and AVFS](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (the controller that walks the V/f curve of §3 at run time).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**At 1 GHz, 0.8 V and 10 fF, what is the switching power for one rising transition every four clocks?**
+
+> **Prerequisites** · [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) — this page *assumes* its §4 (the transistor-level derivation of the three powers and the energy–delay knee), §1.3 (subthreshold conduction and the 60 mV/dec wall), §13 (the leakage family), and §4.5 (Dennard). We take those results as given and reason one level up, at the chip/budget scale.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A modern chip is not compute-limited or area-limited — it is **power-limited, from three directions at once**: you can only pull so many watts off a die (thermal), push so much current through the package and grid (delivery), and draw so much energy from a battery or a datacenter budget (energy). Every one of those is a hard ceiling, and every architectural decision — a wider core, a bigger cache, a higher clock, a second thread — is really a decision about how to *spend a fixed power/energy budget*. That is what "the power wall" means as an engineering statement: since roughly 2005, power, not transistors, has been the scarce resource.
 
@@ -18,7 +21,7 @@ The transistor-level questions — *why* switching a node costs $\tfrac12 CV^2$,
 
 A warning about notation before we start. The symbol $\alpha$ is unfortunately standard for **two different things** in this field: the **activity factor** (§2.1) and the **velocity-saturation exponent** of the alpha-power delay model (§3.1). Both appear on this page because both appear in every paper and every tool manual. Activity is dimensionless and lies in $[0,1]$; the delay exponent is a fixed constant $\approx1.3$. Where confusion is possible the text names which one it means.
 
-The organising idea is that all of power reduces to **one equation with a small number of knobs**, and every technique in the rest of the track is an attack on one term of it. Understand which term each knob moves, and the whole low-power flow becomes derivable rather than memorised.
+The organising idea is that all of power reduces to **one equation with a few knobs**, and every technique in the rest of the track is an attack on one term of it. Understand which term each knob moves, and the whole low-power flow becomes derivable rather than memorised.
 
 ---
 
@@ -45,13 +48,13 @@ $$
 I_{avg}=\frac{P}{V_{DD}}=\frac{250\ \text{W}}{0.80\ \text{V}}=\mathbf{312\ A}
 $$
 
-Three consequences fall straight out of that one division. First, **bump and grid sizing**: a controlled-collapse-chip-connection (C4) bump is electromigration-limited to roughly 200–400 mA, so the core rail alone needs $312/0.25\approx\mathbf{1250}$ power bumps — which is why the bump map, not the signal count, often sets package pitch ([IC_Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md)). Second, **$IR$ budget**: holding droop to 5 % of 0.80 V = 40 mV across 312 A means the entire path from package to the farthest transistor must present under $40\,\text{mV}/312\,\text{A}=128\ \mu\Omega$, which is why power planning spends whole upper metal layers on a grid ([Floorplanning_and_Power_Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md)). Third, **$di/dt$**: releasing clock gates across all cores at once can slew a 100 A step in ~10 ns, i.e. $10^{10}$ A/s, and across just 10 pH of effective package-plus-grid loop inductance that is
+Three consequences fall straight out of that one division. First, **bump and grid sizing**: a controlled-collapse-chip-connection (C4) bump is electromigration-limited to roughly 200–400 mA, so the core rail alone needs $312/0.25\approx\mathbf{1250}$ power bumps — which is why the bump map, not the signal count, often sets package pitch ([IC Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md)). Second, **$IR$ budget**: holding droop to 5 % of 0.80 V = 40 mV across 312 A means the entire path from package to the farthest transistor must present under $40\,\text{mV}/312\,\text{A}=128\ \mu\Omega$, which is why power planning spends whole upper metal layers on a grid ([Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md)). Third, **$di/dt$**: releasing clock gates across all cores at once can slew a 100 A step in ~10 ns, i.e. $10^{10}$ A/s, and across just 10 pH of effective package-plus-grid loop inductance that is
 
 $$
 \Delta V = L\frac{di}{dt} = 10\ \text{pH}\times10^{10}\ \text{A/s} = \mathbf{100\ mV}
 $$
 
-— 12.5 % of the rail from inductance alone, before any resistive term. That droop is why sudden wake-ups are *rate-limited* rather than instantaneous. The impedance model that turns this into a target $Z(f)$ curve, the decoupling-capacitor sizing that flattens it, and the droop→delay sensitivity (a 50 mV droop from 0.9 V costs **≈5.8 %** delay by the same alpha-power model this page uses in §3.1) belong to [Power_Analysis_and_Signoff](06_Power_Analysis_and_Signoff.md); the staged wake-up that keeps $di/dt$ inside the envelope belongs to [Power_Gating_and_Wake_Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md).
+— 12.5 % of the rail from inductance alone, before any resistive term. That droop is why sudden wake-ups are *rate-limited* rather than instantaneous. The impedance model that turns this into a target $Z(f)$ curve, the decoupling-capacitor sizing that flattens it, and the droop→delay sensitivity (a 50 mV droop from 0.9 V costs **≈5.8 %** delay by the same alpha-power model this page uses in §3.1) belong to [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md); the staged wake-up that keeps $di/dt$ inside the envelope belongs to [Power Gating and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md).
 
 **Energy — a battery / TCO (total cost of ownership) ceiling.** For anything mobile the currency is **energy per task** (joules to decode a frame, run an inference), because that sets battery life; for a datacenter it is energy per useful op, because that sets the electricity bill and the cooling opex that often exceeds it. Crucially, energy is the *time-integral* of power, so it is moved by different knobs than instantaneous power — a slower, lower-voltage design can burn *more* time but *less* energy (§3).
 
@@ -93,7 +96,7 @@ where $\alpha$ = **activity factor**, $C$ = total switched capacitance (gate + w
 | **Datapath nets under uncorrelated data** | 0.15–0.35 | low-order bits of an adder or multiplier approach a coin flip per cycle |
 | A **clock** net | 1.0 | one full charge/discharge every cycle, by construction |
 
-Quoting "$\alpha\approx0.2$" without saying *which* population is the single most common way a power estimate goes wrong by 2× before any tool has run. How these are actually measured — vectored simulation, vectorless propagation, and the toggle-count formats behind them — is [Block_Activity_and_Power](02_Block_Activity_and_Power.md)'s subject.
+Quoting "$\alpha\approx0.2$" without saying *which* population is the single most common way a power estimate goes wrong by 2× before any tool has run. How these are actually measured — vectored simulation, vectorless propagation, and the toggle-count formats behind them — is [Block Activity and Power](02_Block_Activity_and_Power.md)'s subject.
 
 ```mermaid
 %%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
@@ -129,9 +132,9 @@ The abstract $\alpha C V_{DD}^2 f$ hides a very uneven distribution across a chi
 
 **The clock is the single largest dynamic consumer — because its activity factor is pinned at $\alpha=1$.** Two figures circulate and they measure different things: the **clock network itself** (buffers, clock wire, and the flop clock-pin capacitance it drives) is **20–35 %** of block dynamic power, while **clock-related power** — that network *plus* the internal clock inverters inside every flip-flop — is **35–50 %**. Quote whichever you mean; most disagreements about "how big is the clock" are this distinction going unstated ([Clock Tree Synthesis §11](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md)). Every other node toggles a fraction of cycles; the clock toggles *every* cycle, by definition, and it fans out to every flip-flop in the design through a heavily buffered, high-capacitance H-tree. Nothing else in the chip has both maximal activity and maximal fan-out. This is precisely why **clock gating is the first and highest-leverage dynamic technique** (§6): it drives the clock's local $\alpha$ to zero wherever a block is idle, attacking the biggest term directly.
 
-**Everything else is set by real activity, and some of that activity is waste.** Random control logic runs at $\alpha\approx0.05$–0.15 and datapath nets at 0.15–0.35, but a chunk of that switching is **glitch power** — spurious transitions when unbalanced path delays make a node toggle several times before settling. Stated consistently as a **fraction of total dynamic power**, glitch is **20–40 % in unoptimized arithmetic/datapath-heavy blocks** (ripple structures, unbalanced multiplier trees, where a single input change ripples through many different arrival times), **5–15 % in typical mixed control-plus-datapath logic**, and **under 10 % after path balancing and operand isolation**. Glitch is "activity you computed but did not want," and it is attacked by path balancing, retiming, and pipelining (the measurement and the optimization both live in [Block_Activity_and_Power](02_Block_Activity_and_Power.md)). Memory contributes **access energy** — charging long, high-capacitance bitlines and wordlines on every read/write, often the dominant per-op cost in SRAM (static random-access memory)-heavy or register-file-heavy blocks — plus a large *leakage* term from the array (§4). Interconnect is a growing share as wires stop scaling ([CMOS §8.4](../00_Fundamentals/01_CMOS_Fundamentals.md)): long buses and NoC (network-on-chip) links move real charge over real distance.
+**Everything else is set by real activity, and some of that activity is waste.** Random control logic runs at $\alpha\approx0.05$–0.15 and datapath nets at 0.15–0.35, but a chunk of that switching is **glitch power** — spurious transitions when unbalanced path delays make a node toggle several times before settling. Stated consistently as a **fraction of total dynamic power**, glitch is **20–40 % in unoptimized arithmetic/datapath-heavy blocks** (ripple structures, unbalanced multiplier trees, where a single input change ripples through many different arrival times), **5–15 % in typical mixed control-plus-datapath logic**, and **under 10 % after path balancing and operand isolation**. Glitch is "activity you computed but did not want," and it is attacked by path balancing, retiming, and pipelining (the measurement and the optimization both live in [Block Activity and Power](02_Block_Activity_and_Power.md)). Memory contributes **access energy** — charging long, high-capacitance bitlines and wordlines on every read/write, often the dominant per-op cost in SRAM (static random-access memory)-heavy or register-file-heavy blocks — plus a large *leakage* term from the array (§4). Interconnect is a growing share as wires stop scaling ([CMOS §8.4](../00_Fundamentals/01_CMOS_Fundamentals.md)): long buses and NoC (network-on-chip) links move real charge over real distance.
 
-The energy-per-op spread across these is enormous and drives architecture directly: a 64-bit integer add is ~0.1–1 pJ, a floating-point FMA (fused multiply-add) a few pJ, an 8 KB SRAM read tens of pJ, and a **DRAM (dynamic random-access memory) access ~100× a compute op** (Horowitz's ISSCC-2014 framing). When a data movement costs 100× the arithmetic it feeds, the efficient architecture is the one that *moves data least* — which is the entire thesis behind register files, cache hierarchies, and the local-SRAM dataflow of accelerators ([NPU_Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md)).
+The energy-per-op spread across these is enormous and drives architecture directly: a 64-bit integer add is ~0.1–1 pJ, a floating-point FMA (fused multiply-add) a few pJ, an 8 KB SRAM read tens of pJ, and a **DRAM (dynamic random-access memory) access ~100× a compute op** (Horowitz's ISSCC-2014 framing). When a data movement costs 100× the arithmetic it feeds, the efficient architecture is the one that *moves data least* — which is the entire thesis behind register files, cache hierarchies, and the local-SRAM dataflow of accelerators ([NPU Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md)).
 
 ### 2.3 A clock-tree budget, computed rather than quoted
 
@@ -192,55 +195,25 @@ $$
 Both canonical figures fall out, in band, from four capacitances and an enable rate: **29 % for the tree proper, 42 % including the flop-internal clock**. Three further readings are worth extracting:
 
 1. **Clock gating saved $194.5-126=68.5$ mW, 35 % of the block's dynamic power**, for the cost of ~1,250 integrated clock-gating cells. No other single technique on this page moves that much for that little.
-2. **The always-on trunk (23.6 mW) is now 64 % of the remaining tree power.** Leaf-level gating cannot touch it, which is exactly why coarse-grained clock-domain shutdown and full power gating exist above it ([Power_Reduction_Techniques](04_Power_Reduction_Techniques.md), [Power_Gating_and_Wake_Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md)).
+2. **The always-on trunk (23.6 mW) is now 64 % of the remaining tree power.** Leaf-level gating cannot touch it, which is exactly why coarse-grained clock-domain shutdown and full power gating exist above it ([Power Reduction Techniques](04_Power_Reduction_Techniques.md), [Power Gating and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md)).
 3. **The flop-internal clock is 31 % of clock-related power and is invisible in a clock-tree report**, because it lives inside the cell model. That is the whole reason the canon insists on two figures with the denominator named.
 
 The gate itself must be glitch-free, and that requirement is cycle-accurate, so it is worth seeing on a waveform:
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",        "wave": "p........" },
-  { "name": "enable",     "wave": "0.1..0...", "node": "..a..b..." },
-  { "name": "en_latched", "wave": "0..1..0..", "node": "...c..d.." },
-  { "name": "gclk",       "wave": "0..p..0.." },
-  { "name": "FF clk pin", "wave": "0..p..0.." }
- ],
- "edge": ["a~>c enable sampled on the low phase", "b~>d released on the low phase"],
- "head": {"text": "integrated clock gating: the enable is latched transparent-low, so gclk never chops a pulse"}
-}
-```
+![integrated clock gating: the enable is latched transparent-low, so gclk never chops a pulse](../figures/timing/071-power-fundamentals.svg)
 
-The contract of the waveform is that `gclk` contains only *whole* clock pulses. Trace the hazard it prevents: if `enable` were ANDed with `clk` directly and rose mid-high-phase, `gclk` would emit a runt pulse — a clock edge too narrow to meet the flop's minimum pulse width, which either fails to capture or captures metastably. Latching the enable on the **low phase** means it can only change while `clk` is low, so every `gclk` pulse is full width. The cost is the latch: an integrated clock-gating cell (ICG) is a transparent-low latch of ~8–12 transistors plus an AND plus a scan/test override, roughly **16–24 transistors, about 1–1.5× the area of a D flip-flop** — not a trivial cell, which is why gating granularity is an engineering choice (worked in Problem 2). The technique itself, its RTL inference rules, and its test implications belong to [Power_Reduction_Techniques](04_Power_Reduction_Techniques.md).
+integrated clock gating: the enable is latched transparent-low, so gclk never chops a pulse
+
+- `a~>c` enable sampled on the low phase
+- `b~>d` released on the low phase
+
+The contract of the waveform is that `gclk` contains only *whole* clock pulses. Trace the hazard it prevents: if `enable` were ANDed with `clk` directly and rose mid-high-phase, `gclk` would emit a runt pulse — a clock edge too narrow to meet the flop's minimum pulse width, which either fails to capture or captures metastably. Latching the enable on the **low phase** means it can only change while `clk` is low, so every `gclk` pulse is full width. The cost is the latch: an integrated clock-gating cell (ICG) is a transparent-low latch of ~8–12 transistors plus an AND plus a scan/test override, roughly **16–24 transistors, about 1–1.5× the area of a D flip-flop** — not a trivial cell, which is why gating granularity is an engineering choice (worked in Problem 2). The technique itself, its RTL inference rules, and its test implications belong to [Power Reduction Techniques](04_Power_Reduction_Techniques.md).
 
 ### 2.4 Short-circuit power, derived — and why `max_transition` exists
 
 The middle term of the master equation is usually dismissed in one parenthetical ("5–10 % of dynamic, ignore it"), which is unsatisfying for two reasons: the reader has no way to check the 5–10 %, and the term is the physical reason a synthesis constraint they *will* meet exists. So derive it.
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.95,transform shape]
-  \draw (0,3.0) node[vcc]{$V_{DD}$}
-        (0,2.4) node[pmos,anchor=S](P){}
-        (P.S) -- (0,3.0)
-        (P.D) -- (0,1.5) coordinate(Y)
-        (0,0.6) node[nmos,anchor=S,yscale=-1](N){}
-        (N.D) -- (Y)
-        (N.S) -- (0,0) node[ground]{};
-  \draw (P.G) -- (-1.2,2.4)
-        (N.G) -- (-1.2,0.6)
-        (-1.2,0.6) -- (-1.2,2.4)
-        (-1.2,1.5) -- (-2.3,1.5) node[left,align=right]{$V_{in}$\\ramp of\\length $\tau$};
-  \draw (Y) -- (1.1,1.5) node[right]{$V_{out}$};
-  \draw[red,very thick,->] (0,2.95) -- (0,2.45);
-  \draw[red,very thick,->] (0,0.55) -- (0,0.05);
-  \node[right,red] at (0.12,2.75) {$I_{sc}$};
-  \node[right,red] at (0.12,0.28) {$I_{sc}$};
-  \node[right,align=left] at (0.7,2.4) {conducts while\\$V_{in}<V_{DD}-|V_{thp}|$};
-  \node[right,align=left] at (0.7,0.6) {conducts while\\$V_{in}>V_{thn}$};
-\end{circuitikz}
-\end{document}
-```
+![A ramp can momentarily turn on both devices](../figures/circuits/short-circuit.png)
 
 The figure's contract: during a *finite* input ramp there is a window in which **both** the pull-up and the pull-down satisfy their conduction conditions, and a current flows from $V_{DD}$ to ground that never reaches the load. Trace an input rising from 0 to $V_{DD}=0.75$ V with $V_{thn}=|V_{thp}|=0.25$ V. Below 0.25 V only the PMOS conducts; above 0.50 V only the NMOS conducts; between them — a window $V_{DD}-2V_{th}=0.25$ V wide, i.e. one third of the ramp — both are on. That window is the whole phenomenon, and the figure already tells you the trade-off: the window's *width in volts* is fixed by the thresholds, but the *time* spent in it is set by how fast the input moves.
 
@@ -298,9 +271,9 @@ against $P_{sw}=C_LV_{DD}^2f=1.5\ \text{fF}\times0.5625\times1.5\ \text{GHz}=1{,
 | 160 ps | 200 nW | 15.8 % |
 | 320 ps (violating) | 400 nW | 31.6 % |
 
-**This table is why `set_max_transition` exists.** A synthesis and signoff constraint that caps every net's slew ([Constraints_SDC](../04_Synthesis/02_Constraints_SDC.md)) is usually explained by *delay* accuracy — a cell characterized over a slew range gives nonsense outside it ([Standard_Cell_Libraries](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md)) — and by noise immunity. The power argument is independent and equally hard: **the short-circuit fraction is proportional to slew, so a design that meets a 80 ps `max_transition` keeps $P_{sc}$ near 8 %, and a design with a long tail of 300 ps nets is burning ~30 % of those cells' switching power on current that never charges anything.** The canonical "5–10 % of dynamic" is not a law of nature; it is a statement about a design that met its transition constraint.
+**This table is why `set_max_transition` exists.** A synthesis and signoff constraint that caps every net's slew ([Constraints SDC](../04_Synthesis/02_Constraints_SDC.md)) is usually explained by *delay* accuracy — a cell characterized over a slew range gives nonsense outside it ([Standard Cell Libraries](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md)) — and by noise immunity. The power argument is independent and equally hard: **the short-circuit fraction is proportional to slew, so a design that meets a 80 ps `max_transition` keeps $P_{sc}$ near 8 %, and a design with a long tail of 300 ps nets is burning ~30 % of those cells' switching power on current that never charges anything.** The canonical "5–10 % of dynamic" is not a law of nature; it is a statement about a design that met its transition constraint.
 
-Two practical footnotes. First, planning models often **fold $P_{sc}$ into an effective capacitance**, $C_{eff}=C_L(1+k)$ with $k\approx0.05$–0.10, so a two-term equation can be used in spreadsheets; that is legitimate as long as it is stated, because it hides the slew dependence just derived. Second, the derivation assumed no load, which is why it is a worst case; characterized `.lib` internal-power tables capture the loaded reality per cell per slew, and that is what a real power tool integrates ([Power_Analysis_and_Signoff](06_Power_Analysis_and_Signoff.md)).
+Two practical footnotes. First, planning models often **fold $P_{sc}$ into an effective capacitance**, $C_{eff}=C_L(1+k)$ with $k\approx0.05$–0.10, so a two-term equation can be used in spreadsheets; that is legitimate as long as it is stated, because it hides the slew dependence just derived. Second, the derivation assumed no load, which is why it is a worst case; characterized `.lib` internal-power tables capture the loaded reality per cell per slew, and that is what a real power tool integrates ([Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md)).
 
 ### 2.5 The dynamic ↔ leakage crossover
 
@@ -508,7 +481,7 @@ Now read the columns against each other, because they disagree:
 - **EDP is nearly a tie between M and P** (0.664 vs 0.667), which is the honest answer at $k=1$: at one-to-one weighting, buying delay with energy at that rate is a wash.
 - **$ED^2$ picks M, and ranks P *worst of the three* — below even S.** For a server whose SLA (service-level agreement) is expressed in latency percentiles and whose throughput scales with clock, P's 67 % latency regression is not compensated by 2.5× the energy efficiency. The datacenter is also right.
 
-Same three designs, same physics, four defensible rankings, and the *only* thing that selects among them is stating $k$ — that is, stating how the product converts seconds into joules. This is the reason a power spec that says only "must be under 2 W" is an incomplete spec: it does not say what the watts are being spent to achieve. The runtime side of this — governors that move $k$ implicitly by choosing operating points per workload phase — is [Runtime_Power_Management_and_AVFS](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md); the architectural exploration that generates candidates like S/M/P is [SoC/chiplet DSE](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md).
+Same three designs, same physics, four defensible rankings, and the *only* thing that selects among them is stating $k$ — that is, stating how the product converts seconds into joules. This is the reason a power spec that says only "must be under 2 W" is an incomplete spec: it does not say what the watts are being spent to achieve. The runtime side of this — governors that move $k$ implicitly by choosing operating points per workload phase — is [Runtime Power Management and AVFS](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md); the architectural exploration that generates candidates like S/M/P is [SoC/chiplet DSE](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md).
 
 ---
 
@@ -614,7 +587,7 @@ $$
 G=\theta_{JA}\cdot\frac{dP_{leak}}{dT}
 $$
 
-and the system is stable only for $G<1$; any injected power raises the junction temperature not by $\theta_{JA}$ but by $\theta_{JA}/(1-G)$. Take a part dissipating 20 W of leakage at 85 °C with $\theta_{JA}=0.5$ °C/W: $dP_{leak}/dT=20\times0.058=1.16$ W/°C, so $G=0.5\times1.16=0.58$ — stable, but with a thermal gain of $1/(1-0.58)=2.4\times$, meaning every extra watt of dynamic power heats the junction 2.4× more than the datasheet $\theta_{JA}$ suggests. Push $\theta_{JA}$ above $1/1.16=0.86$ °C/W — a fan failure, a dried-out thermal interface, a blocked vent — and $G>1$: thermal runaway, which in practice means the part destroys itself in seconds unless a thermal sensor throttles it first. **This is why thermal throttling is a safety mechanism and not a performance feature**, and why the policy that implements it is treated as a control loop with stability requirements ([Runtime_Power_Management_and_AVFS](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md)); the sensors, the thermal model and the signoff corners are [Power_Analysis_and_Signoff](06_Power_Analysis_and_Signoff.md).
+and the system is stable only for $G<1$; any injected power raises the junction temperature not by $\theta_{JA}$ but by $\theta_{JA}/(1-G)$. Take a part dissipating 20 W of leakage at 85 °C with $\theta_{JA}=0.5$ °C/W: $dP_{leak}/dT=20\times0.058=1.16$ W/°C, so $G=0.5\times1.16=0.58$ — stable, but with a thermal gain of $1/(1-0.58)=2.4\times$, meaning every extra watt of dynamic power heats the junction 2.4× more than the datasheet $\theta_{JA}$ suggests. Push $\theta_{JA}$ above $1/1.16=0.86$ °C/W — a fan failure, a dried-out thermal interface, a blocked vent — and $G>1$: thermal runaway, which in practice means the part destroys itself in seconds unless a thermal sensor throttles it first. **This is why thermal throttling is a safety mechanism and not a performance feature**, and why the policy that implements it is treated as a control loop with stability requirements ([Runtime Power Management and AVFS](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md)); the sensors, the thermal model and the signoff corners are [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md).
 
 ### 4.3 The leakage family: four mechanisms, not one
 
@@ -655,11 +628,11 @@ So on a planar node an *off* device sitting at full drain bias leaks an order of
 
 **2 — Gate leakage ($I_{gate}$), the mechanism that was solved.** Carriers tunnel *through* the gate dielectric — direct tunneling for oxides under ~3 nm — giving a current from channel and overlap regions to the gate. Bias dependence: exponential in the oxide field, so exponential in $V_{GS}$; and, decisively, **exponential in the physical oxide thickness**, roughly a factor of 10 for every 0.2–0.3 nm removed. Temperature dependence: essentially none, because tunneling is not a thermally activated process — which makes gate leakage the one family member that does *not* double every 10 °C, and therefore the one that dominates cold-corner standby measurements.
 
-At 90 and 65 nm with $\text{SiO}_2$ at 1.2–1.4 nm, gate leakage reached 20–30 % of total leakage and was extrapolated to *exceed* subthreshold at 45 nm — a genuine end-of-scaling projection. The repair was **HKMG (high-κ metal gate)**, introduced by Intel at 45 nm in 2007: replace $\text{SiO}_2$ ($\kappa=3.9$) with a hafnium-based dielectric ($\kappa\approx20$–25). Because gate control depends on capacitance and capacitance depends on $\kappa/t$, the same **EOT (equivalent oxide thickness)** can be achieved with a physical film ~2.5–3× thicker. Tunneling being exponential in *physical* thickness, gate leakage fell by **one to two orders of magnitude at constant EOT**. This is the cleanest example in the whole field of a materials change bought purely to break an exponential, and it is why gate leakage stopped being a headline term after 45 nm — see [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md). One property survives: gate leakage flows when $V_{GS}$ is *high*, i.e. in devices that are ON, so unlike subthreshold it is not helped by stacking, by input-vector choice, or by raising $V_{th}$. Only cutting the rail removes it.
+At 90 and 65 nm with $\text{SiO}_2$ at 1.2–1.4 nm, gate leakage reached 20–30 % of total leakage and was extrapolated to *exceed* subthreshold at 45 nm — a genuine end-of-scaling projection. The repair was **HKMG (high-κ metal gate)**, introduced by Intel at 45 nm in 2007: replace $\text{SiO}_2$ ($\kappa=3.9$) with a hafnium-based dielectric ($\kappa\approx20$–25). Because gate control depends on capacitance and capacitance depends on $\kappa/t$, the same **EOT (equivalent oxide thickness)** can be achieved with a physical film ~2.5–3× thicker. Tunneling being exponential in *physical* thickness, gate leakage fell by **one to two orders of magnitude at constant EOT**. This is the cleanest example in the whole field of a materials change bought purely to break an exponential, and it is why gate leakage stopped being a headline term after 45 nm — see [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md). One property survives: gate leakage flows when $V_{GS}$ is *high*, i.e. in devices that are ON, so unlike subthreshold it is not helped by stacking, by input-vector choice, or by raising $V_{th}$. Only cutting the rail removes it.
 
 **3 — Junction and band-to-band tunneling (BTBT) leakage.** Every source and drain forms a reverse-biased p-n junction with the body, and reverse-biased junctions pass current two ways. The ordinary reverse saturation current is small but scales with $n_i^2$ and therefore roughly doubles every 8–10 °C. The part that matters at modern nodes is **band-to-band tunneling**: halo and pocket implants make both sides of the junction heavily doped, so the depletion region is thin and the field across it exceeds $10^6$ V/cm, and valence-band electrons on the p side tunnel directly into conduction-band states on the n side. Bias dependence: grows steeply (exponentially in the field) with **reverse bias**, i.e. with $V_{DD}$ and with any applied body bias. Temperature dependence: weak for the tunneling part. Dominant: under deep reverse body bias, and in high-retention structures like DRAM cells where a junction has to hold charge for milliseconds.
 
-**4 — GIDL (gate-induced drain leakage), the term that limits body biasing.** This is the mechanism [Power_Reduction_Techniques](04_Power_Reduction_Techniques.md) leans on when it says deep reverse body bias eventually stops helping, so it is worth building properly rather than naming.
+**4 — GIDL (gate-induced drain leakage), the term that limits body biasing.** This is the mechanism [Power Reduction Techniques](04_Power_Reduction_Techniques.md) leans on when it says deep reverse body bias eventually stops helping, so it is worth building properly rather than naming.
 
 Consider the gate–drain *overlap* region: the sliver of n+ drain that sits directly under the gate. In an off device the gate is at 0 V and the drain is at $V_{DD}$, so the oxide in that sliver sees a potential difference $V_{DG}=V_D-V_G$ with the *gate negative relative to the drain*. That polarity is exactly wrong for an n-type surface: it pushes the n+ drain surface into **deep depletion**. As $V_{DG}$ grows the bands at that surface bend further, and once the band bending exceeds the silicon band gap ($E_g=1.12$ eV, i.e. roughly $V_{DG}\gtrsim1.2$ V for typical dielectrics) the valence band at the surface rises above the conduction band a short distance away — and electrons **tunnel band-to-band within the drain itself**. The electrons are swept into the drain; the holes are swept into the body. The net effect is a **drain-to-body current in a device whose channel is fully off**, with the standard field-driven form
 
@@ -688,27 +661,7 @@ Four consequences follow, and they are all load-bearing somewhere in this notebo
 
 DIBL was introduced above as a defect. It is also, uniquely, a mechanism you can exploit — and the resulting technique underpins sleep-transistor design, high-$V_t$ stack forcing, and standby input-vector control. Because three different pages need it, it gets derived once, here.
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=0.95,transform shape]
-  \draw (0,3.4) node[vcc]{$V_{DD}$} -- (0,2.8);
-  \path (0,2.8) node[nmos,anchor=D](M0){};
-  \draw (M0.G) -- ++(-0.9,0) node[left]{$0$};
-  \draw (M0.S) -- (0,0.2) node[ground]{};
-  \node[align=center] at (0,-1.0) {one off device\\$V_{DS}=V_{DD}$\\leaks $I_{off}$};
-  \draw (5,3.4) node[vcc]{$V_{DD}$} -- (5,2.8);
-  \path (5,2.8) node[nmos,anchor=D](M2){};
-  \draw (M2.G) -- ++(-0.9,0) node[left]{$0$};
-  \draw (M2.S) -- ++(0,-0.25) coordinate(VM);
-  \path (VM) node[nmos,anchor=D](M1){};
-  \draw (M1.G) -- ++(-0.9,0) node[left]{$0$};
-  \draw (M1.S) -- (5,0.2) node[ground]{};
-  \draw (VM) -- ++(1.2,0) node[right,align=left]{$V_M$: floats up\\to 20--100 mV};
-  \node[align=center] at (5,-1.0) {two off devices in series\\leaks $I_{off}/2$ to $I_{off}/10$};
-\end{circuitikz}
-\end{document}
-```
+![Stacked off devices raise the intermediate source potential](../figures/circuits/stack-leakage.png)
 
 The figure's contract: both circuits have every gate at 0 V and $V_{DD}$ across the whole string, so both are "fully off," and a naive model — leakage is a per-device constant — predicts the stack leaks the same as the single device, or perhaps half of it from the series resistance. Trace the intermediate node instead. Nothing holds $V_M$ anywhere; it floats to whatever voltage makes the two devices pass the same current. It settles at a small positive value, and that small positive value does three things to the *upper* device at once:
 
@@ -754,19 +707,19 @@ $$
 
 **Where the result gets spent.** Four places, and they are all just this derivation applied:
 
-- **Natural stacks in ordinary logic.** A 2-input NAND has two series NMOS. With both inputs at 0 it is a stack; with one input at 1 it is a single off device. **The same cell leaks 2–10× differently depending on its input state** — which is why gate-level leakage analysis must weight cells by *state probability* and not merely count them ([Block_Activity_and_Power](02_Block_Activity_and_Power.md), [Power_Analysis_and_Signoff](06_Power_Analysis_and_Signoff.md)).
+- **Natural stacks in ordinary logic.** A 2-input NAND has two series NMOS. With both inputs at 0 it is a stack; with one input at 1 it is a single off device. **The same cell leaks 2–10× differently depending on its input state** — which is why gate-level leakage analysis must weight cells by *state probability* and not merely count them ([Block Activity and Power](02_Block_Activity_and_Power.md), [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md)).
 - **Input-vector control for standby.** If leakage is state-dependent, some input vector minimizes it. Searching for a good vector and driving it during sleep buys typically **10–30 % of block leakage** for the cost of the scan/force logic that applies it — the cheapest leakage technique that does not touch the rail.
-- **Sleep transistors.** A header or footer in series with the block's own off devices creates a stack the block did not have. Part of the reason power gating outperforms the sleep transistor's own $I_{off}$ is this multiplication — the mechanism is stated here so [Power_Gating_and_Wake_Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) can size the switch without re-deriving it.
+- **Sleep transistors.** A header or footer in series with the block's own off devices creates a stack the block did not have. Part of the reason power gating outperforms the sleep transistor's own $I_{off}$ is this multiplication — the mechanism is stated here so [Power Gating and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) can size the switch without re-deriving it.
 - **Stack forcing.** Deliberately replacing a single wide device with two series devices on paths with slack: leakage down 2–10×, on-current roughly halved so delay up 20–40 %, area up. It competes with the HVT swap of §4.5 and generally loses on the same paths, but it stacks *with* it.
 
 ### 4.5 Multi-$V_t$, body bias, and the standby budget
 
-The architectural response to the triangle of §4.1 is to **not pick one $V_{th}$**. Standard-cell libraries ship in **multi-$V_t$ flavours — LVT (low-$V_t$: fast, leaky), SVT (standard-$V_t$), HVT (high-$V_t$: slow, low-leak)**, often with an ULVT (ultra-low-$V_t$) tier as well — and synthesis places them cell-by-cell: LVT only on the few timing-critical paths, HVT on the vast majority that have timing slack. The economics were computed in §4.1: a ~50 mV step is **3–5× in leakage** and **15–20 % in delay**, so on any path with more than 20 % slack the swap is free money and on any path with less it is a timing violation. A typical converged mix is roughly 60 % HVT / 28 % SVT / 10 % LVT / 1–3 % ULVT, and because the exponent runs the other way for the fast cells, **that ~11 % of LVT+ULVT cells carries 65–75 % of the block's total leakage** — which is why leakage recovery ECOs hunt the fast cells specifically. **Body biasing** reaches the same knob electrically (reverse bias raises $V_{th}$ to save standby leakage; forward bias lowers it for a speed burst), bounded above by the GIDL/BTBT U-curve of §4.3 and bounded in relevance by FinFET/GAA, where the body is nearly isolated so the knob barely connects — a real generational trade-off documented in [Power_Reduction_Techniques](04_Power_Reduction_Techniques.md).
+The architectural response to the triangle of §4.1 is to **not pick one $V_{th}$**. Standard-cell libraries ship in **multi-$V_t$ flavours — LVT (low-$V_t$: fast, leaky), SVT (standard-$V_t$), HVT (high-$V_t$: slow, low-leak)**, often with an ULVT (ultra-low-$V_t$) tier as well — and synthesis places them cell-by-cell: LVT only on the few timing-critical paths, HVT on the vast majority that have timing slack. The economics were computed in §4.1: a ~50 mV step is **3–5× in leakage** and **15–20 % in delay**, so on any path with more than 20 % slack the swap is free money and on any path with less it is a timing violation. A typical converged mix is roughly 60 % HVT / 28 % SVT / 10 % LVT / 1–3 % ULVT, and because the exponent runs the other way for the fast cells, **that ~11 % of LVT+ULVT cells carries 65–75 % of the block's total leakage** — which is why leakage recovery ECOs hunt the fast cells specifically. **Body biasing** reaches the same knob electrically (reverse bias raises $V_{th}$ to save standby leakage; forward bias lowers it for a speed burst), bounded above by the GIDL/BTBT U-curve of §4.3 and bounded in relevance by FinFET/GAA, where the body is nearly isolated so the knob barely connects — a real generational trade-off documented in [Power Reduction Techniques](04_Power_Reduction_Techniques.md).
 
 Two budget facts make leakage a first-class worry rather than a footnote:
 
 - **Temperature: leakage doubles every 10 °C**, derived in §4.2. A block leaking 10 mW at 25 °C leaks **64×** that — 640 mW — at 85 °C, against a dynamic term that barely moved. This forces leakage signoff at the **hot corner** and couples directly into the thermal-runaway loop of §1 and §4.2.
-- **Standby is all leakage.** When activity → 0 the only current left is $I_{leak}$, so idle/sleep battery life is a pure leakage number. Clock gating does nothing for it (the rail is still up); only **power gating** — inserting header/footer sleep transistors to cut the rail — removes it, at the cost of state loss (hence retention flops) and wake-up latency, all of which is [Power_Gating_and_Wake_Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md)'s subject. The leakage of an *always-on* domain is an irreducible budget line, which is why those domains are kept tiny and HVT.
+- **Standby is all leakage.** When activity → 0 the only current left is $I_{leak}$, so idle/sleep battery life is a pure leakage number. Clock gating does nothing for it (the rail is still up); only **power gating** — inserting header/footer sleep transistors to cut the rail — removes it, at the cost of state loss (hence retention flops) and wake-up latency, all of which is [Power Gating and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md)'s subject. The leakage of an *always-on* domain is an irreducible budget line, which is why those domains are kept tiny and HVT.
 
 ---
 
@@ -826,13 +779,13 @@ Stating both cleanly:
 | **Utilization ratio** | sum of all heterogeneous blocks' datasheet peaks ÷ ceiling | 4–10× → 30–50 W of "peaks" | deliberate over-provisioning of specialized accelerators |
 | **Dim silicon** | blocks that *do* run, but below nominal $V/f$ or at low duty cycle | most of the die, most of the time | DVFS and duty-cycling as the practical response |
 
-The two quantities compose rather than compete: the dark-silicon result says you may light roughly half a homogeneous die, and the response of the industry was to stop building homogeneous dies — to spend the transistors that cannot all be powered on *specialized* units that each do one job at 10–100× the energy efficiency of a general core, accept that most are idle, and power only the ones a task needs. That is why "dark silicon" and "heterogeneous SoC" are two descriptions of the same decision. It is also why the notebook's floorplans are forests of power-gated, DVFS-managed, near-threshold-capable blocks rather than one big uniform core — the physics of §3–§4 dictating the floorplan, and the domain partitioning that implements it living in [Low_Power_Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md).
+The two quantities compose rather than compete: the dark-silicon result says you may light roughly half a homogeneous die, and the response of the industry was to stop building homogeneous dies — to spend the transistors that cannot all be powered on *specialized* units that each do one job at 10–100× the energy efficiency of a general core, accept that most are idle, and power only the ones a task needs. That is why "dark silicon" and "heterogeneous SoC" are two descriptions of the same decision. It is also why the notebook's floorplans are forests of power-gated, DVFS-managed, near-threshold-capable blocks rather than one big uniform core — the physics of §3–§4 dictating the floorplan, and the domain partitioning that implements it living in [Low Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md).
 
 ---
 
 ## 6. The reduction map: four levers, and what each attacks
 
-Every power-reduction technique in existence is an attack on one term of the master equation, and the discipline is matching the technique to the term — clock gating does nothing for leakage; power gating does nothing for a busy block's dynamic; DVFS touches both but is bounded by latency and margin. For the map below the equation is written in its **two-term planning form**, $P_{total}\approx\alpha C_{eff}V_{DD}^2f+V_{DD}I_{leak}$, in which the short-circuit term of §2.4 has been folded into an effective capacitance $C_{eff}=C(1+k)$, $k\approx0.05$–0.10. That folding is legitimate here because no lever in the table attacks $P_{sc}$ *directly* — the lever that does is the transition constraint of §2.4, which is a synthesis constraint rather than a power technique. Wherever the short-circuit term is being reasoned about rather than budgeted, use the three-term form of §2.1. This table is the map from lever to term; the *how* (flow, UPF — unified power format, corner cases) is [Power_Reduction_Techniques](04_Power_Reduction_Techniques.md).
+Every power-reduction technique in existence is an attack on one term of the master equation, and the discipline is matching the technique to the term — clock gating does nothing for leakage; power gating does nothing for a busy block's dynamic; DVFS touches both but is bounded by latency and margin. For the map below the equation is written in its **two-term planning form**, $P_{total}\approx\alpha C_{eff}V_{DD}^2f+V_{DD}I_{leak}$, in which the short-circuit term of §2.4 has been folded into an effective capacitance $C_{eff}=C(1+k)$, $k\approx0.05$–0.10. That folding is legitimate here because no lever in the table attacks $P_{sc}$ *directly* — the lever that does is the transition constraint of §2.4, which is a synthesis constraint rather than a power technique. Wherever the short-circuit term is being reasoned about rather than budgeted, use the three-term form of §2.1. This table is the map from lever to term; the *how* (flow, UPF — unified power format, corner cases) is [Power Reduction Techniques](04_Power_Reduction_Techniques.md).
 
 The map has a natural tree shape — the master equation, its four levers (one per multiplicand, plus leakage), and the technique that spends each — with the mechanism and cost/bound detail in the table just below:
 
@@ -868,7 +821,7 @@ The framework for a new design falls straight out of the taxonomy: attribute pow
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -951,7 +904,7 @@ $$
 
 **(b)** With $p_{idle}=0.70$: $N_{min}=2.5/(2.9\times0.70)=\mathbf{1.23}$ flops. Gating a *pair* of flops already pays. With a much busier block, $p_{idle}=0.05$: $N_{min}=2.5/(2.9\times0.05)=\mathbf{17.2}$ flops — still well below the usual granularity. Sanity-check the block total: 40,000/32 = 1,250 ICGs $\times$ 2.5 fF = 3.1 pF of always-on capacitance = 2.6 mW, against the 68.5 mW gross saving computed in §2.3, so the **net saving is 65.9 mW** and the overhead is 3.9 % of the benefit.
 
-**(c)** Not power. Three other costs set the granularity: **area** (1,250 ICGs at ~1–1.5× a flop each is a few percent of the flop area, and at $N=2$ it would be 20,000 ICGs, i.e. half again as many sequential cells as flops); **clock tree quality** (every ICG is a new branch point with its own insertion delay, and 20,000 unbalanced branches wreck skew — see [Clock_Tree_Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md)); and **enable routing plus test** (each ICG needs its enable routed to it and a scan-enable override, so ATPG — automatic test pattern generation — and the whole test mode must be aware of it). The power argument says "gate everything"; the physical and test arguments say "gate in groups of 32–64," and the latter wins.
+**(c)** Not power. Three other costs set the granularity: **area** (1,250 ICGs at ~1–1.5× a flop each is a few percent of the flop area, and at $N=2$ it would be 20,000 ICGs, i.e. half again as many sequential cells as flops); **clock tree quality** (every ICG is a new branch point with its own insertion delay, and 20,000 unbalanced branches wreck skew — see [Clock Tree Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md)); and **enable routing plus test** (each ICG needs its enable routed to it and a scan-enable override, so ATPG — automatic test pattern generation — and the whole test mode must be aware of it). The power argument says "gate everything"; the physical and test arguments say "gate in groups of 32–64," and the latter wins.
 
 **3 — Leakage at temperature, and is the part thermally stable?**
 
@@ -1017,13 +970,27 @@ $$
 
 ---
 
+## Design check
+
+Counting charge events gives 0.25 × 10 fF × 0.8² × 1 GHz = 1.6 µW. Count both directions only if you also adjust the energy convention.
+
+**Read next**
+
+- [Block Activity and Power](02_Block_Activity_and_Power.md) (per-block/per-mode modeling)
+- [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (partitioning power, voltage, clock, and reset domains)
+- [Power Reduction Techniques](04_Power_Reduction_Techniques.md) (the mechanisms that spend these levers)
+- [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) (encoding the architecture)
+- [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (measuring it)
+- [Power Gating, Retention and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) (the circuit that cuts the leakage term of §4)
+- [Runtime Power Management and AVFS](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (the controller that walks the V/f curve of §3 at run time)
+
 ## Cross-references
 
-- **Down the stack (the physics this page assumes):** [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) — §4 derives the three powers and the energy–delay/MEP knee at the transistor level, §1.3 the subthreshold current and 60 mV/dec wall, §13 the leakage family this page rebuilds mechanism-by-mechanism in §4.3, §4.5 Dennard scaling and its end, §8 FinFET/GAA and backside power delivery, §3.2 the noise-margin floor that bounds $V_{DD}$. [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) for HKMG and the fin/nanosheet electrostatics behind §4.1's body factor; [IC_Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md) for the bump and $\theta_{JA}$ numbers §1 and §4.2 use.
+- **Down the stack (the physics this page assumes):** [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) — §4 derives the three powers and the energy–delay/MEP knee at the transistor level, §1.3 the subthreshold current and 60 mV/dec wall, §13 the leakage family this page rebuilds mechanism-by-mechanism in §4.3, §4.5 Dennard scaling and its end, §8 FinFET/GAA and backside power delivery, §3.2 the noise-margin floor that bounds $V_{DD}$. [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) for HKMG and the fin/nanosheet electrostatics behind §4.1's body factor; [IC Packaging](../07_Manufacturing_and_Bringup/02_IC_Packaging.md) for the bump and $\theta_{JA}$ numbers §1 and §4.2 use.
 - **Up the stack (what spends these levers):** [Block Activity and Power](02_Block_Activity_and_Power.md) (per-block/per-mode activity, glitch measurement, and the state probabilities §4.4 shows leakage needs), [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (choosing power/voltage/clock/reset domains from those modes — the practical answer to §5.2's dark silicon), [Power Reduction Techniques](04_Power_Reduction_Techniques.md) (clock gating, multi-$V_t$, body bias, encoding — the *how* of §6, and the page whose reverse-body-bias limit §4.3 supplies the mechanism for), [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) (encoding domains, states, retention, and isolation), [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (measuring average/peak/IR/thermal against the §1 ceilings, and the PDN impedance model §1 deliberately does not duplicate), [Power Gating, Retention and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) (the switch that removes the §4 leakage term, sized with the stack effect of §4.4), [Runtime Power Management and AVFS](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md) (the controller that walks the §3 V/f curve and closes the §4.2 thermal loop).
-- **Sideways (where these numbers are enforced):** [Constraints_SDC](../04_Synthesis/02_Constraints_SDC.md) and [Standard_Cell_Libraries](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (`max_transition`, the constraint §2.4 gives a power justification for, and the `.lib` internal-power tables that model it), [Clock_Tree_Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) (the tree whose capacitance §2.3 budgets), [Floorplanning_and_Power_Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) (the grid that carries §1's 312 A), [STA](../06_Signoff/01_STA.md) (where the voltage-to-delay sensitivity of §3.1 becomes a margin).
-- **Adjacent (where the budget meets architecture):** [SoC/chiplet PPA and Physical Implementation](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) (clock, voltage, thermal, SRAM, memory, and package budgets), [SoC/chiplet DSE](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md) (generating the design candidates §3.3 ranks), [Full_Chip_Modeling](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) (composing DVFS/thermal across a chip), [OoO_Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (the wakeup/RF power that made the scheduler the $\sim W^2$ hot spot), [GPU_Architecture](../01_Architecture_and_PPA/02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) & [NPU_Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) (the wide-and-slow / data-movement thesis of §5.1 and §2.2).
-- **Section index:** [00_Index](00_Index.md).
+- **Sideways (where these numbers are enforced):** [Constraints SDC](../04_Synthesis/02_Constraints_SDC.md) and [Standard Cell Libraries](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (`max_transition`, the constraint §2.4 gives a power justification for, and the `.lib` internal-power tables that model it), [Clock Tree Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) (the tree whose capacitance §2.3 budgets), [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) (the grid that carries §1's 312 A), [STA](../06_Signoff/01_STA.md) (where the voltage-to-delay sensitivity of §3.1 becomes a margin).
+- **Adjacent (where the budget meets architecture):** [SoC/chiplet PPA and Physical Implementation](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/02_SoC_Chiplet_PPA_and_Physical_Implementation.md) (clock, voltage, thermal, SRAM, memory, and package budgets), [SoC/chiplet DSE](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/00_Design_Methodology/01_SoC_Chiplet_Workloads_Performance_and_DSE.md) (generating the design candidates §3.3 ranks), [Full Chip Modeling](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/01_System_Modeling/01_Full_Chip_Modeling.md) (composing DVFS/thermal across a chip), [OoO Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (the wakeup/RF power that made the scheduler the $\sim W^2$ hot spot), [GPU Architecture](../01_Architecture_and_PPA/02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md) & [NPU Accelerators](../01_Architecture_and_PPA/03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md) (the wide-and-slow / data-movement thesis of §5.1 and §2.2).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

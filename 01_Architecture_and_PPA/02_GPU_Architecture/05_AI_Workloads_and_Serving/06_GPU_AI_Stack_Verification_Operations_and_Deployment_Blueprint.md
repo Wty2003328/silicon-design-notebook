@@ -1,5 +1,9 @@
 # GPU AI-Stack Verification, Operations, and Deployment Blueprint
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**What should a rollout test besides kernel correctness?**
+
 ```mermaid
 flowchart TD
     ART["model / IR / plan / kernel artifacts"] --> SEM["semantic + numerical validation"]
@@ -12,9 +16,7 @@ flowchart TD
     SERVE -. "incident snapshot" .-> CONC
 ```
 
-> **Abbreviation key:** graphics processing unit (GPU); artificial intelligence (AI); intermediate representation (IR); key-value (KV) cache; service-level objective (SLO); time to first token (TTFT); time per output token (TPOT); high-bandwidth memory (HBM); continuous integration/continuous deployment (CI/CD).
-
-## 0. Purpose and design ideology
+## 0. Design goals and constraints
 
 This chapter specifies how to prove, deploy, observe, and recover the GPU AI stack. The design ideology is **validate every compiler/runtime boundary and operate from immutable identities**. Final output and latency are necessary but insufficient: wrong graph work and wrong memory traffic can compensate to look correct or fast.
 
@@ -112,5 +114,23 @@ Bring up one-GPU reference, static graph, memory/concurrency stress, dynamic pla
 ← [GPU Serving Engine](05_GPU_Serving_Engine_Scheduler_and_KV_Implementation_Blueprint.md) · [GPU AI Index](00_Index.md)
 
 ---
+
+## Design check
+
+Replay representative arrivals and cancellations. Compare output quality, tail latency and memory high-water marks, then exercise rollback with requests still in flight.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| CI/CD | continuous integration/continuous deployment |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| IR | intermediate representation |
+| KV cache | key-value cache |
+| SLO | service-level objective |
+| TPOT | time per output token |
+| TTFT | time to first token |
 
 ⬅ prev [GPU Serving-Engine, Scheduler, and KV-State Implementation Blueprint](05_GPU_Serving_Engine_Scheduler_and_KV_Implementation_Blueprint.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md)

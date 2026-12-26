@@ -1,0 +1,33 @@
+{
+  "signal": [
+    {
+      "name": "HCLK",
+      "wave": "p......"
+    },
+    {
+      "name": "address phase",
+      "wave": "x345x..",
+      "data": [
+        "A0",
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "name": "data phase",
+      "wave": "x.678x.",
+      "data": [
+        "D0",
+        "D1",
+        "D2"
+      ]
+    },
+    {
+      "name": "HREADY",
+      "wave": "1......"
+    }
+  ],
+  "head": {
+    "text": "AHB pipeline: address N+1 overlaps data N"
+  }
+}

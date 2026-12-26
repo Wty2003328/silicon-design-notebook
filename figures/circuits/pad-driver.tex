@@ -1,0 +1,21 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[scale=1.0]
+  \draw (0,4) node[left]{VDDIO} -- (6.5,4);
+  \draw (0,0) node[left]{VSS} -- (6.5,0);
+  \draw (2,3) node[pmos](P){};
+  \draw (2,1) node[nmos](N){};
+  \draw (P.source) -- (2,4);
+  \draw (P.drain) -- (2,2);
+  \draw (N.drain) -- (2,2);
+  \draw (N.source) -- (2,0);
+  \draw (P.gate) -- (0.6,3) node[left]{pu\_n};
+  \draw (N.gate) -- (0.6,1) node[left]{pd};
+  \draw (2,2) -- (4,2);
+  \draw (4,2) node[circ]{} node[above right]{PAD};
+  \draw (4,2) to[D] (4,4);
+  \draw (4,0) to[D] (4,2);
+  \draw (4,2) -- (6.5,2) node[right]{to receiver};
+\end{circuitikz}
+\end{document}

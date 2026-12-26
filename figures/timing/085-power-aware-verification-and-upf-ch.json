@@ -1,0 +1,40 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p........."
+    },
+    {
+      "name": "iso_en (AON)",
+      "wave": "0.1......0",
+      "node": ".a.......e"
+    },
+    {
+      "name": "pwr_ack_off",
+      "wave": "0..1....0.",
+      "node": "..b.....d."
+    },
+    {
+      "name": "supply (VDD_sw)",
+      "wave": "1..0....1.",
+      "node": "...c......"
+    },
+    {
+      "name": "domain out",
+      "wave": "3.4x....x4",
+      "data": [
+        "live",
+        "clamped",
+        "clamped",
+        "live"
+      ]
+    }
+  ],
+  "edge": [
+    "a<b iso BEFORE power removal",
+    "d<e iso released AFTER supply is back"
+  ],
+  "head": {
+    "text": "isolation must enclose the dark window on both sides"
+  }
+}

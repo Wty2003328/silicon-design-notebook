@@ -1,0 +1,67 @@
+{
+  "signal": [
+    {
+      "name": "dfi_clk",
+      "wave": "p............."
+    },
+    {
+      "name": "dfi_cs / dfi_address",
+      "wave": "x=x...........",
+      "data": [
+        "RD"
+      ],
+      "node": ".a............"
+    },
+    {
+      "name": "dfi_rddata_en",
+      "wave": "0..1.0........",
+      "node": "...b.........."
+    },
+    {},
+    {
+      "name": "CK at the DRAM pins",
+      "wave": "p............."
+    },
+    {
+      "name": "CA at the DRAM pins",
+      "wave": "x.=x..........",
+      "data": [
+        "RD"
+      ]
+    },
+    {
+      "name": "DQS at the pins",
+      "wave": "z.....0nn0z...",
+      "node": "......c......."
+    },
+    {
+      "name": "DQ at the pins",
+      "wave": "z......==z....",
+      "data": [
+        "b0..b3",
+        "b4..b7"
+      ]
+    },
+    {},
+    {
+      "name": "dfi_rddata_valid",
+      "wave": "0........1.0..",
+      "node": ".........d...."
+    },
+    {
+      "name": "dfi_rddata",
+      "wave": "x........=.x..",
+      "data": [
+        "one burst, all beats in parallel"
+      ]
+    }
+  ],
+  "edge": [
+    "a-|>b trddata_en",
+    "a-|>c tctrl_delay + CL",
+    "b-|>d tphy_rdlat"
+  ],
+  "head": {
+    "text": "A read crossing DFI: the controller enables the path, the PHY returns data with a valid strobe"
+  }
+}

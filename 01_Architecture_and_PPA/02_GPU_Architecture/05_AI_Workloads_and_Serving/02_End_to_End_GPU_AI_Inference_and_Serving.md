@@ -1,8 +1,10 @@
 # End-to-End GPU Artificial-Intelligence Inference and Serving
 
-> **First-time reader orientation:** Inference is the model computation; serving is the complete system that accepts requests, schedules those computations, manages persistent model and key-value state, and returns outputs under service objectives. This chapter follows both a cold model load and one live autoregressive request. Every stage identifies the software artifact, physical data location, GPU mechanism, synchronization point, and possible bottleneck.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key:** central processing unit (CPU); graphics processing unit (GPU); high-bandwidth memory (HBM); solid-state drive (SSD); non-volatile memory express (NVMe); Peripheral Component Interconnect Express (PCIe); network interface controller (NIC); direct memory access (DMA); remote direct memory access (RDMA); input/output (IO); key-value (KV); time to first token (TTFT); time per output token (TPOT); inter-token latency (ITL); service-level objective (SLO); tensor/data/pipeline/expert parallelism (TP/DP/PP/EP); general matrix multiplication (GEMM); mixture of experts (MoE).
+**A longer batch raises token throughput but violates the first-token deadline. Which stage grew?**
+
+Inference is the model computation; serving is the complete system that accepts requests, schedules those computations, manages persistent model and key-value state, and returns outputs under service objectives. This chapter follows both a cold model load and one live autoregressive request. Every stage identifies the software artifact, physical data location, GPU mechanism, synchronization point, and possible bottleneck.
 
 ---
 
@@ -517,6 +519,33 @@ Correctness invariants include: no token reads a KV slot before its write comple
 - Congestion-aware MoE routing that co-optimizes model balance and physical topology.
 - Exact speculative decoding with adaptive proposal width under dynamic batches.
 - Formal end-to-end correctness for asynchronous KV transfer, cancellation, and recovery.
+
+## Design check
+
+Split request time into admission wait, prompt processing and the first decode step. Replay the same arrivals with a bounded batching window.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CPU | central processing unit |
+| DMA | direct memory access |
+| GEMM | general matrix multiplication |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| IO | input/output |
+| ITL | inter-token latency |
+| KV | key-value |
+| MoE | mixture of experts |
+| NIC | network interface controller |
+| NVMe | non-volatile memory express |
+| PCIe | Peripheral Component Interconnect Express |
+| RDMA | remote direct memory access |
+| SLO | service-level objective |
+| SSD | solid-state drive |
+| TP/DP/PP/EP | tensor/data/pipeline/expert parallelism |
+| TPOT | time per output token |
+| TTFT | time to first token |
 
 ## Cross-references
 

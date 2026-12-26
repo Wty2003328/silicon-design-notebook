@@ -1,5 +1,9 @@
 # CPU Simulation Methodology and Evidence — From Source to Defensible Results
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**Two simulations agree on IPC but disagree on branch misses. Would you trust their prediction for a new predictor?**
+
 ```mermaid
 flowchart TD
     SRC["source + input dataset"] --> COMP["compiler / linker / libraries"]
@@ -13,9 +17,7 @@ flowchart TD
     VAL --> CLAIM["result with error boundary"]
 ```
 
-> **First-time reader orientation:** A CPU simulator does not turn C source directly into a performance number. A compiler creates a target executable; a loader creates architectural state; functional execution creates dynamic instructions and addresses; timing models schedule those operations through CPU and memory resources; counters are reduced into metrics; validation determines what the result can support.
-
-> **Abbreviation key — skim now and return as needed:** executable and linkable format (ELF); instruction set architecture (ISA); application binary interface (ABI); intermediate representation (IR); program counter (PC); operating system (OS); syscall emulation (SE); full-system simulation (FS); region of interest (ROI); instructions per cycle (IPC); cycles per instruction (CPI); misses per thousand instructions (MPKI); translation lookaside buffer (TLB); miss-status holding register (MSHR); reorder buffer (ROB); network on chip (NoC); dynamic random-access memory (DRAM); register-transfer level (RTL); hardware performance counter (HPC).
+A CPU simulator does not turn C source directly into a performance number. A compiler creates a target executable; a loader creates architectural state; functional execution creates dynamic instructions and addresses; timing models schedule those operations through CPU and memory resources; counters are reduced into metrics; validation determines what the result can support.
 
 > **Prerequisite:** [CPU Workloads, Performance Modeling, and DSE](01_CPU_Workloads_Performance_and_DSE.md). **Hands off to:** [gem5](../08_Simulation/01_gem5.md) and [NoC and Coherence Simulation](../08_Simulation/02_NoC_and_Coherence_Simulation.md).
 
@@ -326,6 +328,34 @@ Preserve:
 8. validation evidence, error bars, and known omissions.
 
 Another reader should be able to walk backward from a plotted point to raw counters, run configuration, executable, compiler, input, and source.
+
+## Design check
+
+First compare retired instructions, branch count, misses and recovery cycles in the same region. Offsetting memory stalls can hide a bad branch model in the total IPC.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ABI | application binary interface |
+| CPI | cycles per instruction |
+| DRAM | dynamic random-access memory |
+| ELF | executable and linkable format |
+| FS | full-system simulation |
+| HPC | hardware performance counter |
+| IPC | instructions per cycle |
+| IR | intermediate representation |
+| ISA | instruction set architecture |
+| MPKI | misses per thousand instructions |
+| MSHR | miss-status holding register |
+| NoC | network on chip |
+| OS | operating system |
+| PC | program counter |
+| ROB | reorder buffer |
+| ROI | region of interest |
+| RTL | register-transfer level |
+| SE | syscall emulation |
+| TLB | translation lookaside buffer |
 
 ## Cross-references
 

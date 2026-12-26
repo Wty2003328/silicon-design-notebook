@@ -1,17 +1,16 @@
 # Multi–Graphics Processing Unit (GPU) Interconnect and Execution
 
-> **First-time reader orientation:** Multiple GPUs exchange data over peer links arranged in a topology. Collective operations coordinate all devices; all-reduce, for example, combines values and returns the result to every participant. At scale, communication volume, link placement, synchronization, and overlap with independent computation can limit performance before arithmetic capacity does.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); design-space exploration (DSE); input-output memory management unit (IOMMU); high-bandwidth memory (HBM); error-correcting code (ECC);
-> level-two cache (L2); Compute Express Link (CXL); Peripheral Component Interconnect Express (PCIe); Address Translation Services (ATS); operating system (OS);
-> streaming multiprocessor (SM); gigabyte (GB); terabyte (TB); gibibyte (GiB).
+**When does splitting a layer across two GPUs lose time?**
 
-> **Prerequisites:** [GPU Architecture](../01_Core_Architecture/01_GPU_Architecture.md), [GPU Memory System](../02_Memory_System/01_Coalescing_Caches_and_Shared_Memory.md), [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md), and basic parallel-program decomposition.
-> **Hands off to:** runtime/compiler collective scheduling, datacenter networking, and package/fabric implementation. This page owns device topology, placement, communication algorithms, remote memory, and overlap.
+Multiple GPUs exchange data over peer links arranged in a topology. Collective operations coordinate all devices; all-reduce, for example, combines values and returns the result to every participant. At scale, communication volume, link placement, synchronization, and overlap with independent computation can limit performance before arithmetic capacity does.
+
+> **Prerequisites** · [GPU Architecture](../01_Core_Architecture/01_GPU_Architecture.md), [GPU Memory System](../02_Memory_System/01_Coalescing_Caches_and_Shared_Memory.md), [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md), and basic parallel-program decomposition.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Adding GPUs multiplies peak compute and local HBM, but it also partitions memory and inserts communication. Scaling is determined by the slowest of compute, local memory, inter-GPU fabric, host/device path, and synchronization.
 
@@ -350,7 +349,7 @@ Correctness properties should cover both transport and collective state:
 
 Diagnose a slow collective in path order: confirm all ranks entered the same operation; locate the slowest rank and first delayed chunk; separate DMA-read, injection-credit, link-transfer/replay, remote reduction/write, and synchronization time; identify the hottest physical cut; then compare that interval with HBM and compute activity. This avoids “fabric bound” as a catch-all when the actual limit is source HBM, endpoint reduction, rank skew, or a missing overlap dependency.
 
-## 13. Numbers to remember
+## 13. Estimates and design rules
 
 - Topology is a matrix of path bandwidth/latency/shared cuts, not one fabric number.
 - Ring all-reduce communicates about $2(P-1)N/P$ bytes per participant for tensor size $N$.
@@ -378,6 +377,31 @@ Compute takes 120 ms and communication 80 ms. Without overlap, 200 ms. Ideal ove
 ### Problem 3 — strong scaling knee
 
 One GPU compute is 800 ms. Fixed communication/synchronization is 60 ms. At eight GPUs, ideal compute is 100 ms and total 160 ms, speedup 5×, efficiency $5/8=62.5\%$. Further GPUs rapidly expose the fixed 60 ms.
+
+## Design check
+
+Compare computation saved against communication and synchronization that remain exposed after overlap. Plot the critical path for one small and one large batch.
+
+**Read next** · runtime/compiler collective scheduling, datacenter networking, and package/fabric implementation. This page owns device topology, placement, communication algorithms, remote memory, and overlap.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ATS | Address Translation Services |
+| CPU | central processing unit |
+| CXL | Compute Express Link |
+| DSE | design-space exploration |
+| ECC | error-correcting code |
+| GB | gigabyte |
+| GiB | gibibyte |
+| HBM | high-bandwidth memory |
+| IOMMU | input-output memory management unit |
+| L2 | level-two cache |
+| OS | operating system |
+| PCIe | Peripheral Component Interconnect Express |
+| SM | streaming multiprocessor |
+| TB | terabyte |
 
 ## Cross-references
 

@@ -1,0 +1,44 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "0.....1.....",
+      "node": "......a"
+    },
+    {
+      "name": "D trial 1",
+      "wave": "x.3.........",
+      "node": "..b"
+    },
+    {
+      "name": "Q trial 1",
+      "wave": "x.......3..."
+    },
+    {
+      "name": "D trial 2",
+      "wave": "x....4......",
+      "node": ".....c"
+    },
+    {
+      "name": "Q trial 2",
+      "wave": "x........4.."
+    },
+    {
+      "name": "D trial 3",
+      "wave": "x.....5.....",
+      "node": "......d"
+    },
+    {
+      "name": "Q trial 3",
+      "wave": "x..........."
+    }
+  ],
+  "edge": [
+    "b->a wide separation: nominal clk-to-Q",
+    "c->a declared t_su: clk-to-Q up 10 percent",
+    "d->a inside the aperture: no resolution"
+  ],
+  "head": {
+    "text": "Setup characterization: shrink the D-to-clock separation and watch clock-to-Q degrade"
+  }
+}

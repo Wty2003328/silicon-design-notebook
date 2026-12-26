@@ -1,17 +1,16 @@
 # Retirement, Recovery, and Precise State — Turning Speculation into Architectural Fact
 
-> **First-time reader orientation:** Execution may happen speculatively and out of order; retirement is the ordered boundary where results become visible to software. Precise state means an interrupt or exception can identify one exact instruction boundary: all older instructions have committed and no younger instruction has. Recovery must restore every distributed queue and ignore late responses from discarded work.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); instruction set architecture (ISA); reduced instruction set computer (RISC); misses per thousand instructions (MPKI); translation lookaside buffer (TLB);
-> reorder buffer (ROB); load queue (LQ); store queue (SQ); issue queue (IQ); arithmetic logic unit (ALU);
-> fetch target queue (FTQ); program counter (PC); operating system (OS); control and status register (CSR).
+**The oldest instruction faults while two younger results are ready. Which state can commit?**
 
-> **Prerequisites:** [Out-of-Order Execution](01_OoO_Execution.md) (ROB and rename state), [Load-Store Unit and Memory Ordering](02_Load_Store_Unit_and_Memory_Ordering.md), and [Fetch, Decode, and µop Delivery](../02_Frontend_and_Prediction/02_Fetch_Decode_and_Uop_Delivery.md).
-> **Hands off to:** the ISA's trap/interrupt handler and to verification methodology; this page owns the microarchitectural transition from speculative state to a precise architectural boundary.
+Execution may happen speculatively and out of order; retirement is the ordered boundary where results become visible to software. Precise state means an interrupt or exception can identify one exact instruction boundary: all older instructions have committed and no younger instruction has. Recovery must restore every distributed queue and ignore late responses from discarded work.
+
+> **Prerequisites** · [Out-of-Order Execution](01_OoO_Execution.md) (ROB and rename state), [Load-Store Unit and Memory Ordering](02_Load_Store_Unit_and_Memory_Ordering.md), and [Fetch, Decode, and µop Delivery](../02_Frontend_and_Prediction/02_Fetch_Decode_and_Uop_Delivery.md).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Out-of-order execution is useful only because the machine can present the illusion of in-order completion. Hundreds of younger operations may execute, write physical registers, issue misses, and train predictors, yet an older fault must expose a state equivalent to sequential execution immediately before the faulting instruction.
 
@@ -247,7 +246,7 @@ $$
 
 where $N_e$ is event count and $\bar{u}_e$ average younger µops discarded. Two predictors with equal MPKI can differ if misses occur at different speculation depths.
 
-## 12. Numbers to remember
+## 12. Estimates and design rules
 
 - Precise state is the committed boundary; physical registers and queues may hold much newer speculative state.
 - Exceptions are detected in execution but raised at the oldest legal retirement point.
@@ -336,6 +335,31 @@ Precise-MCE-on-consumption is materially more logic than "halt on any detected e
 The dual mistake is over-protecting recoverable state. An architecturally *invisible* array — a branch predictor, a prefetcher table — needs only parity and a flush/retrain on error (§5, §6), never ECC or poison, because a wrong prediction is already repaired by the recovery path. Match protection to the *consequence* of the state, as [PPA §2.2](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) argues: strong ECC and poison for architectural data, parity-and-retrain for speculative hints, and a global machine check reserved for the genuinely uncontainable, where spending logic to "precisely" deliver an error that corrupted a shared structure would be wasted.
 
 Cross-references: the precise-exception path this section reuses is §4; killed-epoch suppression of ghost faults is §9; ECC generation/checking and cache-line poison live in [PPA and Physical Implementation §5](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md); array-level RAS, yield, and the protection-matches-consequence rule are in [PPA and Physical Implementation §2.2](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md); fault delivery to the operating system and the guest/host containment boundary are in [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md).
+
+## Design check
+
+Only instructions older than the fault may retire normally. Record the faulting PC, restore the appropriate rename state and discard younger work.
+
+**Read next** · the ISA's trap/interrupt handler and to verification methodology; this page owns the microarchitectural transition from speculative state to a precise architectural boundary.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ALU | arithmetic logic unit |
+| CPU | central processing unit |
+| CSR | control and status register |
+| FTQ | fetch target queue |
+| IQ | issue queue |
+| ISA | instruction set architecture |
+| LQ | load queue |
+| MPKI | misses per thousand instructions |
+| OS | operating system |
+| PC | program counter |
+| RISC | reduced instruction set computer |
+| ROB | reorder buffer |
+| SQ | store queue |
+| TLB | translation lookaside buffer |
 
 ## Cross-references
 

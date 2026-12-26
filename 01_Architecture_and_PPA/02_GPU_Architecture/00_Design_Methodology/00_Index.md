@@ -1,5 +1,7 @@
 # GPU Architecture › Design Methodology
 
+[Architecture](../../00_Index.md) · [First chapter](01_GPU_Workloads_Performance_and_DSE.md) · [How the tools work](../../../Tool_Theory.md)
+
 > **Purpose:** Define GPU kernels and end-to-end workloads, model throughput and scaling, price the replicated SM/register/memory structures, and establish the evidence chain from CUDA artifacts to validated results.
 
 ## Terms introduced here

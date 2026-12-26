@@ -1,0 +1,68 @@
+{
+  "signal": [
+    {
+      "name": "pwr_req",
+      "wave": "0.1...................",
+      "node": "..................."
+    },
+    {
+      "name": "sw_en1 (weak)",
+      "wave": "0..1..................",
+      "node": "...a.................."
+    },
+    {
+      "name": "VVDD",
+      "wave": "2..3.......4..........",
+      "data": [
+        "0 V",
+        "precharge via weak chain",
+        "0.75 V, strong chain closed"
+      ]
+    },
+    {
+      "name": "ack1 (weak)",
+      "wave": "0........1............",
+      "node": ".........b............"
+    },
+    {
+      "name": "sw_en2 (strong)",
+      "wave": "0.........1..........."
+    },
+    {
+      "name": "pg (power good)",
+      "wave": "0............1........",
+      "node": ".............c........"
+    },
+    {
+      "name": "rst_n",
+      "wave": "0.............1......."
+    },
+    {
+      "name": "restore",
+      "wave": "0..............1.0....",
+      "node": "...............e......"
+    },
+    {
+      "name": "iso_en",
+      "wave": "1.................0...",
+      "node": "..................d..."
+    },
+    {
+      "name": "clk (domain)",
+      "wave": "0..................p..",
+      "node": "...................f.."
+    },
+    {
+      "name": "pwr_ack",
+      "wave": "0....................1"
+    }
+  ],
+  "edge": [
+    "a~>b weak chain ripple, about 80 ns",
+    "c~>d isolation released only after power-good",
+    "e~>f restore completes before the first clock edge"
+  ],
+  "head": {
+    "text": "power-up: precharge, strong chain, power-good, release reset, restore, de-isolate, clock"
+  }
+}

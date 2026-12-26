@@ -1,5 +1,9 @@
 # NPU Simulation Methodology and Evidence — From Framework Graph to Final Results
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**An accelerator simulator predicts perfect utilization. What small test would challenge it?**
+
 ```mermaid
 flowchart TD
     FW["framework model + inputs"] --> EXP["export / graph capture"]
@@ -12,11 +16,7 @@ flowchart TD
     MET --> VAL["functional + counter + hardware calibration"]
 ```
 
-> **First-time reader orientation:** Most NPU architecture simulators do not execute assembly. They consume a graph, layer/operator descriptions, tensor loop bounds, mappings, or command traces. Before any cycle is simulated, graph export, optimization, fusion, layout, precision, sparsity, partitioning, and lowering have already decided much of the workload.
-
-> **Abbreviation key — skim now and return as needed:** Open Neural Network Exchange (ONNX); intermediate representation (IR); operator set (opset); general matrix multiplication (GEMM); processing element (PE); multiply-accumulate (MAC); static random-access memory (SRAM); dynamic random-access memory (DRAM); high-bandwidth memory (HBM); direct memory access (DMA); network on chip (NoC); comma-separated values (CSV); power, performance, and area (PPA).
-
-> **Hands off to:** [Accelerator and NPU Simulators](../04_Simulation/01_Accelerator_and_NPU_Simulators.md).
+Most NPU architecture simulators do not execute assembly. They consume a graph, layer/operator descriptions, tensor loop bounds, mappings, or command traces. Before any cycle is simulated, graph export, optimization, fusion, layout, precision, sparsity, partitioning, and lowering have already decided much of the workload.
 
 ---
 
@@ -221,6 +221,30 @@ For design comparisons, rerun the compiler/mapping search for every architecture
 ## 12. Result package
 
 Preserve framework/exported/optimized graph hashes, weights/input, node and coverage reports, lowering/conversion revision, tool-specific topology/problem/mapping/configuration, simulator revision, raw reports/traces, formulas, validation, and known omissions. Another reader must be able to walk from graph result back to every transformation.
+
+## Design check
+
+Use a tile smaller than the array and include fill, drain and a delayed memory response. Compare the per-cycle active elements with a hand trace.
+
+**Read next** · [Accelerator and NPU Simulators](../04_Simulation/01_Accelerator_and_NPU_Simulators.md).
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CSV | comma-separated values |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| GEMM | general matrix multiplication |
+| HBM | high-bandwidth memory |
+| IR | intermediate representation |
+| MAC | multiply-accumulate |
+| NoC | network on chip |
+| ONNX | Open Neural Network Exchange |
+| opset | operator set |
+| PE | processing element |
+| PPA | power, performance, and area |
+| SRAM | static random-access memory |
 
 ## Cross-references
 

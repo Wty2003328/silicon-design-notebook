@@ -1,19 +1,16 @@
 # Quality of Service (QoS), Ordering, and Input/Output (I/O) Coherence
 
-> **First-time reader orientation:** Quality of service turns a shared fabric from best effort into an enforceable latency, bandwidth, priority, or fairness policy. Input/output coherence defines how devices and processor caches obtain compatible views of memory. A priority field alone is not a guarantee; every queue, bridge, network, and memory scheduler on the path must preserve the service contract.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); memory-level parallelism (MLP); input-output memory management unit (IOMMU);
-> input-output translation lookaside buffer (IOTLB); miss status holding register (MSHR); dynamic random-access memory (DRAM); double data rate (DDR); last-level cache (LLC);
-> network on chip (NoC); virtual channel (VC); direct memory access (DMA); Advanced eXtensible Interface (AXI); Advanced High-performance Bus (AHB);
-> Advanced Peripheral Bus (APB); AXI Coherency Extensions (ACE); Coherent Hub Interface (CHI); reliability, availability, and serviceability (RAS); gigabyte (GB);
-> Generic Interrupt Controller (GIC); Platform-Level Interrupt Controller (PLIC); Core-Local Interruptor (CLINT); inter-processor interrupt (IPI); message-signalled interrupt (MSI); Interrupt Translation Service (ITS); locality-specific peripheral interrupt (LPI).
+**A low-priority burst blocks a latency-sensitive peripheral. What bound would you request?**
 
-> **Prerequisites:** [AHB, AXI, and APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) (channels, IDs, ordering), [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md), and [Routing, Flow Control, and Deadlock](../04_On_Chip_Networks/02_Routing_Flow_Control_and_Deadlock.md).
-> **Hands off to:** cache/memory partitioning, IOMMU/device integration, real-time policy, and package/off-die fabrics. This page owns the end-to-end enforcement path.
+Quality of service turns a shared fabric from best effort into an enforceable latency, bandwidth, priority, or fairness policy. Input/output coherence defines how devices and processor caches obtain compatible views of memory. A priority field alone is not a guarantee; every queue, bridge, network, and memory scheduler on the path must preserve the service contract.
+
+> **Prerequisites** · [AHB, AXI, and APB](../03_Transaction_Protocols/01_AHB_AXI_APB.md) (channels, IDs, ordering), [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md), and [Routing, Flow Control, and Deadlock](../04_On_Chip_Networks/02_Routing_Flow_Control_and_Deadlock.md).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A fabric is correct when transactions complete with required ordering. A product is usable only when critical traffic completes within a bounded service envelope despite CPUs, GPUs, NPUs, DMA, refresh, and coherence sharing queues and links.
 
@@ -338,7 +335,7 @@ Counters per hop/resource and class:
 - coherent probes/ownership transfers and DMA maintenance;
 - policy changes and saturation events.
 
-## 12. Numbers to remember
+## 12. Estimates and design rules
 
 - Priority is not a latency guarantee without bounded blocking and admitted load.
 - End-to-end QoS is only as strong as the least-controlled shared resource.
@@ -400,6 +397,44 @@ The **ordering rule is the reason this lives on this page.** Because the MSI is 
 **Trade-off — wired versus MSI.** A wired line (GIC SPI/PPI, RISC-V CLINT) has the lowest, most deterministic latency, needs no memory write or translation, and works before the IOMMU and memory are up — so it is kept for a small fixed set of always-critical, on-die sources: the per-core timer, watchdog, performance-counter overflow, and the reset/boot path. Its cost is a pin and route per source; it does not scale and does not virtualize naturally. An MSI scales to thousands of vectors at zero pins, rides the ordered fabric (inheriting data ordering for free), and is remappable and virtualizable — at the cost of fabric bandwidth subject to QoS/blocking, memory-resident tables (GIC LPI configuration/pending, ITS device/collection tables), a live IOMMU, and edge-only delivery (a lost write is a lost interrupt, so the path must be reliable). *When the simpler option wins:* a microcontroller-class SoC with a dozen peripherals and no virtualization is smaller and lower-latency with a flat wired controller or a bare PLIC; the ITS-plus-tables machinery earns its area only when source count and virtualization demand it — the same "spend complexity where it pays" logic as the AXI/APB tiering.
 
 **Virtualized delivery.** A hypervisor must deliver a device's interrupt to a guest virtual CPU (vCPU). Trap-and-emulate — physical interrupt → hypervisor trap → software injection into the guest's virtual controller — costs a world switch on *every* interrupt. GICv3 **list registers** let the hypervisor queue virtual interrupts the core delivers as virtual interrupts without re-trapping per interrupt; GICv4 **direct injection** goes further, giving the ITS a virtual-processor (vPE) table so an incoming LPI targeting a *resident* vCPU is set pending in that vCPU's virtual-LPI pending table and delivered directly, with no hypervisor trap at all (a doorbell interrupt notifies the hypervisor only when the target vCPU is not scheduled). RISC-V AIA gives each hart guest interrupt files in the IMSIC for the same purpose. *Worked number:* trap-and-emulate may cost ~1–2 µs of hypervisor overhead per interrupt; at $10^5$ interrupts/s that is 10–20% of a core spent shuttling interrupts, which direct injection removes almost entirely — at the cost of per-vPE memory-resident tables and more controller state (a migrating vCPU must carry its pending virtual-LPI state). *When the simpler option wins:* software injection via list registers suffices at low interrupt rates or without GICv4 hardware; direct injection pays off only for interrupt-heavy virtualized network/storage I/O.
+
+## Design check
+
+Specify maximum non-preemptible service time, arbitration delay and downstream backpressure assumptions. Exercise the worst legal burst just before the urgent request.
+
+**Read next** · cache/memory partitioning, IOMMU/device integration, real-time policy, and package/off-die fabrics. This page owns the end-to-end enforcement path.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ACE | AXI Coherency Extensions |
+| AHB | Advanced High-performance Bus |
+| APB | Advanced Peripheral Bus |
+| AXI | Advanced eXtensible Interface |
+| CHI | Coherent Hub Interface |
+| CLINT | Core-Local Interruptor |
+| CPU | central processing unit |
+| DDR | double data rate |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| GB | gigabyte |
+| GIC | Generic Interrupt Controller |
+| GPU | graphics processing unit |
+| IOMMU | input-output memory management unit |
+| IOTLB | input-output translation lookaside buffer |
+| IPI | inter-processor interrupt |
+| ITS | Interrupt Translation Service |
+| LLC | last-level cache |
+| LPI | locality-specific peripheral interrupt |
+| MLP | memory-level parallelism |
+| MSHR | miss status holding register |
+| MSI | message-signalled interrupt |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| PLIC | Platform-Level Interrupt Controller |
+| RAS | reliability, availability, and serviceability |
+| VC | virtual channel |
 
 ## Cross-references
 

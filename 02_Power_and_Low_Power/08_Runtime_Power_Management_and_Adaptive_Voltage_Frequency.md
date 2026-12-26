@@ -1,15 +1,15 @@
 # Runtime Power Management — The Controller That Decides When to Turn Things Off
 
-> **First-time-reader orientation:** every other page in this folder describes a *mechanism* — a clock gate, a power switch, an isolation cell, a table of voltage/frequency operating points. A mechanism is inert. Something must decide, at 3:47 PM on a Tuesday while a user scrolls a web page, that core 5 has been idle long enough to be worth powering off, assert the signals that do it in the right order, and get the core back before the next interrupt is late. That something is a **closed control loop** — sense, decide, actuate — implemented partly in hardware and partly in firmware, and it is the subject of this page.
->
-> **Abbreviation key — skim now and return as needed:** Advanced Configuration and Power Interface (ACPI); always-on (AON); adaptive voltage scaling (AVS); adaptive voltage and frequency scaling (AVFS); clock-domain crossing (CDC); critical-path monitor (CPM); digital frequency-locked loop (DFLL); dynamic thermal management (DTM); digital thermal sensor (DTS); dynamic voltage and frequency scaling (DVFS); exponentially weighted moving average (EWMA); finite-state machine (FSM); generic interrupt controller (GIC); hart state management (HSM); hardware-controlled performance states (HWP); integrated clock gating cell (ICG); low-dropout regulator (LDO); low-power interface (LPI); operating performance point (OPP); one-time-programmable memory (OTP); phase-locked loop (PLL); power-management integrated circuit (PMIC); **power-management unit (PMU)** — note the collision with **performance-monitoring unit (PMU)**, disambiguated explicitly everywhere below; power-on reset (POR); Power State Coordination Interface (PSCI); power state machine (PSM); power state table (PST); quality of service (QoS); Running Average Power Limit (RAPL); supervisor binary interface (SBI); System Control and Management Interface (SCMI); system control processor (SCP); System Power Management Interface (SPMI); serial voltage identification (SVID); thermal interface material (TIM); Unified Power Format (UPF); voltage identification code (VID); wait-for-interrupt (WFI).
->
-> **Prerequisites:** [Power Fundamentals](01_Power_Fundamentals.md) — you need the $P_{dyn}=\alpha C V_{DD}^2 f$ relation, the near-cubic $P \propto f^3$ DVFS law, and the minimum-energy point, because every control decision on this page is arithmetic on those. [Low-Power Architecture and Domain Partitioning](03_Low_Power_Architecture_and_Domain_Partitioning.md) — you need to know what a power domain, a voltage domain, and an always-on island *are*, because this page's controller lives in one and operates the others. [Power Reduction Techniques](04_Power_Reduction_Techniques.md) §3 — the survey of DVFS as a lever; this page is the loop that pulls it.
-> **Hands off to:** [Power Gating, Retention, and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) — the switch circuit, switch sizing, rush-current limiting, the daisy-chained enable, retention-flop topology, and the physical power-down/up sequence this page's controller *drives*. [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) — the machine-readable declaration of the state table this page's FSM must stay inside. [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) — the impedance and thermal models that set the limits this page's loops respect.
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Why should a controller raise voltage before it raises frequency?**
+
+every other page in this folder describes a *mechanism* — a clock gate, a power switch, an isolation cell, a table of voltage/frequency operating points. A mechanism is inert. Something must decide, at 3:47 PM on a Tuesday while a user scrolls a web page, that core 5 has been idle long enough to be worth powering off, assert the signals that do it in the right order, and get the core back before the next interrupt is late. That something is a **closed control loop** — sense, decide, actuate — implemented partly in hardware and partly in firmware, and it is the subject of this page.
+> **Prerequisites** · [Power Fundamentals](01_Power_Fundamentals.md) — you need the $P_{dyn}=\alpha C V_{DD}^2 f$ relation, the near-cubic $P \propto f^3$ DVFS law, and the minimum-energy point, because every control decision on this page is arithmetic on those. [Low-Power Architecture and Domain Partitioning](03_Low_Power_Architecture_and_Domain_Partitioning.md) — you need to know what a power domain, a voltage domain, and an always-on island *are*, because this page's controller lives in one and operates the others. [Power Reduction Techniques](04_Power_Reduction_Techniques.md) §3 — the survey of DVFS as a lever; this page is the loop that pulls it.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Read the rest of this folder and you will know how to *build* every low-power mechanism a modern chip contains. You will know that clock gating removes the $f$ term for an idle block, that power gating removes the leakage term, that DVFS moves you along a near-cubic power curve, that isolation cells prevent a floating output from corrupting a live receiver, and that retention flops cost about 30 % extra area on the flops you apply them to. What you will not know is **who pulls any of these levers, on what evidence, in what order, and what happens when the evidence is wrong.**
 
@@ -407,22 +407,9 @@ Two protocol rules matter enormously to the controller and are worth restating b
 
 ### 4.3 The accepted sequence, from the controller's side
 
-```wavedrom
-{ "signal": [
-  { "name": "aon_clk",   "wave": "p.............." },
-  { "name": "QACTIVE",   "wave": "10............." },
-  { "name": "QREQn",     "wave": "1.0............" },
-  { "name": "QACCEPTn",  "wave": "1.....0........" },
-  { "name": "QDENY",     "wave": "0.............." },
-  { "name": "clk_en",    "wave": "1......0......." },
-  { "name": "iso_en",    "wave": "0........1....." },
-  { "name": "ret_save",  "wave": "0.........10..." },
-  { "name": "sw_en",     "wave": "1...........0.." },
-  { "name": "pmu_state", "wave": "3.4...5.6.7.8..", "data": ["RUN","QUIESCE","GATE_CLK","ISOLATE","SAVE","PWR_DOWN"] }
- ],
- "head": { "text": "Accepted quiescence: the device drains, accepts, and the sequencer walks the physical shutdown" }
-}
-```
+![Accepted quiescence: the device drains, accepts, and the sequencer walks the physical shutdown](../figures/timing/080-runtime-power-management-and-adapti.svg)
+
+Accepted quiescence: the device drains, accepts, and the sequencer walks the physical shutdown
 
 **Contract.** Each tick is one always-on clock cycle; in a real design the dwell between `ISOLATE` and `SAVE` is a programmed counter of several ticks and the switch-chain walk in `PWR_DOWN` is 32–128 ticks, compressed here to keep the figure readable. The invariant the figure encodes: **no physical action precedes the accept.** `clk_en` does not fall until `QACCEPTn` is low; `iso_en` does not rise until `clk_en` has fallen; `ret_save` does not pulse until isolation is stable; `sw_en` does not fall until the save has completed. Each arrow of causality is one sequencer state, which is why there are five of them for what a specification calls "turn the block off."
 
@@ -432,22 +419,9 @@ Two protocol rules matter enormously to the controller and are worth restating b
 
 ### 4.4 The denied sequence, and exactly what the denier guarantees
 
-```wavedrom
-{ "signal": [
-  { "name": "aon_clk",   "wave": "p.........." },
-  { "name": "QACTIVE",   "wave": "1.........." },
-  { "name": "QREQn",     "wave": "1.0...1...." },
-  { "name": "QACCEPTn",  "wave": "1.........." },
-  { "name": "QDENY",     "wave": "0...1...0.." },
-  { "name": "clk_en",    "wave": "1.........." },
-  { "name": "iso_en",    "wave": "0.........." },
-  { "name": "sw_en",     "wave": "1.........." },
-  { "name": "pmu_state", "wave": "3.4.5.6.3..", "data": ["RUN","QUIESCE","DENIED","BACKOFF","RUN"] },
-  { "name": "retry_tmr", "wave": "2...2.....2", "data": ["idle","load 4 ms","expire"] }
- ],
- "head": { "text": "Denied quiescence: nothing physical happens, and the controller must decide when to ask again" }
-}
-```
+![Denied quiescence: nothing physical happens, and the controller must decide when to ask again](../figures/timing/081-runtime-power-management-and-adapti.svg)
+
+Denied quiescence: nothing physical happens, and the controller must decide when to ask again
 
 **Contract.** A deny is a **complete, terminated transaction** — not an error, not a retry, not a fault. Note what does *not* move in this figure: `clk_en`, `iso_en`, and `sw_en` are flat. The controller took no physical action and none is unwound. The channel returns to `RUN` and the controller may ask again whenever it likes.
 
@@ -772,35 +746,13 @@ Add the same on the way down and a round trip costs roughly 9 µJ from the order
 
 ### 7.5 The transition, drawn
 
-```wavedrom
-{ "signal": [
-  { "name": "ref_clk",    "wave": "p............." },
-  { "name": "opp_req",    "wave": "0.1..........." },
-  { "name": "pmu_state",  "wave": "3.4...5.6...7.", "data": ["RUN_LO","V_RAMP","V_OK","PLL_LOCK","RUN_HI"] },
-  { "name": "vid_cmd",    "wave": "0.10.........." },
-  { "name": "vdd_rail",   "wave": "2.3...4.......", "data": ["0.65 V","ramping","0.90 V"] },
-  { "name": "rail_good",  "wave": "0.....1......." },
-  { "name": "pll_prog",   "wave": "0.....10......" },
-  { "name": "pll_lock",   "wave": "1.....0.....1." },
-  { "name": "clk_sel",    "wave": "2...........3.", "data": ["1.2 GHz","2.4 GHz"] }
- ],
- "head": { "text": "Up-transition: voltage first. Each tick is roughly 4 us of always-on clock time." }
-}
-```
+![Up-transition: voltage first. Each tick is roughly 4 us of always-on clock time.](../figures/timing/082-runtime-power-management-and-adapti.svg)
 
-```wavedrom
-{ "signal": [
-  { "name": "ref_clk",    "wave": "p........." },
-  { "name": "opp_req",    "wave": "0.1......." },
-  { "name": "pmu_state",  "wave": "3.4.5.6.7.", "data": ["RUN_HI","F_DOWN","F_OK","V_RAMP","RUN_LO"] },
-  { "name": "clk_sel",    "wave": "2...3.....", "data": ["2.4 GHz","1.2 GHz"] },
-  { "name": "vid_cmd",    "wave": "0.....10.." },
-  { "name": "vdd_rail",   "wave": "2.....3.4.", "data": ["0.90 V","ramping","0.65 V"] },
-  { "name": "rail_good",  "wave": "0.......1." }
- ],
- "head": { "text": "Down-transition: frequency first. The two orderings are mirror images." }
-}
-```
+Up-transition: voltage first. Each tick is roughly 4 us of always-on clock time.
+
+![Down-transition: frequency first. The two orderings are mirror images.](../figures/timing/083-runtime-power-management-and-adapti.svg)
+
+Down-transition: frequency first. The two orderings are mirror images.
 
 **Contract.** The two figures encode the same invariant with the actuation order reversed. In the up-transition, `clk_sel` — the glitchless mux select that actually changes the core's clock — moves only after `pll_lock` reasserts, which itself only happens after `rail_good`. In the down-transition, `vid_cmd` is not issued until `clk_sel` has already moved. In neither figure do the two ever move together, and that is the point: a controller that issues both commands in the same state and lets them race has no invariant at all.
 
@@ -1495,7 +1447,7 @@ Accept in advance that this list exists and design for it.
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1585,7 +1537,7 @@ The critical frequency is **0.78 GHz**, comfortably inside the table — so neit
 
 **4 — Converting recovered margin into a product decision.**
 
-*Problem.* A 6 W GPU domain at 0.78 V is split 4.2 W dynamic and 1.8 W leakage. A proposal adds 240 critical-path monitors and an AVS control loop, costing 0.9 mm² on a 90 mm² die and one extra characterization corner. Silicon data says the loop recovers 65 mV on a median part. (a) What power does it save? (b) The die costs $0.14/mm² and the part sells into a phone where 1 W of SoC power costs 45 minutes of screen-on time out of 9 hours. Is it worth it?
+*Problem.* A 6 W GPU domain at 0.78 V is split 4.2 W dynamic and 1.8 W leakage. A proposal adds 240 critical-path monitors and an AVS control loop, costing 0.9 mm² on a 90 mm² die and one extra characterization corner. Silicon data says the loop recovers 65 mV on a median part. (a) What power does it save? (b) The die costs USD 0.14/mm² and the part sells into a phone where 1 W of SoC power costs 45 minutes of screen-on time out of 9 hours. Is it worth it?
 
 *Solution.*
 
@@ -1632,11 +1584,60 @@ Add the wake-source synchronization (2 AON ticks, 0.1 µs) and the sequencer's o
 
 ---
 
+## Design check
+
+The old voltage may not support the shorter clock period. Confirm the new supply is stable before switching up. Lower frequency first when scaling down.
+
+**Read next** · [Power Gating, Retention, and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) — the switch circuit, switch sizing, rush-current limiting, the daisy-chained enable, retention-flop topology, and the physical power-down/up sequence this page's controller *drives*. [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) — the machine-readable declaration of the state table this page's FSM must stay inside. [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) — the impedance and thermal models that set the limits this page's loops respect.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ACPI | Advanced Configuration and Power Interface |
+| AON | always-on |
+| AVFS | adaptive voltage and frequency scaling |
+| AVS | adaptive voltage scaling |
+| CDC | clock-domain crossing |
+| CPM | critical-path monitor |
+| DFLL | digital frequency-locked loop |
+| DTM | dynamic thermal management |
+| DTS | digital thermal sensor |
+| DVFS | dynamic voltage and frequency scaling |
+| EWMA | exponentially weighted moving average |
+| FSM | finite-state machine |
+| GIC | generic interrupt controller |
+| HSM | hart state management |
+| HWP | hardware-controlled performance states |
+| ICG | integrated clock gating cell |
+| LDO | low-dropout regulator |
+| LPI | low-power interface |
+| OPP | operating performance point |
+| OTP | one-time-programmable memory |
+| PLL | phase-locked loop |
+| PMIC | power-management integrated circuit |
+| PMU | **power-management unit ** — note the collision with **performance-monitoring unit (PMU)**, disambiguated explicitly everywhere below |
+| POR | power-on reset |
+| PSCI | Power State Coordination Interface |
+| PSM | power state machine |
+| PST | power state table |
+| QoS | quality of service |
+| RAPL | Running Average Power Limit |
+| SBI | supervisor binary interface |
+| SCMI | System Control and Management Interface |
+| SCP | system control processor |
+| SPMI | System Power Management Interface |
+| SVID | serial voltage identification |
+| TIM | thermal interface material |
+| UPF | Unified Power Format |
+| VID | voltage identification code |
+| WFI | wait-for-interrupt |
+
 ## Cross-references
 
 - **Down the stack (what this consumes):** [Power Fundamentals](01_Power_Fundamentals.md) — the $P=\alpha CV^2f$ relation, the near-cubic DVFS law, and the minimum-energy point that bound every control decision here. [Block Activity and Power](02_Block_Activity_and_Power.md) — the activity-to-power models that on-die power estimation (§13) is built from. [Low-Power Architecture and Domain Partitioning](03_Low_Power_Architecture_and_Domain_Partitioning.md) — the domain boundaries this controller operates, and the always-on island it lives in. [Power Reduction Techniques](04_Power_Reduction_Techniques.md) — the mechanisms this page's loop actuates, including the ICG cell and the OPP table. [Power Gating, Retention, and Wake Sequencing](07_Power_Gating_Retention_and_Wake_Sequencing.md) — the switch circuit, switch sizing, rush current, the daisy-chained enable, retention topologies, and the physical sequence whose *ordering* this page owns. [AMBA Family Signals and Low-Power Interfaces](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/02_AMBA_Family_Signals_and_Low_Power_Interfaces.md) §§8–9 — the Q-Channel and P-Channel signal tables and device-side state machines. [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) — the PDN impedance model behind §10 and the thermal stability check behind §11.
 - **Up the stack (what consumes this):** [UPF/CPF Power Intent](05_UPF_and_CPF_Power_Intent.md) — the power state table this page's FSM must stay inside, and the UPF-aware simulation that discharges half of §14. [Privileged Architecture, CSRs, and Traps](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/04_Privileged_Architecture_CSRs_and_Traps.md) — the privileged interface through which `WFI`, `SMC`/PSCI calls, and performance-counter reads reach the hardware described here. [Functional Safety and Reliability Engineering](../08_Cross_Cutting_Engineering/02_Functional_Safety_and_Reliability_Engineering.md) — the safety-argument framework for the AVS loop's voltage floor (§9.4) and the thermal backstop (§11.5).
-- **Section index:** [00_Index](00_Index.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

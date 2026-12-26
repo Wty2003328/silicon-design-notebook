@@ -1,11 +1,14 @@
 # Routing and Parasitic Extraction — committing the wires, then measuring what they cost
 
-> **Prerequisites:** [Clock_Tree_Synthesis](05_Clock_Tree_Synthesis.md) (the clock network whose nets route first, under the non-default rules specified there, and whose skew becomes real only once its wires are extracted), [Physical_Design](01_Physical_Design.md) (§1.1 for $\tau \propto L^2$, §5 for routing as a negotiated-congestion graph search — **used here, not re-derived**).
-> **Hands off to:** [STA](../06_Signoff/01_STA.md) (consumes the SPEF this page produces; every signoff slack number is computed from it), [Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md) (owns the crosstalk and electromigration *consequences* of the coupling capacitance and current density extracted here), [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (re-checks every geometric rule the router claimed to satisfy, against the foundry deck rather than the tool's internal model).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Why is a long routed net slower than its pin-to-pin distance suggests?**
+
+> **Prerequisites** · [Clock Tree Synthesis](05_Clock_Tree_Synthesis.md) (the clock network whose nets route first, under the non-default rules specified there, and whose skew becomes real only once its wires are extracted), [Physical Design](01_Physical_Design.md) (§1.1 for $\tau \propto L^2$, §5 for routing as a negotiated-congestion graph search — **used here, not re-derived**).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Every number the flow has produced so far is an estimate of something that does not exist yet. Synthesis used a wire-load model — a statistical guess keyed on fanout. Placement used half-perimeter wirelength, a proxy for a route nobody had drawn. Clock tree synthesis (CTS) balanced an Elmore model of trees whose metal was still hypothetical. **Routing is the step that ends the estimation.** It assigns every net specific rectangles on specific layers joined by specific vias, and once that geometry exists, a parasitic extractor can compute the actual resistance $R$ and capacitance $C$ of every net and hand static timing analysis (STA) the truth.
 
@@ -69,7 +72,7 @@ $$
 
 Six nanoseconds to cross one millimeter. At a 2 GHz clock that is twelve cycles, on a wire. The baseline is dead.
 
-The derived repair has two parts and they are complementary, not alternative. The first is **repeater insertion** — break the wire into $k$ segments with buffers, so total delay becomes $k \cdot 0.38\,rc(L/k)^2 + k\,t_{\text{buf}}$, which is linear in $L$ instead of quadratic. That mechanism is derived with its optimum in [Placement_Legalization_and_Optimization](04_Placement_Legalization_and_Optimization.md) §6 and is not repeated here. The second is **tiering the stack**: build the upper layers wider and thicker. A wire four times wider and four times thicker has $16\times$ less resistance per micron and only modestly more capacitance, so $rc$ falls by more than an order of magnitude per tier.
+The derived repair has two parts and they are complementary, not alternative. The first is **repeater insertion** — break the wire into $k$ segments with buffers, so total delay becomes $k \cdot 0.38\,rc(L/k)^2 + k\,t_{\text{buf}}$, which is linear in $L$ instead of quadratic. That mechanism is derived with its optimum in [Placement Legalization and Optimization](04_Placement_Legalization_and_Optimization.md) §6 and is not repeated here. The second is **tiering the stack**: build the upper layers wider and thicker. A wire four times wider and four times thicker has $16\times$ less resistance per micron and only modestly more capacitance, so $rc$ falls by more than an order of magnitude per tier.
 
 Compare 1 mm on the top signal tier of the same technology ($r = 0.17\ \Omega/\mu\text{m}$, $c = 0.22\ \text{fF}/\mu\text{m}$):
 
@@ -301,7 +304,7 @@ The repair is the **double via** (also called a redundant via or multi-cut via):
 Doubling buys two more things for free:
 
 - **Resistance halves.** Two 20 $\Omega$ cuts in parallel are 10 $\Omega$. On a net with fifteen vias, that is 150 $\Omega$ saved, which on a 60 fF net is $150 \times 60\times10^{-15} = 9$ ps of Elmore delay.
-- **Electromigration headroom doubles.** A via's cross-section is smaller than the wire it feeds, so the via, not the wire, usually sets the current-density limit. Doubling halves the current per cut. The EM physics and Black's equation live in [Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md) §3; the point here is that the router is the tool that must satisfy it.
+- **Electromigration headroom doubles.** A via's cross-section is smaller than the wire it feeds, so the via, not the wire, usually sets the current-density limit. Doubling halves the current per cut. The EM physics and Black's equation live in [Signal Integrity Reliability](02_Signal_Integrity_Reliability.md) §3; the point here is that the router is the tool that must satisfy it.
 
 The cost is area: a double via occupies roughly twice the footprint on both layers, which blocks adjacent tracks. In an uncongested region that is free. In a congested region the router must choose, which is why via-doubling is expressed as a *target* — "convert every via that can be converted without creating a violation" — and reported as a **coverage percentage**. Production targets are above 95 % on signal nets and effectively 100 % on clock and power. A block reporting 70 % coverage has a congestion problem it has not admitted to.
 
@@ -356,7 +359,7 @@ A block with 3.0 M instances and an average net length of 15 µm needs about $3.
 - **2W2S the top 2,000 critical signal nets** averaging 90 µm: 0.18 m at 3× costs 0.54 m instead of 0.18 m. +0.36 m. Trivial.
 - **Shield all 2,000 critical signal nets** instead: 0.18 m at 5× = 0.90 m, +0.72 m. Still small globally — but these nets are also promoted to M6/M7, and combined with the clock the M6/M7 budget goes from roughly 78 % to 93 % utilized, which is where local overflow starts.
 
-The selection boundary in one sentence: **NDRs are cheap because they are applied to a tiny fraction of the nets — 2,000 out of millions — not because those nets are short (at 90 µm they are six times the 15 µm block average, which is exactly why they were selected); shielding is affordable only because clocks are few; neither survives being applied broadly.** The quantitative gate is the one stated in [Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md) §1.6 — apply the rule only where the predicted delta-delay or glitch exceeds the net's budget.
+The selection boundary in one sentence: **NDRs are cheap because they are applied to a tiny fraction of the nets — 2,000 out of millions — not because those nets are short (at 90 µm they are six times the 15 µm block average, which is exactly why they were selected); shielding is affordable only because clocks are few; neither survives being applied broadly.** The quantitative gate is the one stated in [Signal Integrity Reliability](02_Signal_Integrity_Reliability.md) §1.6 — apply the rule only where the predicted delta-delay or glitch exceeds the net's budget.
 
 ---
 
@@ -421,7 +424,7 @@ Now place two such cells adjacent. If cell X's pin needs M1 track $k$ and cell Y
 
 - Cell libraries are characterized for **pin accessibility** and ship with legal "hit point" patterns.
 - Placement legality at advanced nodes includes **cell-to-cell pin-access rules** — certain pairs of cells may not abut, or must abut with a specific offset.
-- **Routability-driven placement** is not a refinement; it is mandatory. See [Placement_Legalization_and_Optimization](04_Placement_Legalization_and_Optimization.md) §3.3.
+- **Routability-driven placement** is not a refinement; it is mandatory. See [Placement Legalization and Optimization](04_Placement_Legalization_and_Optimization.md) §3.3.
 
 The failure signature is unmistakable: a detailed route that leaves a few hundred violations, all of them within one or two tracks of a cell pin, that no amount of search and repair reduces. The fix is upstream — spread the cells, pad the offending cell types, or swap to a variant with a different pin position.
 
@@ -438,7 +441,7 @@ $$
 \frac{0.55}{0.75} = 0.73\times \text{ per node}
 $$
 
-Meanwhile the *demand* per cell is roughly constant — a cell still has three or four pins, and nets still connect two to four cells. So each generation gives every cell **27 % fewer tracks to work with**. Over three generations, $0.73^3 = 0.39$ — a 2.6× shortfall. The industry has paid for it by adding metal layers (8 to 15) and by inventing the pitch-multiple tier structure of §1.2, and it is still not enough, which is why achievable utilization has fallen from 85 % at 65 nm to 65–75 % at 7 nm and 60–70 % at N5 on routing-limited blocks ([Floorplanning_and_Power_Planning](03_Floorplanning_and_Power_Planning.md) §2).
+Meanwhile the *demand* per cell is roughly constant — a cell still has three or four pins, and nets still connect two to four cells. So each generation gives every cell **27 % fewer tracks to work with**. Over three generations, $0.73^3 = 0.39$ — a 2.6× shortfall. The industry has paid for it by adding metal layers (8 to 15) and by inventing the pitch-multiple tier structure of §1.2, and it is still not enough, which is why achievable utilization has fallen from 85 % at 65 nm to 65–75 % at 7 nm and 60–70 % at N5 on routing-limited blocks ([Floorplanning and Power Planning](03_Floorplanning_and_Power_Planning.md) §2).
 
 Layer that on top of the rule explosion — 500 rules to 5,000, with the new rules being *conditional* (this spacing applies only if the neighbor is wider than $X$ and the run length exceeds $Y$ and the parallel edge is within $Z$) — and detailed-routing runtime grows 2–3× per node while the fraction of legal moves at any grid point shrinks. The practical result: at 65 nm, a block that placed legally at 85 % utilization routed. At N5, the *placer* will happily produce a legal 85 % placement that is physically unroutable, and the only way to know is to route it. That inversion is the defining backend fact of the advanced-node era.
 
@@ -464,7 +467,7 @@ Foundry limits are typically 50:1 to 500:1 for metal area, tighter (10:1 to 30:1
 2. **Antenna diode insertion.** Place a reverse-biased diode (an N+ implant in the P-well, or the dedicated antenna-diode cell the library provides) connected to the net near the gate. Under normal operation it is reverse-biased and does nothing; under plasma charging it breaks down harmlessly and bleeds the charge to the substrate. Cost: one or two placement sites of area — usually absorbed into existing filler cells so the area is genuinely free — plus 10–100 pA of junction leakage each (50,000 diodes is 0.5–5 µA, negligible against a chip's milliamps of leakage but not zero), plus 1–2 fF of added capacitance on the net. That last one is why diodes are the *second* choice: on a critical net, 2 fF added right at the receiver is 2–5 ps you did not budget.
 3. **Buffer insertion.** Split the net with a buffer. The buffer's output diffusion is a discharge path, and each half of the net is shorter. Cost: real area, real delay, real power. This is chosen only when the net was going to need a repeater anyway, in which case it is free.
 
-The ordering in production is: jump first (free), diode second (nearly free, small capacitance), buffer last. Fixes are applied during routing — `route_eco -fix_antenna` — because a fix applied later requires re-routing and re-extraction. The *rule deck and the signoff check* belong to [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md); the plasma physics belongs to [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md); [Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md) §5 frames it as a reliability mechanism. The point here is operational: **antenna is a routing-time repair, and finding it at signoff costs a re-route.**
+The ordering in production is: jump first (free), diode second (nearly free, small capacitance), buffer last. Fixes are applied during routing — `route_eco -fix_antenna` — because a fix applied later requires re-routing and re-extraction. The *rule deck and the signoff check* belong to [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md); the plasma physics belongs to [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md); [Signal Integrity Reliability](02_Signal_Integrity_Reliability.md) §5 frames it as a reliability mechanism. The point here is operational: **antenna is a routing-time repair, and finding it at signoff costs a re-route.**
 
 ---
 
@@ -476,23 +479,7 @@ The router has committed geometry. Extraction converts that geometry into $R$ an
 
 A wire's capacitance is the sum of every field line leaving it, sorted by where they terminate.
 
-```tikz
-\begin{document}
-\begin{circuitikz}[scale=0.85]
-  \draw[thick] (1.5,4) -- (6.5,4);
-  \draw[thick] (1.5,0) -- (6.5,0);
-  \draw (4,2) to[C=$C_{g,up}$] (4,4);
-  \draw (4,2) to[C=$C_{g,dn}$] (4,0);
-  \draw (4,2) to[C=$C_{c,L}$] (1,2);
-  \draw (4,2) to[C=$C_{c,R}$] (7,2);
-  \draw (0.7,2) node[left]{$A_1$};
-  \draw (7.3,2) node[right]{$A_2$};
-  \draw (4.1,1.6) node[right]{$V$};
-  \draw (6.6,4) node[right]{layer above};
-  \draw (6.6,0) node[right]{layer below};
-\end{circuitikz}
-\end{document}
-```
+![Victim capacitance to neighboring lines and adjacent layers](../figures/circuits/coupling.png)
 
 The contract: node $V$ is the victim wire; $A_1$ and $A_2$ are its coplanar neighbors on the same layer, one track away; the two plates are the orthogonal wiring on the layers above and below, which acts approximately as a ground plane. Trace one field line: it leaves the victim's top surface and lands on the layer above, contributing to $C_{g,up}$; another leaves the victim's sidewall and lands on $A_2$, contributing to $C_{c,R}$. The trade-off the figure illustrates: **the geometry that minimizes resistance — tall, narrow wires — maximizes sidewall area and therefore maximizes exactly the $C_c$ terms that cause crosstalk.** You cannot have low $r$ and low $C_c$ from the same cross-section.
 
@@ -550,23 +537,15 @@ Ground capacitance is a fixed load. Coupling capacitance is not, because the vol
 | Switching the opposite direction, same slew | $2V_{DD}$ | $2C_c$ | 2 |
 | Switching opposite, faster than the victim | $>2V_{DD}$ effectively | up to $3C_c$ | 2–3 |
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",            "wave": "p......." },
-  { "name": "victim driver",  "wave": "0.1.....", "node": "..a....." },
-  { "name": "aggr same dir",  "wave": "0.1....." },
-  { "name": "victim rx MF=0", "wave": "0..1....", "node": "...c...." },
-  { "name": "aggr quiet",     "wave": "0......." },
-  { "name": "victim rx MF=1", "wave": "0...1...", "node": "....b..." },
-  { "name": "aggr opposite",  "wave": "1.0....." },
-  { "name": "victim rx MF=2", "wave": "0....1..", "node": ".....d.." }
- ],
- "edge": ["a~>c 60 ps", "a~>b 90 ps", "a~>d 119 ps"],
- "head": {"text": "One victim, one driver, three neighbor behaviors: effective load swings 2x"}
-}
-```
+![One victim, one driver, three neighbor behaviors: effective load swings 2x](../figures/timing/096-routing-and-parasitic-extraction.svg)
 
-The contract: all four rows share the same driver, the same wire, and the same extracted $C_g$ and $C_c$. Only the neighbors differ. Trace the numbers, which come from worked problem 2: the same 250 µm net presents 43.7 fF when its neighbors switch with it, 65.1 fF when they are quiet, and 86.5 fF when they switch against it — a **1.98× swing in load, and 59 ps of delay spread on a 90 ps nominal stage**. The trade-off it illustrates is why extraction and timing cannot be separated: the extractor writes one number for $C_c$, and something downstream must decide which multiplier to apply to it. Two mechanisms do that — the **RC corner** applies a blunt, per-net-blind multiplier (§11), and **SI-aware STA** computes switching windows per arc and applies the right one. The full crosstalk delay and noise analysis is owned by [Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md) §1; extraction's job is to hand it a *coupled* network with $C_c$ kept as an explicit two-terminal element rather than lumped to ground.
+One victim, one driver, three neighbor behaviors: effective load swings 2x
+
+- `a~>c` 60 ps
+- `a~>b` 90 ps
+- `a~>d` 119 ps
+
+The contract: all four rows share the same driver, the same wire, and the same extracted $C_g$ and $C_c$. Only the neighbors differ. Trace the numbers, which come from worked problem 2: the same 250 µm net presents 43.7 fF when its neighbors switch with it, 65.1 fF when they are quiet, and 86.5 fF when they switch against it — a **1.98× swing in load, and 59 ps of delay spread on a 90 ps nominal stage**. The trade-off it illustrates is why extraction and timing cannot be separated: the extractor writes one number for $C_c$, and something downstream must decide which multiplier to apply to it. Two mechanisms do that — the **RC corner** applies a blunt, per-net-blind multiplier (§11), and **SI-aware STA** computes switching windows per arc and applies the right one. The full crosstalk delay and noise analysis is owned by [Signal Integrity Reliability](02_Signal_Integrity_Reliability.md) §1; extraction's job is to hand it a *coupled* network with $C_c$ kept as an explicit two-terminal element rather than lumped to ground.
 
 ---
 
@@ -685,7 +664,7 @@ The reduced form, for nets where the tool did not keep the full network:
 
 The keyword names its three fields in order — a $\pi$ (pi) network of one capacitor, one series resistor, and a second capacitor. This is the format's minimum viable model of a net and is what a two-moment reduction (§10) produces.
 
-**Alternatives.** **DSPF** (Detailed Standard Parasitic Format) writes the same information as SPICE subcircuits with named R and C elements — directly simulatable, and 3–10× larger than the equivalent SPEF. **SBPF** (Synopsys Binary Parasitic Format) is a binary encoding of SPEF content, typically 5–10× smaller and far faster to load; it is tool-specific, which is the trade. **RSPF** is the older reduced-only format, effectively superseded. Size matters more than it sounds: a full-chip coupled SPEF at N5 runs 5–50 GB per corner in ASCII, and a signoff campaign holds four or five corners, so parasitic file handling is a genuine infrastructure problem — see [Design_Methodology_and_EDA_Infrastructure](../08_Cross_Cutting_Engineering/03_Design_Methodology_and_EDA_Infrastructure.md).
+**Alternatives.** **DSPF** (Detailed Standard Parasitic Format) writes the same information as SPICE subcircuits with named R and C elements — directly simulatable, and 3–10× larger than the equivalent SPEF. **SBPF** (Synopsys Binary Parasitic Format) is a binary encoding of SPEF content, typically 5–10× smaller and far faster to load; it is tool-specific, which is the trade. **RSPF** is the older reduced-only format, effectively superseded. Size matters more than it sounds: a full-chip coupled SPEF at N5 runs 5–50 GB per corner in ASCII, and a signoff campaign holds four or five corners, so parasitic file handling is a genuine infrastructure problem — see [Design Methodology and EDA Infrastructure](../08_Cross_Cutting_Engineering/03_Design_Methodology_and_EDA_Infrastructure.md).
 
 ---
 
@@ -711,20 +690,7 @@ $$
 
 where $R_{ki}$ is the resistance of the portion of the source-to-node-$i$ path that is **shared** with the source-to-node-$k$ path. In a single ladder every downstream capacitor is charged through every upstream resistor, so the shared resistance is the running sum.
 
-```tikz
-\begin{document}
-\begin{circuitikz}[scale=0.9]
-  \draw (0,0) node[ground]{} to[V=$V_s$] (0,3);
-  \draw (0,3) to[R=$R_d$] (2,3) to[R=$R_1$] (4,3) to[R=$R_2$] (6,3) to[R=$R_3$] (8,3);
-  \draw (4,3) to[C=$C_1$] (4,0) node[ground]{};
-  \draw (6,3) to[C=$C_2$] (6,0) node[ground]{};
-  \draw (8,3) to[C=$C_3$] (8,0) node[ground]{};
-  \draw (4,3.5) node{$n_1$};
-  \draw (6,3.5) node{$n_2$};
-  \draw (8,3.5) node{$n_3$};
-\end{circuitikz}
-\end{document}
-```
+![Three wire sections share upstream resistance](../figures/circuits/elmore.png)
 
 The contract: $R_d$ is the driver's output resistance, $R_1$–$R_3$ are three equal segments of a 150 µm M4 net, and $C_1$–$C_3$ are the segments' capacitances with the receiver's pin capacitance folded into $C_3$. Per 50 µm segment, from §1.2: $R = 33 \times 50 = 1650\ \Omega$ and $C = 0.18 \times 50 = 9$ fF. Take $R_d = 2000\ \Omega$ and a 2 fF receiver, so $C_3 = 11$ fF.
 
@@ -762,7 +728,7 @@ So Elmore's 134.7 ps is **1.38× the true 50 % point**. It is a provable upper b
 
 The proper fix is to match more than one moment. **AWE** (asymptotic waveform evaluation; Pillage and Rohrer, 1990) computes the first $2q$ moments of the transfer function and fits a $q$-pole rational approximation, capturing not just the delay but the waveform shape. Elmore is exactly the $q$ = 1, one-moment case. AWE's weakness is numerical: computing high-order moments explicitly is ill-conditioned, so it becomes unreliable much above $q = 5$, and the fitted poles can land in the right half plane, producing a reduced model that *oscillates* where the real network is passive. **PRIMA** (Odabasioglu, Celik, Pileggi, 1998) fixed this by building the reduced model from a Krylov subspace via a congruence transform, which provably preserves passivity and stability while matching the same moments. That guarantee — the reduced model is a network that could physically exist — is why PRIMA and its descendants are what production extractors ship. In practice each net is reduced to a $\pi$ model or a two-to-four-pole macromodel, a compression of 10–100×, reproducing receiver delay and slew to within a few picoseconds.
 
-One more piece completes the picture. A driver does not see $C_{\text{total}}$, because the wire's own resistance shields the far capacitance from it during the transition. Delay tables are indexed by a single load number, so the timer computes an **effective capacitance** $C_{\text{eff}} < C_{\text{total}}$ by iterating: guess $C_{\text{eff}}$, get a driver waveform from the library table, drive the reduced network with it, match the charge delivered, update $C_{\text{eff}}$, repeat until it converges (typically three or four iterations). On a strongly resistive net $C_{\text{eff}}$ can be half of $C_{\text{total}}$. The library side of this is in [Standard_Cell_Libraries_and_Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md); the timing side in [STA](../06_Signoff/01_STA.md).
+One more piece completes the picture. A driver does not see $C_{\text{total}}$, because the wire's own resistance shields the far capacitance from it during the transition. Delay tables are indexed by a single load number, so the timer computes an **effective capacitance** $C_{\text{eff}} < C_{\text{total}}$ by iterating: guess $C_{\text{eff}}$, get a driver waveform from the library table, drive the reduced network with it, match the charge delivered, update $C_{\text{eff}}$, repeat until it converges (typically three or four iterations). On a strongly resistive net $C_{\text{eff}}$ can be half of $C_{\text{total}}$. The library side of this is in [Standard Cell Libraries and Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md); the timing side in [STA](../06_Signoff/01_STA.md).
 
 ---
 
@@ -811,7 +777,7 @@ Each one needs its own SPEF read, its own delay calculation, and its own parasit
 - **Mode applicability.** Scan-shift mode runs at a low frequency, so its setup check is trivial and can be run at one corner; its *hold* check is the hard one and needs the full set.
 - **Analysis versus optimization.** Tools distinguish *active* scenarios (the optimizer works on them, expensive) from *analysis-only* scenarios (checked but not optimized). A typical block optimizes on 4–6 and analyzes 12–20, then signs off on the full set in the STA tool where memory can be spent per-corner across a compute farm.
 
-The list itself is a design artifact: it is reviewed, versioned, and owned, and the most common signoff disaster is a corner that was pruned early on an argument that stopped being true after the floorplan changed. Constraint and mode definition are in [Constraints_SDC](../04_Synthesis/02_Constraints_SDC.md); the analysis machinery is in [STA](../06_Signoff/01_STA.md).
+The list itself is a design artifact: it is reviewed, versioned, and owned, and the most common signoff disaster is a corner that was pruned early on an argument that stopped being true after the floorplan changed. Constraint and mode definition are in [Constraints SDC](../04_Synthesis/02_Constraints_SDC.md); the analysis machinery is in [STA](../06_Signoff/01_STA.md).
 
 ---
 
@@ -858,22 +824,30 @@ The gate: **delta on mean net delay under 5 %, worst-path arrival within 20–30
 
 | Item | Criterion | Consumer |
 |---|---|---|
-| Routed database (DEF or native) | zero DRC, zero opens, zero shorts, LVS-clean connectivity | [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) |
-| Antenna | zero violations in the router's own check | [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) |
+| Routed database (DEF or native) | zero DRC, zero opens, zero shorts, LVS-clean connectivity | [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) |
+| Antenna | zero violations in the router's own check | [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) |
 | Metal fill | inserted, density rules met, and **extracted or derated** | extraction, [STA](../06_Signoff/01_STA.md) |
-| Double-via coverage | >95 % signal, 100 % clock and EM-flagged | [Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md) |
+| Double-via coverage | >95 % signal, 100 % clock and EM-flagged | [Signal Integrity Reliability](02_Signal_Integrity_Reliability.md) |
 | SPEF set | one per RC corner, **coupled**, routing confidence 100, units checked | [STA](../06_Signoff/01_STA.md) |
 | Corner-to-SPEF mapping | an explicit table, version-controlled, no defaults | [STA](../06_Signoff/01_STA.md) |
 | Extraction correlation report | in-tool vs signoff within the gates above | signoff owner |
 | Layer histogram of critical nets | promotion actually applied | timing owner |
 | Congestion and via reports | archived with the database | next ECO round |
-| Netlist | matches the routed database exactly, post-all-ECO | [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md), [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md) |
+| Netlist | matches the routed database exactly, post-all-ECO | [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md), [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) |
 
-The last row is the one that fails most often. Post-route optimization edits the netlist; if the netlist written for LVS is not byte-for-byte the netlist the SPEF was extracted from, every downstream tool is analyzing a different chip. The orchestration that polices this — and the ECO loop that follows — is [Signoff_Orchestration_ECO_and_Tapeout_Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md).
+The last row is the one that fails most often. Post-route optimization edits the netlist; if the netlist written for LVS is not byte-for-byte the netlist the SPEF was extracted from, every downstream tool is analyzing a different chip. The orchestration that polices this — and the ECO loop that follows — is [Signoff Orchestration ECO and Tapeout Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md).
 
 ---
 
-## Numbers to memorize
+## How congestion changes a route
+
+![Two nets initially overuse a routing edge. A detour removes the conflict.](../figures/timing/detour.svg)
+
+A global router represents track bundles as edges with capacity. It assigns paths, measures excess demand and makes overused edges more expensive on subsequent passes. Detailed routing must still find legal tracks, vias and pin access.
+
+**Try it.** Each dot represents a routing region. Two nets choose the same edge of capacity one. Its base cost is 3 and a detour costs 5. Add a penalty of 4 to the occupied edge and reroute one net. The detour now wins, eliminating overflow at a wirelength cost of 2. [OpenROAD global routing](https://openroad.readthedocs.io/en/latest/main/openroad/grt/README.html)
+
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -976,7 +950,7 @@ $$
 C_{\text{corner}} = 1.2(39.7) + 1.5(21.4) + 4 = 47.6 + 32.1 + 4 = 83.7\ \text{fF} \;\Rightarrow\; 115.6\ \text{ps}
 $$
 
-That is 3.8 ps **optimistic** against the true opposite-switching case — and only that close because the 20 % ground-capacitance skew happens to absorb most of the missing Miller term. Raise the coupling fraction from this net's 35 % toward the 50–65 % a field solver reports for a wire buried in a bus, and the same corner under-covers by 15–20 ps. The corner cannot know which nets actually toggle against each other, so it either under-covers (as here) or, if set to MF = 2 everywhere, over-covers by assuming every aggressor on the die switches against its victim simultaneously — which would cost far more area in fixes than the real problem justifies. This is the exact gap that SI-aware STA fills by computing switching windows per timing arc; see [Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md) §1.4 and [STA](../06_Signoff/01_STA.md).
+That is 3.8 ps **optimistic** against the true opposite-switching case — and only that close because the 20 % ground-capacitance skew happens to absorb most of the missing Miller term. Raise the coupling fraction from this net's 35 % toward the 50–65 % a field solver reports for a wire buried in a bus, and the same corner under-covers by 15–20 ps. The corner cannot know which nets actually toggle against each other, so it either under-covers (as here) or, if set to MF = 2 everywhere, over-covers by assuming every aggressor on the die switches against its victim simultaneously — which would cost far more area in fixes than the real problem justifies. This is the exact gap that SI-aware STA fills by computing switching windows per timing arc; see [Signal Integrity Reliability](02_Signal_Integrity_Reliability.md) §1.4 and [STA](../06_Signoff/01_STA.md).
 
 ---
 
@@ -1066,12 +1040,22 @@ $$
 
 ---
 
+## Design check
+
+Trace the actual detours, vias and downstream capacitance. Sum each shared resistance times the capacitance it feeds, then compare with the extracted timing report.
+
+**Read next**
+
+- [STA](../06_Signoff/01_STA.md) (consumes the SPEF this page produces; every signoff slack number is computed from it)
+- [Signal Integrity Reliability](02_Signal_Integrity_Reliability.md) (owns the crosstalk and electromigration *consequences* of the coupling capacitance and current density extracted here)
+- [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (re-checks every geometric rule the router claimed to satisfy, against the foundry deck rather than the tool's internal model)
+
 ## Cross-references
 
-- **Down the stack (what this consumes):** [Clock_Tree_Synthesis](05_Clock_Tree_Synthesis.md) (the clock network routed first, with the NDRs and shields of §5), [Placement_Legalization_and_Optimization](04_Placement_Legalization_and_Optimization.md) (the placement whose congestion this page discovers, §2; buffer-insertion theory used in §1.1; pin-access-driven legality, §6.4), [Floorplanning_and_Power_Planning](03_Floorplanning_and_Power_Planning.md) (the power straps that consume the track capacity of §2 and §5), [Physical_Design](01_Physical_Design.md) (§1.1 $L^2$, §5 negotiated congestion — the frame this page fills in), [Standard_Cell_Libraries_and_Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (the $C_{\text{eff}}$-indexed delay tables of §10.3 and the pin capacitances in `*CONN`), [Physical_Synthesis_and_Design_Planning](../04_Synthesis/05_Physical_Synthesis_and_Design_Planning.md) (the global-route estimates §12 correlates against).
-- **Up the stack (what consumes this):** [STA](../06_Signoff/01_STA.md) (reads the SPEF; every signoff slack derives from §8–§11), [Signal_Integrity_Reliability](02_Signal_Integrity_Reliability.md) (owns crosstalk delay and noise from the coupled $C_c$ of §8, and electromigration from the per-segment current density of §4), [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (re-runs §6's geometry rules and §7's antenna check against the foundry deck), [Signoff_Orchestration_ECO_and_Tapeout_Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md) (the ECO loop that must re-route and re-extract, §12), [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (uses the same extracted network for IR and dynamic power).
-- **Adjacent:** [Constraints_SDC](../04_Synthesis/02_Constraints_SDC.md) (mode and corner definition behind §11.3), [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (damascene, CMP, multi-patterning, and the plasma steps behind §6 and §7), [Design_Methodology_and_EDA_Infrastructure](../08_Cross_Cutting_Engineering/03_Design_Methodology_and_EDA_Infrastructure.md) (managing tens of gigabytes of parasitics per corner, §9.2), [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the RC and switching physics under §8 and §10), [Glossary](../Glossary.md).
-- **Section index:** [00_Index](00_Index.md).
+- **Down the stack (what this consumes):** [Clock Tree Synthesis](05_Clock_Tree_Synthesis.md) (the clock network routed first, with the NDRs and shields of §5), [Placement Legalization and Optimization](04_Placement_Legalization_and_Optimization.md) (the placement whose congestion this page discovers, §2; buffer-insertion theory used in §1.1; pin-access-driven legality, §6.4), [Floorplanning and Power Planning](03_Floorplanning_and_Power_Planning.md) (the power straps that consume the track capacity of §2 and §5), [Physical Design](01_Physical_Design.md) (§1.1 $L^2$, §5 negotiated congestion — the frame this page fills in), [Standard Cell Libraries and Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) (the $C_{\text{eff}}$-indexed delay tables of §10.3 and the pin capacitances in `*CONN`), [Physical Synthesis and Design Planning](../04_Synthesis/05_Physical_Synthesis_and_Design_Planning.md) (the global-route estimates §12 correlates against).
+- **Up the stack (what consumes this):** [STA](../06_Signoff/01_STA.md) (reads the SPEF; every signoff slack derives from §8–§11), [Signal Integrity Reliability](02_Signal_Integrity_Reliability.md) (owns crosstalk delay and noise from the coupled $C_c$ of §8, and electromigration from the per-segment current density of §4), [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md) (re-runs §6's geometry rules and §7's antenna check against the foundry deck), [Signoff Orchestration ECO and Tapeout Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md) (the ECO loop that must re-route and re-extract, §12), [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (uses the same extracted network for IR and dynamic power).
+- **Adjacent:** [Constraints SDC](../04_Synthesis/02_Constraints_SDC.md) (mode and corner definition behind §11.3), [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (damascene, CMP, multi-patterning, and the plasma steps behind §6 and §7), [Design Methodology and EDA Infrastructure](../08_Cross_Cutting_Engineering/03_Design_Methodology_and_EDA_Infrastructure.md) (managing tens of gigabytes of parasitics per corner, §9.2), [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the RC and switching physics under §8 and §10), [Glossary](../Glossary.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

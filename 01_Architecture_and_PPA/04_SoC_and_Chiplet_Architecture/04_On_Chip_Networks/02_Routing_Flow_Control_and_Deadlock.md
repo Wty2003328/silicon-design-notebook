@@ -1,16 +1,16 @@
 # Routing, Flow Control, and Deadlock — Proving the Network on Chip Continues to Move
 
-> **First-time reader orientation:** Routing chooses a path; flow control ensures the next buffer has space; arbitration chooses which waiting flit moves. Deadlock is a cycle of agents each holding one resource while waiting for another. Credits prevent overflow, while virtual channels and restricted routes can break dependency cycles. These are different guarantees and must be proved separately.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** store queue (SQ); network on chip (NoC); virtual channel (VC); quality of service (QoS); AXI Coherency Extensions (ACE);
-> Coherent Hub Interface (CHI); virtual address (VA).
+**Each router holds one resource while waiting for the next. How would you test a proposed deadlock fix?**
 
-> **Prerequisites:** [Network-on-Chip Architecture](01_Network_on_Chip.md) (topology, router pipeline, latency), [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (coherence message classes), and basic graph theory.
-> **Hands off to:** [NoC and Coherence Simulation](../../01_CPU_Architecture/08_Simulation/02_NoC_and_Coherence_Simulation.md) for measurement and [QoS, Ordering, and I/O Coherence](../05_IO_and_Chiplets/01_QoS_Ordering_and_IO_Coherence.md) for policy.
+Routing chooses a path; flow control ensures the next buffer has space; arbitration chooses which waiting flit moves. Deadlock is a cycle of agents each holding one resource while waiting for another. Credits prevent overflow, while virtual channels and restricted routes can break dependency cycles. These are different guarantees and must be proved separately.
+
+> **Prerequisites** · [Network-on-Chip Architecture](01_Network_on_Chip.md) (topology, router pipeline, latency), [ACE and CHI](../../01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (coherence message classes), and basic graph theory.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A NoC can pass every zero-load latency test and still fail permanently under one unlucky combination of requests. Correctness requires proving that packet dependencies cannot form an unbreakable cycle and that mandatory responses can eventually obtain buffers, credits, routes, and arbitration.
 
@@ -290,7 +290,13 @@ Use formal analysis on small parameterizations to find dependency cycles and cre
 
 Always plot latency against offered/accepted throughput. One point below saturation cannot validate flow control.
 
-## 13. Numbers to remember
+## How a deadlock checker turns routes into a graph
+
+Create a vertex for each resource a packet can hold. Add an edge from one resource to another if the protocol permits holding the first while waiting for the second. Compute strongly connected components. A cycle flags a possible circular wait. Reachability and escape rules decide whether it can persist.
+
+**Try it.** For A→B, B→C and C→A, all three lie in one component. Enforce increasing acquisition order and remove C→A. Rebuild the graph including replies and virtual channels before closing the finding.
+
+## 13. Estimates and design rules
 
 - Wormhole packets hold channels while their heads wait, creating dependency chains.
 - Credit round-trip sets a buffer bandwidth-delay product.
@@ -318,6 +324,27 @@ Downstream credit round trip is 7 cycles and the link sends one flit/cycle. One 
 ### Problem 3 — protocol cycle
 
 Requests and responses share every endpoint input slot. All slots fill with requests waiting for invalidation responses, so responses cannot be accepted. Routing continues elsewhere but protocol progress stops. Reserve response capacity or separate virtual networks and ensure response generation does not wait on request-held resources.
+
+## Design check
+
+Draw the channel dependency graph including virtual channels and protocol dependencies. Show the cycle is broken or prove access to a deadlock-free escape route.
+
+**Read next**
+
+- [NoC and Coherence Simulation](../../01_CPU_Architecture/08_Simulation/02_NoC_and_Coherence_Simulation.md) for measurement
+- [QoS, Ordering, and I/O Coherence](../05_IO_and_Chiplets/01_QoS_Ordering_and_IO_Coherence.md) for policy
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ACE | AXI Coherency Extensions |
+| CHI | Coherent Hub Interface |
+| NoC | network on chip |
+| QoS | quality of service |
+| SQ | store queue |
+| VA | virtual address |
+| VC | virtual channel |
 
 ## Cross-references
 

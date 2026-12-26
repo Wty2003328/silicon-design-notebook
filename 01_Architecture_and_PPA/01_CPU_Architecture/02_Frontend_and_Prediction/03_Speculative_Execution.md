@@ -1,11 +1,12 @@
 # Speculative Execution — Predict, Validate, Recover, and Contain Side Effects
 
-> **First-time reader orientation:** A fast central processing unit (CPU) often starts an operation before it knows that the operation is on the correct program path or that all of its inputs are safe to use. That early work is *speculative*. The result may become real only after the CPU validates the guess; otherwise the CPU must discard the work and restore an older correct state.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); instruction set architecture (ISA); out-of-order (OoO); program counter (PC); branch prediction unit (BPU); fetch target queue (FTQ); reorder buffer (ROB); register alias table (RAT); physical register file (PRF); load-store unit (LSU); load-store queue (LSQ); load queue (LQ); store queue (SQ); memory dependence predictor (MDP); store-set identifier table (SSIT); last fetched store table (LFST); translation lookaside buffer (TLB); miss status holding register (MSHR); instructions per cycle (IPC); misses per thousand instructions (MPKI).
+**A wrong-path load fills a cache and is then squashed. Which observations should disappear?**
 
-> **Prerequisites:** [Branch Prediction](01_Branch_Prediction_Deep_Dive.md) for next-PC prediction, [Out-of-Order Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) for rename and the ROB, and [Retirement and Recovery](../03_Out_of_Order_Backend/03_Retirement_Recovery_and_Precise_State.md) for precise architectural state.
-> **Hands off to:** [Advanced Scheduling, Wakeup, and Replay](../03_Out_of_Order_Backend/04_Advanced_Scheduling_Wakeup_and_Replay.md) for the timing-critical implementation, [Load-Store Unit](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md) for memory ordering, and [XiangShan](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) for a current open implementation.
+A fast central processing unit (CPU) often starts an operation before it knows that the operation is on the correct program path or that all of its inputs are safe to use. That early work is *speculative*. The result may become real only after the CPU validates the guess; otherwise the CPU must discard the work and restore an older correct state.
+
+> **Prerequisites** · [Branch Prediction](01_Branch_Prediction_Deep_Dive.md) for next-PC prediction, [Out-of-Order Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) for rename and the ROB, and [Retirement and Recovery](../03_Out_of_Order_Backend/03_Retirement_Recovery_and_Precise_State.md) for precise architectural state.
 
 ---
 
@@ -318,7 +319,7 @@ For each speculation source, verify both the prediction and every way it can be 
 
 **4 — Confidence threshold.** A predicted load value saves 14 cycles when correct, costs 22 cycles to recover when wrong, and consumes an equivalent 1 cycle of energy/queue opportunity every attempt. The expected value is $14p_c-22(1-p_c)-1=36p_c-23$, so the simple threshold is $p_c>23/36\approx63.9\%$. If recovery contention doubles the wrong-prediction cost, the threshold becomes $(44+1)/(14+44)\approx77.6\%$. Confidence policy must therefore react to machine occupancy, not only static predictor accuracy.
 
-## Numbers to remember
+## Estimates and design rules
 
 | Quantity | Typical scale | Design meaning |
 |---|---:|---|
@@ -328,6 +329,40 @@ For each speculation source, verify both the prediction and every way it can be 
 | ROB size | roughly 100–600 operations | maximum ordinary speculative window |
 | store/load violation rate | workload-dependent, often low | low rate is why aggressive load issue pays |
 | stale-response protection | at least identity plus generation/epoch | prevents recycled-entry corruption |
+
+## Design check
+
+The load must not retire or update its architectural destination. A cache fill may remain. Compare a retirement trace with cache miss counters to separate these effects.
+
+**Read next**
+
+- [Advanced Scheduling, Wakeup, and Replay](../03_Out_of_Order_Backend/04_Advanced_Scheduling_Wakeup_and_Replay.md) for the timing-critical implementation
+- [Load-Store Unit](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md) for memory ordering, and [XiangShan](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) for a current open implementation
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| BPU | branch prediction unit |
+| CPU | central processing unit |
+| FTQ | fetch target queue |
+| IPC | instructions per cycle |
+| ISA | instruction set architecture |
+| LFST | last fetched store table |
+| LQ | load queue |
+| LSQ | load-store queue |
+| LSU | load-store unit |
+| MDP | memory dependence predictor |
+| MPKI | misses per thousand instructions |
+| MSHR | miss status holding register |
+| OoO | out-of-order |
+| PC | program counter |
+| PRF | physical register file |
+| RAT | register alias table |
+| ROB | reorder buffer |
+| SQ | store queue |
+| SSIT | store-set identifier table |
+| TLB | translation lookaside buffer |
 
 ## Cross-references
 

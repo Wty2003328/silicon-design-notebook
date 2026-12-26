@@ -1,6 +1,6 @@
 # Graphics Processing Unit (GPU) Architecture › Simulation
 
-> **Abbreviation key — skim now and return as needed:** general-purpose computing on graphics processing units (GPGPU).
+[Architecture](../../00_Index.md) · [First chapter](01_GPU_Simulators.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Model GPU thread scheduling, memory transactions, high-bandwidth memory, and tensor pipelines before hardware exists.
 
@@ -28,3 +28,9 @@ For service-level studies, connect kernel timing to the request, batching, KV-ca
 ---
 
 [GPU Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| GPGPU | general-purpose computing on graphics processing units |

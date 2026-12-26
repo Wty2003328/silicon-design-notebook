@@ -1,0 +1,15 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american, scale=0.9]
+\draw (0,0) node[ground]{} to[V,invert,l=$V_s$] (0,4)
+      to[R,l=$20\,\mathrm{m}\Omega$] (3,4) node[circ,label=above:$v_t$]{}
+      to[R,l=$30\,\mathrm{m}\Omega$] (6,4) node[circ,label=above:$v_A$]{};
+\draw (3,4) -- (3,5.6) to[R,l=$40\,\mathrm{m}\Omega$] (9,5.6) -- (9,4) node[circ,label=above right:$v_B$]{};
+\draw (0,0) to[R,l=$10\,\mathrm{m}\Omega$] (3,0) node[circ,label=below:$g_t$]{}
+      to[R,l=$20\,\mathrm{m}\Omega$] (6,0) node[circ,label=below:$g_A$]{};
+\draw (3,0) -- (3,-1.6) to[R,l=$30\,\mathrm{m}\Omega$] (9,-1.6) -- (9,0) node[circ,label=below right:$g_B$]{};
+\draw (6,4) to[I,l_={$I_A=0.4\,\mathrm A$}] (6,0);
+\draw (9,4) to[I,l={$I_B=0.2\,\mathrm A$}] (9,0);
+\end{circuitikz}
+\end{document}

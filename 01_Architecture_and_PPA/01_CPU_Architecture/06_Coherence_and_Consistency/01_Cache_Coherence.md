@@ -1,24 +1,20 @@
 # Cache Coherence — From Modified, Exclusive, Shared, Invalid (MESI) States to a Correct Controller
 
-> **First-time reader orientation:** When CPU cores cache the same address, coherence controls read and write permission so they do not keep incompatible values. MESI names four stable permissions—Modified, Exclusive, Shared, and Invalid—but real controllers also need transient states for requests in flight. The chapter separates permissions, messages, data movement, races, and proof obligations.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); instruction set architecture (ISA); reduced instruction set computer (RISC);
-> miss status holding register (MSHR); static random-access memory (SRAM); double data rate (DDR); content-addressable memory (CAM); error-correcting code (ECC);
-> level-one cache (L1); last-level cache (LLC); direct memory access (DMA); Advanced eXtensible Interface (AXI); Advanced High-performance Bus (AHB);
-> Advanced Peripheral Bus (APB); Advanced Microcontroller Bus Architecture (AMBA); AXI Coherency Extensions (ACE); Coherent Hub Interface (CHI); Modified, Owned, Exclusive, Shared, Invalid (MOESI);
-> program counter (PC); Shared-to-Modified transient state (SM); read-modify-write (RMW); virtually indexed, physically tagged (VIPT); gigabyte (GB);
-> mebibyte (MiB); gigahertz (GHz).
+**Two cores hold clean shared copies. What must happen before one can write privately?**
 
-> **Prerequisites:** [CPU_Architecture](../01_Core_Foundations/01_CPU_Architecture.md) §8–§9 (the single-writer/multiple-reader (SWMR) and data-value contracts, plus the distinction between coherence and consistency), [Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (tags, miss-status holding registers (MSHRs), write-back, inclusion), and [AHB_AXI_APB](../../04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) (requests, responses, and backpressure).
-> **Hands off to:** [ACE_and_CHI](03_ACE_and_CHI.md) (AXI Coherency Extensions (ACE) and Coherent Hub Interface (CHI): how snoop/directory transactions ride a real fabric), [Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (routing, virtual channels, and protocol deadlock), and [gem5](../08_Simulation/01_gem5.md) §4 (executable protocol models in Ruby and the Specification Language for Implementing Cache Coherence (SLICC)).
+When CPU cores cache the same address, coherence controls read and write permission so they do not keep incompatible values. MESI names four stable permissions—Modified, Exclusive, Shared, and Invalid—but real controllers also need transient states for requests in flight. The chapter separates permissions, messages, data movement, races, and proof obligations.
+
+> **Prerequisites** · [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md) §8–§9 (the single-writer/multiple-reader (SWMR) and data-value contracts, plus the distinction between coherence and consistency), [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (tags, miss-status holding registers (MSHRs), write-back, inclusion), and [AHB AXI APB](../../04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) (requests, responses, and backpressure).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 The four MESI letters are the easy part of coherence. A stable-state diagram can say “on a store, move S→M after invalidating the sharers,” but real hardware cannot perform that arrow atomically. The request takes cycles to cross the network; invalidations and acknowledgements return separately; data may arrive before permission; another core may request the same line halfway through; a replacement may collide with the outstanding miss; and every queue can backpressure. During those intervals the line is neither safely S nor safely M. A controller therefore needs **transient states, transaction storage, serialization, and a progress argument** in addition to the familiar stable states.
 
-This chapter bridges the gap between the protocol-level view in [CPU_Architecture §8](../01_Core_Foundations/01_CPU_Architecture.md) and the fabric-level realization in [ACE_and_CHI](03_ACE_and_CHI.md). It answers the questions a microarchitect or verification engineer faces:
+This chapter bridges the gap between the protocol-level view in [CPU_Architecture §8](../01_Core_Foundations/01_CPU_Architecture.md) and the fabric-level realization in [ACE and CHI](03_ACE_and_CHI.md). It answers the questions a microarchitect or verification engineer faces:
 
 - Which contract belongs to coherence, which belongs to consistency, and which belongs to synchronization?
 - What messages and transient states are forced by a split-transaction network?
@@ -629,7 +625,7 @@ where $K$ is the number of targeted sharers, the two fixed control messages are 
 
 ---
 
-## 12. Numbers to memorize
+## 12. Estimates and design rules
 
 | Quantity | Useful order of magnitude | Why it matters |
 |---|---:|---|
@@ -693,13 +689,54 @@ Break it by reserving response capacity and making responses an escape class tha
 
 ---
 
+## Design check
+
+Obtain write permission and account for all other sharers. Draw invalidations, acknowledgments and any transient state before treating the line as exclusively writable.
+
+**Read next**
+
+- [ACE and CHI](03_ACE_and_CHI.md) (AXI Coherency Extensions (ACE) and Coherent Hub Interface (CHI): how snoop/directory transactions ride a real fabric)
+- [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (routing, virtual channels, and protocol deadlock), and [gem5](../08_Simulation/01_gem5.md) §4 (executable protocol models in Ruby and the Specification Language for Implementing Cache Coherence (SLICC))
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ACE | AXI Coherency Extensions |
+| AHB | Advanced High-performance Bus |
+| AMBA | Advanced Microcontroller Bus Architecture |
+| APB | Advanced Peripheral Bus |
+| AXI | Advanced eXtensible Interface |
+| CAM | content-addressable memory |
+| CHI | Coherent Hub Interface |
+| CPU | central processing unit |
+| DDR | double data rate |
+| DMA | direct memory access |
+| ECC | error-correcting code |
+| GB | gigabyte |
+| GHz | gigahertz |
+| GPU | graphics processing unit |
+| ISA | instruction set architecture |
+| L1 | level-one cache |
+| LLC | last-level cache |
+| MiB | mebibyte |
+| MOESI | Modified, Owned, Exclusive, Shared, Invalid |
+| MSHR | miss status holding register |
+| NPU | neural processing unit |
+| PC | program counter |
+| RISC | reduced instruction set computer |
+| RMW | read-modify-write |
+| SM | Shared-to-Modified transient state |
+| SRAM | static random-access memory |
+| VIPT | virtually indexed, physically tagged |
+
 ## Cross-references
 
-- **Contract above this chapter:** [CPU_Architecture](../01_Core_Foundations/01_CPU_Architecture.md) §8–§9 (SWMR, data-value, and memory consistency), [RISC_V_ISA](../01_Core_Foundations/02_RISC_V_ISA.md) (RVWMO, fences, and atomics).
-- **Structures inside the controller:** [Cache_Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (MSHRs, writeback buffers, inclusion, replacement), [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (the static random-access memory (SRAM) and content-addressable memory (CAM) arrays that hold tags, directories, and transaction tables).
-- **Transport below the protocol:** [ACE_and_CHI](03_ACE_and_CHI.md) (ACE/CHI messages and home nodes), [Network_on_Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (mesh latency, virtual channels, and deadlock).
-- **Executable and verifiable forms:** [gem5](../08_Simulation/01_gem5.md) §4 (Ruby/SLICC stable and transient states), [CPU simulation methodology](../00_Design_Methodology/03_CPU_Simulation_Methodology_and_Evidence.md) (validation and error budgets), [Formal_Verification](../../../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) (safety/liveness properties).
-- **System clients:** [GPU_Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md), [NPU_Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md), and [DDR_Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) (coherent accelerators and the final memory authority).
+- **Contract above this chapter:** [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md) §8–§9 (SWMR, data-value, and memory consistency), [RISC-V ISA](../01_Core_Foundations/02_RISC_V_ISA.md) (RVWMO, fences, and atomics).
+- **Structures inside the controller:** [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (MSHRs, writeback buffers, inclusion, replacement), [Memory](../00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (the static random-access memory (SRAM) and content-addressable memory (CAM) arrays that hold tags, directories, and transaction tables).
+- **Transport below the protocol:** [ACE and CHI](03_ACE_and_CHI.md) (ACE/CHI messages and home nodes), [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (mesh latency, virtual channels, and deadlock).
+- **Executable and verifiable forms:** [gem5](../08_Simulation/01_gem5.md) §4 (Ruby/SLICC stable and transient states), [CPU simulation methodology](../00_Design_Methodology/03_CPU_Simulation_Methodology_and_Evidence.md) (validation and error budgets), [Formal Verification](../../../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) (safety/liveness properties).
+- **System clients:** [GPU Architecture](../../02_GPU_Architecture/01_Core_Architecture/01_GPU_Architecture.md), [NPU Accelerators](../../03_NPU_Architecture/01_Compute_Dataflows/01_NPU_Accelerators.md), and [DDR Controller](../../04_SoC_and_Chiplet_Architecture/02_Shared_Memory/01_DDR_Controller.md) (coherent accelerators and the final memory authority).
 
 ---
 

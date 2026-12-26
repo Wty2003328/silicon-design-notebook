@@ -1,6 +1,6 @@
 # System-on-Chip (SoC) and Chiplet Architecture › System Modeling
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); neural processing unit (NPU); power, performance, and area (PPA); dynamic voltage and frequency scaling (DVFS).
+[Architecture](../../00_Index.md) · [First chapter](01_Full_Chip_Modeling.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Combine architecture-owned blocks into one product model with shared bottlenecks, power limits, and thermal feedback.
 
@@ -23,3 +23,13 @@
 ---
 
 [SoC and Chiplet Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CPU | central processing unit |
+| DVFS | dynamic voltage and frequency scaling |
+| GPU | graphics processing unit |
+| NPU | neural processing unit |
+| PPA | power, performance, and area |

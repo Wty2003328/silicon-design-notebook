@@ -1,8 +1,10 @@
 # 02 · Power and Low-Power — Folder Index
 
-*Cross-cutting track: power is budgeted from workloads, partitioned at architecture, captured as power intent, implemented in synthesis/backend, and verified through signoff.*
+[Course](../Start_Here_Learning_Path.md) · [How the tools work](../Tool_Theory.md) · [Lab](../lab/README.md)
 
-This is the first of the two cross-cutting tracks — the other is [08 · Cross-Cutting Engineering](../08_Cross_Cutting_Engineering/00_Index.md). Nothing in this folder is a stage in the flow. Power is decided at architecture, spent in RTL, built in the backend, and proved at signoff, and a decision taken in any one of those places constrains all the others. That is why the eighteen pages are numbered as a track rather than distributed into the stage folders that consume them. Chapters 01–11 establish the mechanisms and overview; Chapters 12–18 reconstruct the work of a chip power engineer across the full lifecycle.
+Estimate energy per operation first. Decide which blocks may sleep, verify the transitions and reconcile the rail measurement with the model.
+
+Chapters 01–11 cover low-power design. Chapters 12–18 focus on model building, electrical signoff and correlation with silicon.
 
 The foundational track answers eight questions; the specialist sequence then makes the model, measurement, electrical signoff, and closure workflows reconstructable:
 

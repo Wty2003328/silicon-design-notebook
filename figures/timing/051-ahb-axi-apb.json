@@ -1,0 +1,30 @@
+{
+  "signal": [
+    {
+      "name": "ACLK",
+      "wave": "p......."
+    },
+    {
+      "name": "VALID",
+      "wave": "0.1..0.."
+    },
+    {
+      "name": "READY",
+      "wave": "0...1..0"
+    },
+    {
+      "name": "PAYLOAD",
+      "wave": "x.3..x..",
+      "data": [
+        "A"
+      ]
+    },
+    {
+      "name": "TRANSFER",
+      "wave": "0...10.."
+    }
+  ],
+  "head": {
+    "text": "One transfer of A. The source holds its offer through two stalled edges and withdraws it after acceptance."
+  }
+}

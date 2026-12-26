@@ -1,12 +1,15 @@
 # Physical Verification — proving a layout is manufacturable and is the circuit you signed off
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Can a layout satisfy every spacing rule while joining the wrong nets?**
+
 > **Stage:** 06 · Signoff — the last gate before mask-making.
-> **Prerequisites:** [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md) (the placed-and-routed polygons that must obey the rules), [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (the litho / etch / CMP physics the rules encode).
-> **Hands off to:** [Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (GDSII → masks → silicon).
+> **Prerequisites** · [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) (the placed-and-routed polygons that must obey the rules), [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (the litho / etch / CMP physics the rules encode).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A finished layout is nothing but a stack of **polygons on named layers**, and its entire future is to be turned into a set of **photomasks**. Hold that reframing and the whole page follows: once the layout is *polygons destined for masks*, exactly two things can be wrong with it, and they are **independent**.
 
@@ -47,7 +50,7 @@ The foundry's yield guarantee is **conditional**. The fab qualifies a process �
 - **density** (min/max metal in a moving window) — **CMP** removes material at a rate that depends on local pattern density; too sparse *dishes*, too dense *erodes*, so planarity requires bounded density. This is exactly what dummy fill (§4) exists to satisfy.
 - **antenna** — not geometric in its *failure* at all: a large metal-to-gate area collects plasma charge during etch and can rupture the gate oxide before power-on (checked as an ERC, §3.4).
 
-The physics behind each margin — Rayleigh resolution, etch loading, the overlay budget, CMP dishing/erosion — is developed in [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (§3 litho, §4 etch, §7 CMP). What matters here is the **inversion**: DRC is that physics compiled into geometric predicates a tool can check exhaustively over billions of polygons.
+The physics behind each margin — Rayleigh resolution, etch loading, the overlay budget, CMP dishing/erosion — is developed in [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (§3 litho, §4 etch, §7 CMP). What matters here is the **inversion**: DRC is that physics compiled into geometric predicates a tool can check exhaustively over billions of polygons.
 
 ### 2.2 DRC as geometric constraint checking (the theory)
 
@@ -72,7 +75,7 @@ where $\lambda$ = exposure wavelength, $NA$ = numerical aperture, and $k_1$ = pr
 - **Multi-patterning (LELE / SADP / SAQP)** — split one drawn layer across 2–4 masks so each *printed* mask stays above the single-exposure pitch. This adds an entire class of **coloring / decomposition rules** (§2.4) on top of the ordinary width and spacing rules, plus mask-overlay and stitch rules.
 - **Restricted rules + context sensitivity** — the residual window is so tight that legality becomes *context-dependent*: end-of-line spacing differs from mid-line spacing, spacing depends on the neighbour's width and parallel-run length, certain pitches are forbidden outright. Each context is another rule.
 
-The litho detail (DUV/EUV, OPC, PSM, SMO) lives in [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) §3.2–3.4; the routing-side view of decomposition is [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md) §5.2. Here we take the piece that is fundamentally a *checking* problem: coloring.
+The litho detail (DUV/EUV, OPC, PSM, SMO) lives in [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) §3.2–3.4; the routing-side view of decomposition is [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) §5.2. Here we take the piece that is fundamentally a *checking* problem: coloring.
 
 ### 2.4 Multi-patterning as graph coloring
 
@@ -139,7 +142,7 @@ Two practical levers mirror §2.6. **Hierarchy**: match a cell master once, then
 
 ### 3.4 ERC: the checks LVS does not phrase as a comparison
 
-LVS proves *equal to the netlist*; some things are wrong **regardless** of the netlist, and **ERC** (Electrical Rule Check) catches those directly from the extracted graph: a **floating gate** (a gate node with no driver → undefined level and leakage), a **missing well/substrate tie** (an un-biased body → latch-up risk), an **antenna** violation (mechanism in [Signal_Integrity_Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) §5), a **missing ESD path** from an I/O pad to the rails. These are *one-sided* predicates on the extracted circuit — there is no schematic to compare against — which is why they ride alongside LVS but are logically separate from it.
+LVS proves *equal to the netlist*; some things are wrong **regardless** of the netlist, and **ERC** (Electrical Rule Check) catches those directly from the extracted graph: a **floating gate** (a gate node with no driver → undefined level and leakage), a **missing well/substrate tie** (an un-biased body → latch-up risk), an **antenna** violation (mechanism in [Signal Integrity Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) §5), a **missing ESD path** from an I/O pad to the rails. These are *one-sided* predicates on the extracted circuit — there is no schematic to compare against — which is why they ride alongside LVS but are logically separate from it.
 
 ---
 
@@ -186,11 +189,17 @@ flowchart LR
 
 Physical verification runs on the **full-chip merged GDSII** — standard-cell blocks, hard IP, memories, analog, I/O, seal ring, all flattened together — because the killer interactions live at *boundaries* no block-level run ever saw: a memory abutting logic, an analog block's wells near digital fill, top-level routing crossing IP. It must return **clean or fully waived**; an unwaived DRC or LVS error blocks the [tape-out](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) hand-off, full stop.
 
-Its place among the signoffs is defined by what it *uniquely* owns. [STA](01_STA.md) proves fast-enough, [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) proves the grid holds, [DFT_and_ATPG](02_DFT_and_ATPG.md) proves testability — all reasoning over an *abstracted* model (a timing graph, a netlist, a fault list). Only PV reasons over the **actual polygons that become masks**, and only PV can catch the two failure modes of §0. That is why it is almost always the last thing standing between "design done" and "send to fab."
+Its place among the signoffs is defined by what it *uniquely* owns. [STA](01_STA.md) proves fast-enough, [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) proves the grid holds, [DFT and ATPG](02_DFT_and_ATPG.md) proves testability — all reasoning over an *abstracted* model (a timing graph, a netlist, a fault list). Only PV reasons over the **actual polygons that become masks**, and only PV can catch the two failure modes of §0. That is why it is almost always the last thing standing between "design done" and "send to fab."
 
 ---
 
-## Numbers to memorize
+## Why two layout checks see different errors
+
+A design-rule checker evaluates geometric predicates on layers and derived shapes. A connectivity extractor builds nets from conductors and vias, recognizes devices and compares the resulting circuit graph against a reference. Permitted reductions depend on the deck.
+
+**Try it.** Join two legal-width traces with a legal-width bridge. Spacing and width may pass while two schematic nets collapse into one. Inspect the first merged net in [LVS](https://www.klayout.de/doc/manual/lvs_overview.html) alongside the [geometry checks](https://www.klayout.de/doc/manual/drc_basic.html).
+
+## Estimates and design rules
 
 | Fact | Value / why |
 |---|---|
@@ -210,11 +219,17 @@ Its place among the signoffs is defined by what it *uniquely* owns. [STA](01_STA
 
 ---
 
+## Design check
+
+Yes. Check extracted device connectivity against the schematic. A legal metal bridge can produce a short that only connectivity comparison exposes.
+
+**Read next** · [Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (GDSII → masks → silicon).
+
 ## Cross-references
 
-- **Down the stack (what PV checks, and where the rules come from):** [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md) (the placed-and-routed polygons that must obey the deck; §5.2 gives multi-patterning/coloring from the routing side), [Fabrication_Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (litho §3 / etch §4 / CMP §7 — the physics each rule encodes), [Signal_Integrity_Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) §5 (the antenna *mechanism* whose *check* this page owns).
-- **Up the stack (what depends on a clean PV):** [Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (GDSII → masks → silicon; the finality that makes PV the last gate).
-- **Sibling signoffs (the other proofs, over abstracted models):** [STA](01_STA.md) (timing), [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (IR / EM / grid), [DFT_and_ATPG](02_DFT_and_ATPG.md) (testability).
+- **Down the stack (what PV checks, and where the rules come from):** [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) (the placed-and-routed polygons that must obey the deck; §5.2 gives multi-patterning/coloring from the routing side), [Fabrication Process](../07_Manufacturing_and_Bringup/01_Fabrication_Process.md) (litho §3 / etch §4 / CMP §7 — the physics each rule encodes), [Signal Integrity Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) §5 (the antenna *mechanism* whose *check* this page owns).
+- **Up the stack (what depends on a clean PV):** [Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (GDSII → masks → silicon; the finality that makes PV the last gate).
+- **Sibling signoffs (the other proofs, over abstracted models):** [STA](01_STA.md) (timing), [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) (IR / EM / grid), [DFT and ATPG](02_DFT_and_ATPG.md) (testability).
 
 ---
 

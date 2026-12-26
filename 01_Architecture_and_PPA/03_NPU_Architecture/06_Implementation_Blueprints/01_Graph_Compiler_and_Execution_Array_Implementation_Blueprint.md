@@ -1,8 +1,10 @@
 # NPU Graph-Compiler and Execution-Array Implementation Blueprint
 
-> **Abbreviation key:** neural processing unit (NPU); intermediate representation (IR); processing element (PE); direct memory access (DMA); central processing unit (CPU); graphics processing unit (GPU).
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-## 0. Purpose and design ideology
+**What connects an output tensor element in the graph to a physical accumulator?**
+
+## 0. Design goals and constraints
 
 An NPU turns a tensor graph into spatial and temporal movement of tiles through arithmetic units and local memories. Its design ideology is **make regular work explicit and cheap, while defining an escape path for irregular work**. A dense array is efficient because it omits much of a CPU/GPU’s dynamic scheduling, but the omitted decisions reappear in the compiler, command format, buffer plan, and runtime.
 
@@ -182,5 +184,20 @@ The reconstruction is adequate when the graph legality, IR fields, descriptor fo
 Next → [Scratchpad, DMA, Runtime, and Serving Blueprint](02_Scratchpad_DMA_Runtime_and_Serving_Implementation_Blueprint.md)
 
 ---
+
+## Design check
+
+Trace one coordinate through tile indices, element assignment, reduction order and final store. Include a boundary tile so padding cannot silently change the value.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CPU | central processing unit |
+| DMA | direct memory access |
+| GPU | graphics processing unit |
+| IR | intermediate representation |
+| NPU | neural processing unit |
+| PE | processing element |
 
 [Section Index](00_Index.md) · [Root Index](../../../Index.md) · next ➡ [NPU Scratchpad, DMA, Runtime, and Serving Implementation Blueprint](02_Scratchpad_DMA_Runtime_and_Serving_Implementation_Blueprint.md)

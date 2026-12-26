@@ -101,14 +101,20 @@ The practical test is whether a reader can produce three reviewable documents fr
 
 Use a diagram when spatial, causal, ownership, state, or temporal relationships are harder to reconstruct from prose. Every diagram must teach a specific relationship and agree with the adjacent equations, terminology, and mechanism description.
 
-- Use **TikZJax with CircuiTikZ** for transistor, gate, latch/flip-flop, arithmetic-cell, and precise datapath schematics. Component symbols and electrical connections must remain distinguishable; generic Mermaid rectangles are not a circuit schematic.
+- Draw electrical connectivity in CircuitikZ and publish its matching PNG. Display timing traces as SVG. Readers must be able to use the vault with community plugins disabled.
 - Use **Mermaid** for hierarchy, ownership, data/control flow, dependency graphs, state machines, feedback loops, and experiment pipelines.
 - Use **WaveDrom** for sampled timing: clocks, latch transparency, flip-flop capture, setup/hold, reset release, clock-domain crossings, ready/valid or credit handshakes, protocol phases, and memory commands.
 - Introduce the symbols, signals, and abbreviations in adjacent prose. Say whether a timing diagram is cycle-accurate, qualitative, or deliberately omits analog behavior.
 - Show backpressure, error/recovery, or feedback arcs when they change the mechanism; a one-way happy-path diagram is insufficient when those paths determine correctness.
 - Do not add a decorative figure that merely repeats a nearby list. A useful figure lets the reader predict an event, identify state ownership, or derive a design/verification artifact.
 
-The notation decision table, plugin rationale, render test, and per-figure explanatory sequence are in [Diagram Authoring Standard](Diagram_Authoring_Standard.md).
+The notation decision table, publication workflow, render test, and per-figure explanatory sequence are in [Diagram Authoring Standard](Diagram_Authoring_Standard.md).
+
+### How to teach a tool-driven decision
+
+Start with the designer’s decision and the smallest input that changes it. Name the internal representation, objective or property, constraints and important approximation. Work through one update, search step or counterexample by hand. Compare a baseline and an alternative with the same inputs. Show which report field or waveform would support the claim and which uncertainty remains.
+
+Label synthetic examples, measured runs and bounds separately. Record versions, inputs, seeds, corners and exclusions when relevant. Give readers a way to make a check fail. Never infer a proprietary implementation merely from a command name. Use [How the tools work](Tool_Theory.md) for examples across the design flow.
 
 ### 1.11 Procedural mechanism and feature-evolution contract
 

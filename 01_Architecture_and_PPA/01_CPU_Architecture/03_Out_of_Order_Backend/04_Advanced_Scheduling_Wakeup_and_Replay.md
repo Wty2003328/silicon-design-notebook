@@ -1,11 +1,12 @@
 # Advanced CPU Scheduling — Wakeup, Bypass, Replay, and Compressed Windows
 
-> **First-time reader orientation:** The basic out-of-order idea is “run any instruction whose inputs are ready.” The difficult microarchitecture is deciding *ready* quickly enough, delivering the operands without too many wires or memory ports, and repairing the schedule when an expected result is late. This chapter opens that implementation layer.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); out-of-order (OoO); micro-operation (µop); issue queue (IQ); reservation station (RS); physical register file (PRF); reorder buffer (ROB); rename allocation buffer (RAB); register alias table (RAT); arithmetic logic unit (ALU); floating-point (FP); load-store unit (LSU); load queue (LQ); store queue (SQ); content-addressable memory (CAM); instructions per cycle (IPC); fan-out-of-four (FO4).
+**A scheduler predicts a cache hit and wakes a dependent add. What happens on a miss?**
 
-> **Prerequisites:** [Out-of-Order Execution](01_OoO_Execution.md) for rename, issue, and retirement; [Speculative Execution](../02_Frontend_and_Prediction/03_Speculative_Execution.md) for prediction and recovery; [Load-Store Unit](02_Load_Store_Unit_and_Memory_Ordering.md) for memory operations.
-> **Hands off to:** [Retirement and Recovery](03_Retirement_Recovery_and_Precise_State.md) for precise commit and [XiangShan](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) for distributed issue queues, speculative wakeup, cancellation, snapshots, and ROB compression.
+The basic out-of-order idea is “run any instruction whose inputs are ready.” The difficult microarchitecture is deciding *ready* quickly enough, delivering the operands without too many wires or memory ports, and repairing the schedule when an expected result is late. This chapter opens that implementation layer.
+
+> **Prerequisites** · [Out-of-Order Execution](01_OoO_Execution.md) for rename, issue, and retirement; [Speculative Execution](../02_Frontend_and_Prediction/03_Speculative_Execution.md) for prediction and recovery; [Load-Store Unit](02_Load_Store_Unit_and_Memory_Ordering.md) for memory operations.
 
 ---
 
@@ -290,7 +291,7 @@ Counters should separate `not ready`, `no execution port`, `PRF bank conflict`, 
 
 **3 — Snapshot benefit.** A redirect is 83 µops younger than commit. A six-wide RAB walk would need at least $\lceil83/6\rceil=14$ cycles. If a snapshot lies 19 µops before the redirect, restore plus residual walking needs about $1+\lceil19/6\rceil=5$ cycles, saving roughly nine recovery cycles.
 
-## Numbers to remember
+## Estimates and design rules
 
 | Quantity | Typical scale | Why it matters |
 |---|---:|---|
@@ -300,6 +301,37 @@ Counters should separate `not ready`, `no execution port`, `PRF bank conflict`, 
 | load-use latency | often 3–5 cycles | common source of cancellation and replay |
 | commit/walk width | often comparable to frontend width | bounds recovery and reclamation time |
 | snapshot count | small, often single digits | fast common recovery with walk fallback |
+
+## Design check
+
+Invalidate the premature issue or its result, retain enough dependency state to retry and wake again when the actual data arrives. Count replays as well as issue slots.
+
+**Read next**
+
+- [Retirement and Recovery](03_Retirement_Recovery_and_Precise_State.md) for precise commit
+- [XiangShan](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) for distributed issue queues, speculative wakeup, cancellation, snapshots, and ROB compression
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ALU | arithmetic logic unit |
+| CAM | content-addressable memory |
+| CPU | central processing unit |
+| FO4 | fan-out-of-four |
+| FP | floating-point |
+| IPC | instructions per cycle |
+| IQ | issue queue |
+| LQ | load queue |
+| LSU | load-store unit |
+| OoO | out-of-order |
+| PRF | physical register file |
+| RAB | rename allocation buffer |
+| RAT | register alias table |
+| ROB | reorder buffer |
+| RS | reservation station |
+| SQ | store queue |
+| µop | micro-operation |
 
 ## Cross-references
 

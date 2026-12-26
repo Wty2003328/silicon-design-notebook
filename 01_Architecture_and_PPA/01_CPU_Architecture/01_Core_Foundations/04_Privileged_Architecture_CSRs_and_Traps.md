@@ -1,22 +1,16 @@
 # Privileged Architecture, Control and Status Registers, and Trap Delivery — the architected contract that makes an operating system possible
 
-> **First-time reader orientation:** Everything on this page is *architecture* — the part of the machine that software may rely on and that a specification must nail down before any RTL is written. A **privilege level** is a mode the hardware runs in that determines what state it may touch. A **control and status register (CSR)** is a register that is not a general-purpose register: it holds machine configuration and status, and it is reached by a dedicated instruction carrying a numeric register identifier, not by a load or store to an address. A **trap** is the hardware's controlled, involuntary transfer of control to a higher-privileged handler — either an **exception** caused synchronously by an instruction, or an **interrupt** caused asynchronously by something outside the instruction stream. This page derives all three from first principles and then specifies them to the level a commercial product document must reach.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** control and status register (CSR); central processing unit (CPU); instruction set architecture (ISA); operating system (OS); program counter (PC); register-transfer level (RTL); general-purpose register (GPR); floating point (FP); institute of electrical and electronics engineers (IEEE);
-> machine mode (M); supervisor mode (S); user mode (U); hypervisor-extended supervisor mode (HS); virtual supervisor mode (VS); virtual user mode (VU); exception level (EL, Arm's name for a privilege level);
-> write-preserve read-ignore (WPRI); write-legal read-legal (WLRL); write-any read-legal (WARL); read-only (RO); read-write (RW); write-one-to-clear (W1C); write-one-to-set (W1S);
-> physical memory protection (PMP); physical memory attributes (PMA); memory protection unit (MPU); protected memory system architecture (PMSA); privileged access never (PAN); supervisor mode access prevention (SMAP);
-> translation lookaside buffer (TLB); virtual address (VA); physical address (PA); address-space identifier (ASID); virtual machine identifier (VMID); reorder buffer (ROB); out-of-order (OoO);
-> performance monitoring unit (PMU); wait for interrupt (WFI); interprocessor interrupt (IPI); core-local interruptor (CLINT); platform-level interrupt controller (PLIC); advanced interrupt architecture (AIA); generic interrupt controller (GIC, Arm's);
-> debug module (DM); debug module interface (DMI); joint test action group (JTAG); trusted execution environment (TEE); supervisor binary interface (SBI); virtual machine (VM); virtual machine control structure (VMCS);
-> SystemVerilog assertion (SVA); universal verification methodology (UVM); register abstraction layer (RAL); gate equivalent (GE); kilobyte (KB); kibibyte (KiB); megahertz (MHz); gigahertz (GHz).
+**An instruction traps while a younger store has its address ready. Can the store modify memory?**
 
-> **Prerequisites:** [RISC-V Instruction Set Architecture](02_RISC_V_ISA.md) (the base encoding, the M/S/U mode stack sketched in its §5, and the Sv39 page-table geometry — this page owns in depth what that page outlines), [Retirement, Recovery, and Precise State](../03_Out_of_Order_Backend/03_Retirement_Recovery_and_Precise_State.md) (the reorder-buffer machinery that *implements* precise traps — this page owns the architectural contract that machinery must satisfy).
-> **Hands off to:** [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (takes the `satp`-class registers and fence semantics defined here and builds the translation datapath), [Interrupt Architecture](../../04_SoC_and_Chiplet_Architecture/05_IO_and_Chiplets/05_Interrupt_Architecture.md) (owns the controller and the delivery path *up to* the core pin; this page owns everything from the moment the core decides to take the trap), [IP Reuse, Integration, and Register Automation](../../../08_Cross_Cutting_Engineering/04_IP_Reuse_Integration_and_Register_Automation.md) (owns bus-accessed memory-mapped registers and their generation flow — a different register file from this one, see §14.1).
+Everything on this page is *architecture* — the part of the machine that software may rely on and that a specification must nail down before any RTL is written. A **privilege level** is a mode the hardware runs in that determines what state it may touch. A **control and status register (CSR)** is a register that is not a general-purpose register: it holds machine configuration and status, and it is reached by a dedicated instruction carrying a numeric register identifier, not by a load or store to an address. A **trap** is the hardware's controlled, involuntary transfer of control to a higher-privileged handler — either an **exception** caused synchronously by an instruction, or an **interrupt** caused asynchronously by something outside the instruction stream. This page derives all three from first principles and then specifies them to the level a commercial product document must reach.
+
+> **Prerequisites** · [RISC-V Instruction Set Architecture](02_RISC_V_ISA.md) (the base encoding, the M/S/U mode stack sketched in its §5, and the Sv39 page-table geometry — this page owns in depth what that page outlines), [Retirement, Recovery, and Precise State](../03_Out_of_Order_Backend/03_Retirement_Recovery_and_Precise_State.md) (the reorder-buffer machinery that *implements* precise traps — this page owns the architectural contract that machinery must satisfy).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 An instruction set that lets any instruction do anything cannot run an operating system. That is not a slogan; it is a theorem with a two-line proof, and §1 gives it. Every mechanism on this page — privilege levels, the CSR address space, the field-type taxonomy, the trap-entry sequence, delegation, region protection — is a consequence of removing that one impossibility, and each mechanism costs specific gates, specific verification effort, and specific software obligations.
 
@@ -557,21 +551,7 @@ The canonical architected sticky field is `fcsr.fflags`, the IEEE-754 accrued ex
 
 The picture below is the sticky bit as a circuit, with the hardware-set-wins precedence made explicit:
 
-```tikz
-\begin{document}
-\begin{circuitikz}[scale=1.0]
-  \node[not port] (n1) at (0,0) {};
-  \node[and port] (a1) at (3.2,-0.6) {};
-  \node[or  port] (o1) at (6.6,0.3) {};
-  \draw (n1.in)  -- ++(-1.6,0) node[left]  {\texttt{sw\_clear}};
-  \draw (n1.out) -- (a1.in 1);
-  \draw (a1.in 2) -- ++(-1.6,0) node[left] {$q$ \ (current value)};
-  \draw (a1.out) -- (o1.in 2);
-  \draw (o1.in 1) -- ++(-1.6,0) node[left] {\texttt{hw\_set}};
-  \draw (o1.out) -- ++(1.6,0) node[right] {$q^{+}$ \ (D input of the flop)};
-\end{circuitikz}
-\end{document}
-```
+![Hardware set dominates software clear](../../../figures/circuits/sticky-bit.png)
 
 The contract of that circuit is the Boolean equation $q^{+} = \texttt{hw\_set} \lor (q \land \lnot\texttt{sw\_clear})$. Trace the tie: at the cycle in question $q = 0$, software issues a clear, and hardware simultaneously asserts `hw_set`. The AND gate's output is 0 (correctly, since $q$ was 0), but the OR gate's other input is 1, so $q^{+} = 1$ — **the event survives the clear.** Now invert the priority by putting the clear on the outside, $q^{+} = (\texttt{hw\_set} \lor q) \land \lnot\texttt{sw\_clear}$: the same trace gives $q^{+} = 0$ and the event is gone with no trace that it ever happened. Two gates in a different order, and the difference is an interrupt that fires versus one that never does. The cost of the correct ordering is zero — it is the same two gates — which is why there is no excuse for getting it wrong, and why the *specification* must say which one it is rather than leaving it to whoever writes the RTL.
 
@@ -875,24 +855,11 @@ Steps 3, 4, and 5 are the ones nobody expects, and each is deliberate.
 
 ### 6.4 A trap entry and return, in waves
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",          "wave": "p..........." },
-  { "name": "trap_taken",   "wave": "0..10.......", "node": "...a........" },
-  { "name": "cur_priv",     "wave": "3...4.....3.", "data": ["U = 00","M = 11","U = 00"] },
-  { "name": "mstatus.MIE",  "wave": "1...0.....1." },
-  { "name": "mstatus.MPIE", "wave": "0...1......." },
-  { "name": "mstatus.MPP",  "wave": "x...3.......", "data": ["U = 00"] },
-  { "name": "mepc",         "wave": "x...5.......", "data": ["0x8000_1A44"] },
-  { "name": "mcause",       "wave": "x...5.......", "data": ["0x...000D"] },
-  { "name": "mtval",        "wave": "x...5.......", "data": ["0x0000_2FF8"] },
-  { "name": "pc",           "wave": "5..5......5.", "data": ["user code","mtvec = handler","restart 0x8000_1A44"] },
-  { "name": "mret_commit",  "wave": "0........10.", "node": ".........b.." }
- ],
- "edge": ["a~>b handler body: software saves and restores the one-deep stack"],
- "head": {"text": "Trap entry on a load page fault (cause 13) taken in U-mode, and the MRET that undoes it"}
-}
-```
+![Trap entry on a load page fault (cause 13) taken in U-mode, and the MRET that undoes it](../../../figures/timing/024-privileged-architecture-csrs-and-tr.svg)
+
+Trap entry on a load page fault (cause 13) taken in U-mode, and the MRET that undoes it
+
+- `a~>b` handler body: software saves and restores the one-deep stack
 
 The contract of this waveform is that everything in cycles 3→4 happens in one register transfer. Trace it: the faulting load commits in cycle 3, asserting `trap_taken`. In cycle 4 the privilege has become M, `MIE` has gone to 0 while `MPIE` captured its old value of 1, `MPP` captured the old privilege U, `mepc` holds the faulting instruction's address, `mcause` holds 13, `mtval` holds the faulting virtual address, and the PC is the handler. Between cycles 4 and 9 the handler runs — and the annotated edge is the crucial part: **during that whole window the hardware stack holds exactly one entry, and it is software's job to copy it somewhere safe.** At cycle 9 `MRET` commits; at cycle 10 privilege is U again, `MIE` is back to 1, and the PC is the faulting instruction, which now re-executes against the page the handler mapped.
 
@@ -1107,21 +1074,11 @@ Two further semantics matter for hardware:
 
 **`mstatus.TW` (timeout wait) makes `WFI` executed in S-mode trap to M-mode** after an implementation-defined bounded time. Without it, a guest kernel that executes `WFI` could park a physical hart indefinitely, denying it to the hypervisor's other guests. With it, the hypervisor regains control and can schedule someone else. Arm's `HCR_EL2.TWI` and `TWE` do exactly the same job for `WFI` and `WFE`.
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",           "wave": "p........." },
-  { "name": "wfi_commit",    "wave": "010......." },
-  { "name": "core_halted",   "wave": "0.1..0....", "node": ".....b...." },
-  { "name": "mie.MTIE",      "wave": "1........." },
-  { "name": "mip.MTIP",      "wave": "0...1.....", "node": "....a....." },
-  { "name": "mstatus.MIE",   "wave": "0........." },
-  { "name": "irq_taken",     "wave": "0........." },
-  { "name": "pc",            "wave": "3.4...5...", "data": ["...","wfi","wfi + 4"] }
- ],
- "edge": ["a~>b resume on pending AND enabled, without taking the trap"],
- "head": {"text": "WFI wakes on mip AND mie; mstatus.MIE = 0 means the interrupt is never taken"}
-}
-```
+![WFI wakes on mip AND mie; mstatus.MIE = 0 means the interrupt is never taken](../../../figures/timing/025-privileged-architecture-csrs-and-tr.svg)
+
+WFI wakes on mip AND mie; mstatus.MIE = 0 means the interrupt is never taken
+
+- `a~>b` resume on pending AND enabled, without taking the trap
 
 The contract: the wake condition and the take condition are *different functions of different registers*. Trace it — `WFI` commits at cycle 1 and the core halts at cycle 2 with `mstatus.MIE = 0`. At cycle 4 the timer fires and `mip.MTIP` sets; because `mie.MTIE` is 1, the wake condition is satisfied and the core resumes at cycle 5 at `wfi + 4`. `irq_taken` never asserts, because the take condition additionally requires `mstatus.MIE`, which is 0. Software now polls `mip` and acts, with no handler and no trap. The failure this illustrates is the implementation that folds `mstatus.MIE` into the wake condition to "simplify" it: the core then sleeps forever, and the bug appears only in firmware that uses the poll idiom.
 
@@ -1595,7 +1552,7 @@ Finally, the compliance suite of §14.4 is a floor, not a ceiling. It establishe
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1929,13 +1886,86 @@ mideleg = 0x0000_0000_0000_0222     # 1, 5, 9 -- supervisor-level interrupts onl
 
 ---
 
+## Design check
+
+For a precise synchronous trap, suppress the younger store’s architectural effect. Check the saved PC, cause and memory before resuming or retrying.
+
+**Read next**
+
+- [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (takes the `satp`-class registers and fence semantics defined here and builds the translation datapath)
+- [Interrupt Architecture](../../04_SoC_and_Chiplet_Architecture/05_IO_and_Chiplets/05_Interrupt_Architecture.md) (owns the controller and the delivery path *up to* the core pin; this page owns everything from the moment the core decides to take the trap)
+- [IP Reuse, Integration, and Register Automation](../../../08_Cross_Cutting_Engineering/04_IP_Reuse_Integration_and_Register_Automation.md) (owns bus-accessed memory-mapped registers and their generation flow — a different register file from this one, see §14.1)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AIA | advanced interrupt architecture |
+| ASID | address-space identifier |
+| CLINT | core-local interruptor |
+| CPU | central processing unit |
+| CSR | control and status register |
+| DM | debug module |
+| DMI | debug module interface |
+| EL, Arm's name for a privilege level | exception level |
+| FP | floating point |
+| GE | gate equivalent |
+| GHz | gigahertz |
+| GIC, Arm's | generic interrupt controller |
+| GPR | general-purpose register |
+| HS | hypervisor-extended supervisor mode |
+| IEEE | institute of electrical and electronics engineers |
+| IPI | interprocessor interrupt |
+| ISA | instruction set architecture |
+| JTAG | joint test action group |
+| KB | kilobyte |
+| KiB | kibibyte |
+| M | machine mode |
+| MHz | megahertz |
+| MPU | memory protection unit |
+| OoO | out-of-order |
+| OS | operating system |
+| PA | physical address |
+| PAN | privileged access never |
+| PC | program counter |
+| PLIC | platform-level interrupt controller |
+| PMA | physical memory attributes |
+| PMP | physical memory protection |
+| PMSA | protected memory system architecture |
+| PMU | performance monitoring unit |
+| RAL | register abstraction layer |
+| RO | read-only |
+| ROB | reorder buffer |
+| RTL | register-transfer level |
+| RW | read-write |
+| S | supervisor mode |
+| SBI | supervisor binary interface |
+| SMAP | supervisor mode access prevention |
+| SVA | SystemVerilog assertion |
+| TEE | trusted execution environment |
+| TLB | translation lookaside buffer |
+| U | user mode |
+| UVM | universal verification methodology |
+| VA | virtual address |
+| VM | virtual machine |
+| VMCS | virtual machine control structure |
+| VMID | virtual machine identifier |
+| VS | virtual supervisor mode |
+| VU | virtual user mode |
+| W1C | write-one-to-clear |
+| W1S | write-one-to-set |
+| WARL | write-any read-legal |
+| WFI | wait for interrupt |
+| WLRL | write-legal read-legal |
+| WPRI | write-preserve read-ignore |
+
 ## Cross-references
 
 - **Down the stack (what this consumes):** [RISC-V Instruction Set Architecture](02_RISC_V_ISA.md) (the base encoding, the `SYSTEM` opcode this page's six CSR instructions live in, and the M/S/U outline of its §5 that this page develops); [CPU Architecture](01_CPU_Architecture.md) (the pipeline stages that §7's priority order is derived from); [Logic Building Blocks](../../../00_Fundamentals/02_Logic_Building_Blocks.md) (the priority encoders, comparators, and muxes every mechanism here is built from); [Retirement, Recovery, and Precise State](../03_Out_of_Order_Backend/03_Retirement_Recovery_and_Precise_State.md) (the reorder-buffer machinery that makes the §6 trap-entry contract implementable in an out-of-order core, plus the serialization taxonomy §3.3 and §4.6 depend on).
 - **Up the stack (what consumes this):** [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md) (takes `satp` and the fence contract of §5.8 and builds the translation datapath, ASID tagging, and shootdown protocol); [Page Walkers, IOMMUs, and Virtualization](../05_Virtual_Memory/02_Page_Walkers_IOMMUs_and_Virtualization.md) (implements the two-stage walk that §12.4 controls); [Interrupt Architecture](../../04_SoC_and_Chiplet_Architecture/05_IO_and_Chiplets/05_Interrupt_Architecture.md) (owns everything outside the core pin — per-device enables, priorities, claim/complete, message-signaled delivery — where §9.1's gate 1 and §9.5's boundary lead); [Hardware Security Architecture](../../../08_Cross_Cutting_Engineering/01_Hardware_Security_Architecture.md) (builds secure boot, a root of trust, and a TEE on §10's locked PMP entries and §11.5's gated debug); [Functional Safety and Reliability Engineering](../../../08_Cross_Cutting_Engineering/02_Functional_Safety_and_Reliability_Engineering.md) (depends on the machine-level watchdog and RAS interrupt paths that §8.4 shows how to destroy); [Speculative Execution](../02_Frontend_and_Prediction/03_Speculative_Execution.md) (why §11.2's counter enables are a security control); [Load-Store Unit and Memory Ordering](../03_Out_of_Order_Backend/02_Load_Store_Unit_and_Memory_Ordering.md) and [Memory Consistency and Atomics](../06_Coherence_and_Consistency/02_Memory_Consistency_and_Atomics.md) (where the §10 permission check sits in the memory pipeline).
 - **Adjacent — the same problem in a different register file:** [IP Reuse, Integration, and Register Automation §6–§7](../../../08_Cross_Cutting_Engineering/04_IP_Reuse_Integration_and_Register_Automation.md) owns *memory-mapped* registers — bus-accessed, SystemRDL-described, generated per project. §14.1 tabulates why that is a different artifact from the architected CSR file, and §4.7 and §14.2 state precisely which of its patterns and disciplines carry over. Also [Arithmetic and Memory RTL](../../../03_Frontend_RTL_and_Verification/16_Arithmetic_and_Memory_RTL.md) (the mechanics of a register file behind a bus port) and [AHB, AXI, and APB](../../04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) (the bus a memory-mapped register sits on, and that a CSR does not).
 - **Verification and bring-up:** [Formal Verification](../../../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) (§15.1's argument for symbolic proof over simulation); [Assertions and Coverage](../../../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md); [Verification Planning and Coverage Closure](../../../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md) (the cross-product coverage model of §15.3); [CPU Integration, Verification, and Bring-up Blueprint](../10_Implementation_Blueprints/03_CPU_Integration_Verification_and_Bringup_Blueprint.md) and [Xiangshan CPU Design](../07_Core_Case_Studies/01_Xiangshan_CPU_Design.md) (co-simulation against a golden model, in an open implementation); [gem5](../08_Simulation/01_gem5.md) (reference models and their privileged-state fidelity); [DFT and ATPG](../../../06_Signoff/02_DFT_and_ATPG.md) and [Tapeout and Post-Silicon Bring-up](../../../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) (the debug transport of §11.5 and what it is shared with).
-- **Section index:** [00_Index](00_Index.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

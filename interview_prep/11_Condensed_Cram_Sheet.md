@@ -1,5 +1,9 @@
 # 11 — Condensed Cram Sheet: High-Frequency Recall
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Which interview number should you avoid quoting without context?**
+
 The last-mile recall page: the questions and concepts that recur in almost every digital-IC front-end / architecture interview, each with a one- or two-line answer. Weighted toward **logic design, RTL, timing/CDC, and computer architecture** — the topics that dominate real loops. Every row cross-links (→) to the deep page or the full Q&A bank when you need more than a reminder.
 
 Use it the night before, not the month before. If an answer here is the first time you are seeing the idea, follow the link and study it properly.
@@ -313,5 +317,9 @@ The traps that separate a clean answer from a shaky one:
 - **Round-robin, not fixed priority, when fairness/starvation matters.**
 
 ---
+
+## Design check
+
+Choose a delay, power or area estimate and state the process, operating conditions, load and evidence that would make it useful. Recalculate when one changes.
 
 ⬅ prev [10 · Real-Company Bank](10_Digital_IC_Frontend_Interview_Bank.md) · [Folder Index](00_Index.md) · [Root Index](../Index.md)

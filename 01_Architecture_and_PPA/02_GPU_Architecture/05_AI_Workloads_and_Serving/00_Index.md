@@ -1,5 +1,7 @@
 # Graphics Processing Unit (GPU) Architecture › Artificial Intelligence Workloads and Serving
 
+[Architecture](../../00_Index.md) · [First chapter](01_AI_Workload_and_Operator_Mapping.md) · [How the tools work](../../../Tool_Theory.md)
+
 > **First-time reader:** This section starts with an artificial intelligence (AI) model graph and follows it down to instructions, data movement, GPU queues, and measured serving latency. It treats an AI service as one coupled architecture: software choices change tensor shapes and schedules; those choices determine whether streaming multiprocessors (SMs), matrix units, high-bandwidth memory (HBM), or GPU-to-GPU links become the bottleneck.
 
 ## Terms introduced here

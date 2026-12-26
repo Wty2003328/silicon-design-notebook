@@ -1,6 +1,8 @@
 # 03 · Frontend RTL and Verification — Folder Index
 
-*Write synthesizable RTL; prove it correct (dynamic + static).*
+[Course](../Start_Here_Learning_Path.md) · [How the tools work](../Tool_Theory.md) · [Lab](../lab/README.md)
+
+Specify one transfer before writing RTL. Use the buffer lab to practice reset, backpressure and an independent scoreboard, then extend the checks to multiple clocks.
 
 ### Design
 

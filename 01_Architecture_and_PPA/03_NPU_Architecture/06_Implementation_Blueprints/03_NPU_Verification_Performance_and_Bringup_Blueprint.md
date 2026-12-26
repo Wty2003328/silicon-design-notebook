@@ -1,5 +1,9 @@
 # NPU Verification, Performance, and Bring-up Blueprint
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**An NPU returns zeros on its first convolution. What is the smallest discriminating experiment?**
+
 ```mermaid
 flowchart TD
     FW["framework reference"] --> IR["lowered-graph reference"]
@@ -11,8 +15,6 @@ flowchart TD
     CAL --> GATE["staged device and serving bring-up"]
     GATE -. "first mismatch" .-> IR
 ```
-
-> **Abbreviation key:** neural processing unit (NPU); register-transfer level (RTL); direct memory access (DMA); network on chip (NoC); power, performance, and area (PPA); error-correcting code (ECC); key-value (KV) cache; mixture of experts (MoE); service-level objective (SLO); tera operations per second per watt (TOPS/W).
 
 ## 0. Purpose
 
@@ -186,5 +188,24 @@ An NPU implementation is review-ready when adjacent reference models localize er
 ← [Runtime and Serving Blueprint](02_Scratchpad_DMA_Runtime_and_Serving_Implementation_Blueprint.md) · [NPU Blueprint Index](00_Index.md)
 
 ---
+
+## Design check
+
+Use a single nonzero input and unit weight. Compare memory contents, DMA destination, accumulator and final store to locate the first missing value.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| DMA | direct memory access |
+| ECC | error-correcting code |
+| KV cache | key-value cache |
+| MoE | mixture of experts |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| PPA | power, performance, and area |
+| RTL | register-transfer level |
+| SLO | service-level objective |
+| TOPS/W | tera operations per second per watt |
 
 ⬅ prev [NPU Scratchpad, DMA, Runtime, and Serving Implementation Blueprint](02_Scratchpad_DMA_Runtime_and_Serving_Implementation_Blueprint.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md)

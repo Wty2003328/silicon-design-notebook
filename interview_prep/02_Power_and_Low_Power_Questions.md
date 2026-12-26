@@ -1,5 +1,9 @@
 # 02 — Power and Low Power: Interview Questions
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A voltage reduction saves switching energy. What assumption matters most for the deadline?**
+
 Consolidated interview Q&A and worked problems from every page in `02_Power_and_Low_Power/`, moved here to keep topic pages focused on concepts. Each section links back to its source page for full context.
 
 ## Chip Power Engineer — End-to-End Interview Cases
@@ -687,5 +691,9 @@ Only the specified registers are replaced with retention variants. The other 90%
 **A:** (1) Architecture freezes domains, supplies, modes, boundary matrix, retained state, and sequences. (2) Intent authoring declares them; exit on clean syntax/semantics and complete scope/connectivity reports. (3) Power-aware RTL simulation corrupts off logic and exercises every legal transition; exit on assertions and state/transition coverage. (4) Synthesis inserts/maps isolation, level shifters, retention, AON, and switch structures; exit with zero unexplained unmapped strategies. (5) Low-power equivalence proves source+intent against netlist+intent. (6) P&R realizes voltage areas, power grids, switches, special-cell placement, and AON routing; exit on rail/placement/connectivity checks. (7) Post-route MMMC STA and structural/power-aware checks cover all legal modes. (8) Signoff closes power, IR drop, electromigration, and thermal results with full artifact/version provenance.
 
 ---
+
+## Design check
+
+Re-evaluate delay and the achievable operating frequency. A missed deadline can invalidate an energy comparison even when energy per transition falls.
 
 ⬅ prev [01](01_Architecture_and_PPA_Questions.md) · [Section Index](00_Index.md) · [Root Index](../Index.md) · next ➡ [03](03_Frontend_RTL_and_Verification_Questions.md)

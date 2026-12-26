@@ -1,0 +1,11 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american, scale=0.9]
+\draw (0,0) node[ground]{} to[V,invert,l=$V_s$] (0,3)
+  to[R,l=$R$] (2.5,3) to[L,l=$L$,i>^=$i_s$] (5,3)
+  -- (7,3) node[circ,label=above:$v$]{};
+\draw (5,3) to[C,l=$C$] (5,0) -- (0,0);
+\draw (7,3) to[I,l=$i_{\rm load}$] (7,0) -- (5,0);
+\end{circuitikz}
+\end{document}

@@ -1,0 +1,18 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.9,transform shape]
+  \node[and port] (A0) at (2.2,1.15) {};
+  \node[and port] (A1) at (2.2,-1.15) {};
+  \node[or port]  (OR) at (5.0,0) {};
+  \node[not port] (INV) at (-0.8,0.45) {};
+  \draw (A0.out) -- (OR.in 1);
+  \draw (A1.out) -- (OR.in 2);
+  \draw (OR.out) -- ++(0.8,0) node[right]{$Y$};
+  \draw (A0.in 1) -- ++(-1.0,0) node[left]{$D_0$};
+  \draw (A1.in 2) -- ++(-1.0,0) node[left]{$D_1$};
+  \draw (INV.out) -- (A0.in 2) node[midway,below]{$\overline S$};
+  \draw (INV.in) -- ++(-0.9,0) coordinate (S) node[circ]{} node[left]{$S$};
+  \draw (S) |- (A1.in 1);
+\end{circuitikz}
+\end{document}

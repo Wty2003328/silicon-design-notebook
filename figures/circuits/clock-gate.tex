@@ -1,0 +1,23 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[scale=1.0]
+  % --- pass gate: conducts while CLK is low ---
+  \draw (0,0) node[left]{EN} -- (1.0,0);
+  \draw (1.0,-0.45) rectangle (2.2,0.45);
+  \node at (1.6,0) {TG};
+  \draw (1.6,0.45) -- (1.6,1.2) node[above]{$\overline{\mathrm{CLK}}$};
+  \draw (2.2,0) -- (3.9,0);
+  % --- storage node with keeper ---
+  \draw (3.0,0) node[circ]{};
+  \node at (3.0,0.42) {ENL};
+  \draw (3.0,0) -- (3.0,-1.0);
+  \draw (2.25,-1.0) rectangle (3.75,-1.8);
+  \node at (3.0,-1.4) {keeper};
+  % --- AND gate ---
+  \node[and port, anchor=in 1] (a1) at (5.6,0) {};
+  \draw (3.9,0) -- (a1.in 1);
+  \draw (a1.in 2) -- ++(-0.7,0) node[left]{CLK};
+  \draw (a1.out) -- ++(0.7,0) node[right]{GCLK};
+\end{circuitikz}
+\end{document}

@@ -13,3 +13,8 @@ GEMINI.md
 Thumbs.db
 desktop.ini
 *.tmp
+
+# Local figure tools and lab products
+.tikz-cache/
+tools/node_modules/
+lab/mapped.v

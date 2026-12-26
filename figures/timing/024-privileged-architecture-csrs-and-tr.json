@@ -1,0 +1,78 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p..........."
+    },
+    {
+      "name": "trap_taken",
+      "wave": "0..10.......",
+      "node": "...a........"
+    },
+    {
+      "name": "cur_priv",
+      "wave": "3...4.....3.",
+      "data": [
+        "U = 00",
+        "M = 11",
+        "U = 00"
+      ]
+    },
+    {
+      "name": "mstatus.MIE",
+      "wave": "1...0.....1."
+    },
+    {
+      "name": "mstatus.MPIE",
+      "wave": "0...1......."
+    },
+    {
+      "name": "mstatus.MPP",
+      "wave": "x...3.......",
+      "data": [
+        "U = 00"
+      ]
+    },
+    {
+      "name": "mepc",
+      "wave": "x...5.......",
+      "data": [
+        "0x8000_1A44"
+      ]
+    },
+    {
+      "name": "mcause",
+      "wave": "x...5.......",
+      "data": [
+        "0x...000D"
+      ]
+    },
+    {
+      "name": "mtval",
+      "wave": "x...5.......",
+      "data": [
+        "0x0000_2FF8"
+      ]
+    },
+    {
+      "name": "pc",
+      "wave": "5..5......5.",
+      "data": [
+        "user code",
+        "mtvec = handler",
+        "restart 0x8000_1A44"
+      ]
+    },
+    {
+      "name": "mret_commit",
+      "wave": "0........10.",
+      "node": ".........b.."
+    }
+  ],
+  "edge": [
+    "a~>b handler body: software saves and restores the one-deep stack"
+  ],
+  "head": {
+    "text": "Trap entry on a load page fault (cause 13) taken in U-mode, and the MRET that undoes it"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "signal": [
+    {
+      "name": "CLK",
+      "wave": "p..........."
+    },
+    {
+      "name": "req",
+      "wave": "0.1......0.."
+    },
+    {
+      "name": "start",
+      "wave": "0.10........"
+    },
+    {
+      "name": "state",
+      "wave": "3..4...5..3.",
+      "data": [
+        "IDLE",
+        "RUN",
+        "RESP",
+        "IDLE"
+      ]
+    },
+    {
+      "name": "done",
+      "wave": "0.....10...."
+    },
+    {
+      "name": "ack",
+      "wave": "0......1..0."
+    }
+  ],
+  "head": {
+    "text": "Request controller: accept once, wait, acknowledge, and wait for request release"
+  }
+}

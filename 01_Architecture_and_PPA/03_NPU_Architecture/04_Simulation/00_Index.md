@@ -1,6 +1,6 @@
 # Neural Processing Unit (NPU) Architecture › Simulation
 
-> **Abbreviation key — skim now and return as needed:** processing element (PE); deep neural network (DNN).
+[Architecture](../../00_Index.md) · [First chapter](01_Accelerator_and_NPU_Simulators.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Turn an NPU design and tensor mapping into estimated cycles, traffic, utilization, area, and energy.
 
@@ -27,3 +27,10 @@
 ---
 
 [NPU Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| DNN | deep neural network |
+| PE | processing element |

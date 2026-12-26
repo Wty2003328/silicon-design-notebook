@@ -1,6 +1,6 @@
 # Central Processing Unit (CPU) Architecture › Cache Hierarchy
 
-> **Abbreviation key — skim now and return as needed:** average memory access time (AMAT); miss status holding register (MSHR); quality of service (QoS).
+[Architecture](../../00_Index.md) · [First chapter](01_Cache_Microarchitecture.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Explain how a CPU keeps frequently used data close enough to avoid paying main-memory latency on every access.
 
@@ -32,3 +32,11 @@ Read 3 after 1 — its central constraint is stated in terms of the associativit
 ---
 
 [CPU Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AMAT | average memory access time |
+| MSHR | miss status holding register |
+| QoS | quality of service |

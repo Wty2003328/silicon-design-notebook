@@ -1,15 +1,15 @@
 # UPF/CPF Power-Intent Flow — Specifying, Implementing, and Verifying What RTL Leaves Unsaid
 
-> **First-time-reader orientation:** RTL says what logic computes while it is powered. A power-intent file separately says which logic may be off, which supplies and voltages are legal, what happens at domain boundaries, and which state survives. **UPF** (Unified Power Format, standardized as IEEE 1801) and **CPF** (Common Power Format, published by Si2) are two languages for carrying that intent through the design flow.
->
-> **Abbreviation key — skim now and return as needed:** always-on (AON); Common Power Format (CPF); clock-domain crossing (CDC); electronic design automation (EDA); finite-state machine (FSM); intellectual property (IP); Liberty timing/power library (`.lib`); multi-mode/multi-corner (MMMC); place and route (P&R); power-management unit (PMU); power state table (PST); power, performance, and area (PPA); register-transfer level (RTL); static timing analysis (STA); Unified Power Format (UPF); voltage domain (VD).
->
-> **Prerequisites:** [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (how power, voltage, clock, and reset domains are chosen), [Power Fundamentals](01_Power_Fundamentals.md) (the leakage and voltage terms the architecture is trying to reduce), [Power Reduction Techniques](04_Power_Reduction_Techniques.md) (the physical mechanisms this file requests), [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (why an unpowered node has no valid logic value and why voltage crossings need special cells).
-> **Hands off to:** [Power_Analysis_and_Signoff](06_Power_Analysis_and_Signoff.md) (measuring per-domain power and closing the intent at signoff).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A switched-off source drives a live interrupt input. What should the power intent specify?**
+
+RTL says what logic computes while it is powered. A power-intent file separately says which logic may be off, which supplies and voltages are legal, what happens at domain boundaries, and which state survives. **UPF** (Unified Power Format, standardized as IEEE 1801) and **CPF** (Common Power Format, published by Si2) are two languages for carrying that intent through the design flow.
+> **Prerequisites** · [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (how power, voltage, clock, and reset domains are chosen), [Power Fundamentals](01_Power_Fundamentals.md) (the leakage and voltage terms the architecture is trying to reduce), [Power Reduction Techniques](04_Power_Reduction_Techniques.md) (the physical mechanisms this file requests), [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (why an unpowered node has no valid logic value and why voltage crossings need special cells).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 RTL describes **function** and nothing else. `assign y = a & b;` says what `y` computes; it is completely silent on which supply drives that gate, whether the block can be switched off, what voltage it runs at, or what the wire means when the block on the other end is dark. Yet those are the questions that decide whether the chip meets its power budget — and none of them can be read off the netlist, because they are not properties of the *computation* at all. They are properties of the **physical power architecture** wrapped around it.
 
@@ -824,7 +824,7 @@ Every argument is a **two- or three-element list**, and each list is `{name_on_t
 - **`-control_port {sw_en u_aon/u_pmu/acc_pwr_en}`** — binds a control port of the switch to a *logic* net in the design. Multiple control ports are legal (a two-stage switch with a weak "daisy" enable and a strong main enable has two).
 - **`-on_state {acc_on vin {sw_en}}`** — three elements: the state's name, **which input supply feeds the output in this state**, and the Boolean condition over the control ports under which the state holds. This is the semantic core of the command. The middle element is why `-on_state` cannot be collapsed into `-off_state`: with two inputs, "on" is ambiguous until you say *from which one*.
 - **`-off_state {acc_off {!sw_en}}`** — two elements: name and condition. No supply is named because none is connected.
-- **`-ack_port {sw_ack u_aon/u_pmu/acc_pwr_ack}`** — the switch's acknowledge output, driven back to the PMU. An optional third element supplies the Boolean function that drives it; omit it and the implementation cell's own acknowledge pin does. The acknowledge exists because a coarse-grain switch network is a **daisy chain** of hundreds of switch cells whose enable ripples from one end to the other over tens to hundreds of nanoseconds, deliberately, to limit in-rush current ([Power_Reduction_Techniques](04_Power_Reduction_Techniques.md) §4). The acknowledge is the far end of that chain saying "the last switch closed."
+- **`-ack_port {sw_ack u_aon/u_pmu/acc_pwr_ack}`** — the switch's acknowledge output, driven back to the PMU. An optional third element supplies the Boolean function that drives it; omit it and the implementation cell's own acknowledge pin does. The acknowledge exists because a coarse-grain switch network is a **daisy chain** of hundreds of switch cells whose enable ripples from one end to the other over tens to hundreds of nanoseconds, deliberately, to limit in-rush current ([Power Reduction Techniques](04_Power_Reduction_Techniques.md) §4). The acknowledge is the far end of that chain saying "the last switch closed."
 
 `map_power_switch PSW_ACC -domain PD_ACC -lib_cells {HDR_LVT_X8}` binds the abstract switch to real library cells. Before mapping, the switch is a behavioral model; after, it is a specific header with a characterized on-resistance.
 
@@ -1151,7 +1151,7 @@ Three repairs, in increasing order of quality:
 
 1. **Stop the clock before saving.** Gate the domain's clock, wait for the gate to take effect, then pulse save. Now nothing can update the register in the save window, and both the race and the setup violation disappear. This is why real power-down sequences clock-gate before they save.
 2. **Specify the save sense to match the hardware.** If the cell's save is level-sensitive (`high` makes the shadow transparent), specifying `posedge` in UPF models a snapshot the hardware does not take. The simulation then disagrees with gate-level behavior in a way that is very hard to see.
-3. **Assert the ordering.** `acc_save` rising must be preceded by the clock being gated and followed by the switch opening, with the save signal held stable across the whole window. Ordering assertions ([Assertions_and_Coverage](../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md)) express this without hard-coding cycle counts.
+3. **Assert the ordering.** `acc_save` rising must be preceded by the clock being gated and followed by the switch opening, with the save signal held stable across the whole window. Ordering assertions ([Assertions and Coverage](../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md)) express this without hard-coding cycle counts.
 
 **The symmetric bug at restore.** Restore must occur *after* the rail is stable and *before* isolation releases. Restore too early and the shadow's value is written into storage that cannot hold it, at a voltage where the write is unreliable — the block wakes with plausible-looking wrong values, the worst failure signature in this whole page because there is no X to trace. Restore too late, after isolation drops, and the live side reads whatever the un-restored registers hold, which is X in simulation and garbage in silicon.
 
@@ -1161,47 +1161,20 @@ When an isolation strategy is active, the simulator replaces the value on the is
 
 The composition also tells you exactly what an unisolated crossing looks like. The moment the source domain enters `CORRUPT`, the crossing net goes X. The receiving flop captures X on its next clock edge. That flop's output feeds combinational logic, and here the X's behavior depends on the operator: `a & 1'bx` is X, but `a & 1'b0` is 0, so X propagation is *pruned* by any logic that is insensitive to the unknown input. This asymmetry produces the two characteristic debug frustrations of power-aware simulation:
 
-- **X-optimism.** An `if (x)` in RTL takes the else branch, and a `case` with no `default` holds its previous value. RTL semantics resolve unknowns to a definite path that gate-level logic will not necessarily reproduce, so a real bug can vanish between RTL and gates. This is the same optimism analysed for reset in [Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) §2, arriving here from a different direction.
+- **X-optimism.** An `if (x)` in RTL takes the else branch, and a `case` with no `default` holds its previous value. RTL semantics resolve unknowns to a definite path that gate-level logic will not necessarily reproduce, so a real bug can vanish between RTL and gates. This is the same optimism analysed for reset in [Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) §2, arriving here from a different direction.
 - **X-pessimism.** The opposite: a gate-level model produces X where real silicon produces a definite value, because the model cannot see that two X's are the same X. This produces X floods in gate-level power-aware simulation that are artifacts, not bugs, and separating the two consumes real time.
 
 The practical consequence: **do not rely on a test failing to detect a missing clamp.** Add explicit boundary monitors — an assertion on every always-on receiver that its input is never unknown while its own domain is on — so the X is caught at the crossing where it was born rather than a thousand cycles later at a scoreboard.
 
 ### 11.7 One power-down and power-up, cycle by cycle
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",             "wave": "p..................." },
-  ["PMU in PD_AON",
-    { "name": "sleep_req",     "wave": "0.1...............0." },
-    { "name": "acc_save",      "wave": "0..10..............." , "node": "...c................"},
-    { "name": "acc_iso_en",    "wave": "0....1............0." },
-    { "name": "acc_pwr_en",    "wave": "1.....0......1......" },
-    { "name": "acc_restore",   "wave": "0...............10.." , "node": "................e..."}
-  ],
-  ["Supply",
-    { "name": "VDD_ACC_SW",    "wave": "=.....=0.....=.=....",
-      "data": ["FULL_ON 0.72", "PARTIAL_ON", "PARTIAL_ON", "FULL_ON 0.72"] },
-    { "name": "power_good",    "wave": "1......0.......1...." , "node": ".......a............"}
-  ],
-  ["Inside PD_ACC",
-    { "name": "u_dp/result_q", "wave": "=......x...........=", "data": ["D0", "D1"] },
-    { "name": "u_ctrl/state_q","wave": "=......x..........=.", "data": ["S7", "S7"] },
-    { "name": "ret_shadow",    "wave": "x..=................", "data": ["S7"], "node": "...d................" }
-  ],
-  ["At the boundary",
-    { "name": "acc_irq isolated",  "wave": "=....0.............=", "data": ["I0", "I1"] },
-    { "name": "acc_irq unclamped", "wave": "=......x..........=.", "data": ["I0", "I1"],
-      "node": ".......b............" }
-  ]
- ],
- "edge": [
-   "c~>d save copies state into the always-on shadow",
-   "a~>b without a clamp the X escapes here",
-   "e~>b restore reloads the shadow after power_good"
- ],
- "head": {"text": "PD_ACC power-down and power-up: corruption, clamping, retention"}
-}
-```
+![PD_ACC power-down and power-up: corruption, clamping, retention](../figures/timing/076-upf-and-cpf-power-intent.svg)
+
+PD_ACC power-down and power-up: corruption, clamping, retention
+
+- `c~>d` save copies state into the always-on shadow
+- `a~>b` without a clamp the X escapes here
+- `e~>f` restore returns the saved state after power_good
 
 **Contract.** The figure must show that no X ever reaches an always-on receiver, and that the accelerator resumes in the state it left.
 
@@ -1226,7 +1199,7 @@ They are different experiments and neither subsumes the other.
 | What it cannot see | a clamp wired to the wrong enable, a cell on the wrong rail, a missing always-on route | anything about a domain the netlist does not contain; and it is 100–1000× slower |
 | Typical use | the whole power-management test plan, every legal transition, thousands of runs | a handful of directed sleep/wake sequences, post-synthesis and post-route |
 
-The division of labor follows directly. RTL power-aware simulation is where you debug the **PMU sequence** — the order of clock gating, save, isolate, switch off, switch on, power-good, restore, isolate off, reset release. Gate-level power-aware simulation is where you catch the **wiring**: an isolation cell whose enable was connected to the wrong PMU output, a retention flop whose backup pin was tied to the switched rail, an always-on buffer that turned out not to be always on. Both are cheap insurance compared to the third option, which is finding out on a bring-up board that the chip does not wake ([Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md)).
+The division of labor follows directly. RTL power-aware simulation is where you debug the **PMU sequence** — the order of clock gating, save, isolate, switch off, switch on, power-good, restore, isolate off, reset release. Gate-level power-aware simulation is where you catch the **wiring**: an isolation cell whose enable was connected to the wrong PMU output, a retention flop whose backup pin was tied to the switched rail, an always-on buffer that turned out not to be always on. Both are cheap insurance compared to the third option, which is finding out on a bring-up board that the chip does not wake ([Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md)).
 
 ### 11.9 Reading an X back to the missing strategy
 
@@ -1335,7 +1308,7 @@ Note what the constraint file did *not* contain and could not: any domain, any s
 
 ### 12.2 The Liberty side: the attributes without which none of this is implementable
 
-UPF names intent. It never names a transistor. The bridge is Liberty ([Standard_Cell_Libraries_and_Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md)), and the bridge has specific planks. A library that is electrically perfect but missing these attributes **cannot be used in a power-managed design at all**, and discovering that during integration is one of the most common and most expensive low-power schedule failures.
+UPF names intent. It never names a transistor. The bridge is Liberty ([Standard Cell Libraries and Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md)), and the bridge has specific planks. A library that is electrically perfect but missing these attributes **cannot be used in a power-managed design at all**, and discovering that during integration is one of the most common and most expensive low-power schedule failures.
 
 **Power/ground pins.** Ordinary Liberty from the pre-multi-voltage era did not describe supplies at all — a cell had signal pins and an implied rail. A multi-supply flow needs the rails to be first-class objects:
 
@@ -1403,15 +1376,15 @@ The file is not a static input. Each stage reads it, uses part of it, and — fo
 
 **Synthesis** is where intent becomes hardware. It reads the strategies, finds the ports each matches, chooses cells from the Liberty candidates (constrained by `use_interface_cell` and `map_retention_cell` where given), inserts them, and connects their supply pins to the nets the supply sets resolve to. It also swaps ordinary flops for retention flops, inserts always-on repeaters, and instantiates the switch cells (or leaves them to P&R, depending on flow). **What changes in the file**: strategies gain the concrete instances that implement them, the supply network gains the switch instances' ports, and everything that was abstract becomes bound. The output UPF is *larger* and *less portable* than the input, and that is correct — it now describes one implementation of the intent, not the intent. The review that matters is the **insertion report**: strategy by strategy, how many ports matched, how many cells were inserted, which library cell was chosen, and — the line people skip — how many objects were left **unmapped**.
 
-**DFT** collides with power intent in three ways, and all three are on the critical path of a low-power schedule ([DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md)). First, **a scan chain must not cross a gated boundary unless the domain is on in the test mode that uses the chain** — otherwise shifting through a dark domain shifts X into every pattern. The standard resolutions are to keep chains within a domain and stitch them together only through always-on segments, or to define a test power state in which all domains are on and constrain ATPG to it. Second, the **test control path must be always-on**: scan enable, test mode, and the reset that puts the PMU into a known test state all have to reach every domain regardless of power state, which means they join the repeater strategy's element list. Third, **retention itself must be tested**, and the pattern is specific: shift a known pattern into the retention registers, run the real power-down sequence, power up, restore, shift the pattern out, compare. Without that pattern a retention cell whose backup pin is misrouted passes every functional test — because functional tests never actually remove the supply on the tester.
+**DFT** collides with power intent in three ways, and all three are on the critical path of a low-power schedule ([DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md)). First, **a scan chain must not cross a gated boundary unless the domain is on in the test mode that uses the chain** — otherwise shifting through a dark domain shifts X into every pattern. The standard resolutions are to keep chains within a domain and stitch them together only through always-on segments, or to define a test power state in which all domains are on and constrain ATPG to it. Second, the **test control path must be always-on**: scan enable, test mode, and the reset that puts the PMU into a known test state all have to reach every domain regardless of power state, which means they join the repeater strategy's element list. Third, **retention itself must be tested**, and the pattern is specific: shift a known pattern into the retention registers, run the real power-down sequence, power up, restore, shift the pattern out, compare. Without that pattern a retention cell whose backup pin is misrouted passes every functional test — because functional tests never actually remove the supply on the tester.
 
-**Place and route** turns logical domains into geography ([Floorplanning_and_Power_Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md), [Placement_Legalization_and_Optimization](../05_Backend_Physical_Design/04_Placement_Legalization_and_Optimization.md)). A power domain becomes a **voltage area** — a physical region where only cells on that rail may be placed. The switch cells go in as a ring around the area or as columns through it, daisy-chained so the enable ripples. Isolation and level-shifter cells must land where **both** their rails are available, which is why `-location` in the UPF has a physical consequence: `parent` puts them outside the voltage area where the always-on rail already runs; `self` requires the always-on rail to be brought inside. Always-on nets crossing a switchable area need always-on straps or a route around; a signal that merely passes *through* a gated region without interacting with it needs a **feedthrough** on a surviving rail, or a re-route. And the retention flops' backup pins need a **secondary supply** distributed through the switched region on the always-on rail — a second, sparser grid inside the first. **What changes in the file**: switch instances become real placed cells with real names, and the supply connectivity becomes exact.
+**Place and route** turns logical domains into geography ([Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md), [Placement Legalization and Optimization](../05_Backend_Physical_Design/04_Placement_Legalization_and_Optimization.md)). A power domain becomes a **voltage area** — a physical region where only cells on that rail may be placed. The switch cells go in as a ring around the area or as columns through it, daisy-chained so the enable ripples. Isolation and level-shifter cells must land where **both** their rails are available, which is why `-location` in the UPF has a physical consequence: `parent` puts them outside the voltage area where the always-on rail already runs; `self` requires the always-on rail to be brought inside. Always-on nets crossing a switchable area need always-on straps or a route around; a signal that merely passes *through* a gated region without interacting with it needs a **feedthrough** on a surviving rail, or a re-route. And the retention flops' backup pins need a **secondary supply** distributed through the switched region on the always-on rail — a second, sparser grid inside the first. **What changes in the file**: switch instances become real placed cells with real names, and the supply connectivity becomes exact.
 
-**STA** multiplies by power state ([STA](../06_Signoff/01_STA.md)). Each legal state is a distinct set of supply voltages, so each is at least one analysis view, and the corner set multiplies against it. Three things are specific to power intent. **Level shifters must be timed at both rails**: a shifter's delay is a function of an ordered voltage *pair*, so a design with three voltages and bidirectional crossings needs the shifter characterized at up to six ordered pairs per process/temperature point. **Always-on paths must be timed at the corner where the always-on rail is slow while the domain it traverses is fast**, which is a voltage combination that does not arise for ordinary logic and is easy to leave out of the view list. And **the retention save/restore arcs are real timing checks** — setup of data to the save edge, minimum pulse width on save and restore, restore-to-Q — which means the PMU's control timing is a timed path, not a firmware detail. Add to that recovery/removal on the reset that releases a domain after wake, and the clock-tree implications of a clock that stops and restarts ([Clock_Tree_Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md)).
+**STA** multiplies by power state ([STA](../06_Signoff/01_STA.md)). Each legal state is a distinct set of supply voltages, so each is at least one analysis view, and the corner set multiplies against it. Three things are specific to power intent. **Level shifters must be timed at both rails**: a shifter's delay is a function of an ordered voltage *pair*, so a design with three voltages and bidirectional crossings needs the shifter characterized at up to six ordered pairs per process/temperature point. **Always-on paths must be timed at the corner where the always-on rail is slow while the domain it traverses is fast**, which is a voltage combination that does not arise for ordinary logic and is easy to leave out of the view list. And **the retention save/restore arcs are real timing checks** — setup of data to the save edge, minimum pulse width on save and restore, restore-to-Q — which means the PMU's control timing is a timed path, not a firmware detail. Add to that recovery/removal on the reset that releases a domain after wake, and the clock-tree implications of a clock that stops and restarts ([Clock Tree Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md)).
 
-**Power analysis** consumes the same state list as its mode list: per-state dynamic and leakage numbers, with the extent of each domain deciding what is counted where ([Power_Analysis_and_Signoff](06_Power_Analysis_and_Signoff.md)). The check that finds real bugs here is trivial and rarely run: **in a state where a domain is off, its leakage should be essentially zero.** A nonzero number means the tool does not believe the domain is off — usually because the switch was not modelled, or the domain's extent does not include what you thought.
+**Power analysis** consumes the same state list as its mode list: per-state dynamic and leakage numbers, with the extent of each domain deciding what is counted where ([Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md)). The check that finds real bugs here is trivial and rarely run: **in a state where a domain is off, its leakage should be essentially zero.** A nonzero number means the tool does not believe the domain is off — usually because the switch was not modelled, or the domain's extent does not include what you thought.
 
-**Equivalence checking** compares RTL-plus-intent against netlist-plus-refined-intent over the legal states ([Formal_Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md)). It must understand that an isolation cell is *supposed* to change the function when its enable is active, that a retention flop has extra state, and that an off domain's outputs are don't-care. Run without power intent, an ordinary equivalence proof rejects every isolation cell as a functional change — so people disable the check, which is how an implementation error reaches tape-out. Run **with** intent, it is the strongest available proof that insertion did not break anything, and it must be re-run after every netlist-changing operation, including post-route ECOs.
+**Equivalence checking** compares RTL-plus-intent against netlist-plus-refined-intent over the legal states ([Formal Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md)). It must understand that an isolation cell is *supposed* to change the function when its enable is active, that a retention flop has extra state, and that an off domain's outputs are don't-care. Run without power intent, an ordinary equivalence proof rejects every isolation cell as a functional change — so people disable the check, which is how an implementation error reaches tape-out. Run **with** intent, it is the strongest available proof that insertion did not break anything, and it must be re-run after every netlist-changing operation, including post-route ECOs.
 
 **Why the golden UPF changes at every stage, in one sentence.** The input file describes a *set* of acceptable implementations; each stage picks one and records the choice, so the output file describes a strictly smaller set — and the last file, the one that comes out of routing, describes exactly one chip.
 
@@ -1647,7 +1620,7 @@ Fifteen bugs, each with the mechanism that causes it and the check that finds it
 
 **9 — A power state table missing a legal state.** *Mechanism:* the PMU can enter a combination the intent never declared. Isolation, level shifting, and retention were all verified over the declared set, and this combination was in none of them. *Symptom:* whatever the unprotected boundary in that state does — usually X leakage or an unshifted crossing. Frequently found only in silicon, because neither simulation coverage nor formal checking covers a state nobody named. *Check:* `-complete` on the state list (§10.7), plus **state and transition coverage** collected from the PMU during regression and compared against the declared list. The comparison is the check; coverage alone just tells you which declared states were visited.
 
-**10 — A PST containing an illegal state, which the tool then optimizes for.** *Mechanism:* the reverse error. A state that cannot occur is declared legal — a copy-paste artifact, or a cautious "let's list them all." Implementation now honors it: extra level shifters for a voltage combination that never happens, isolation for a boundary that is never live, STA closing a corner that does not exist. *Symptom:* area and leakage overhead nobody can explain, plus timing closure effort spent on impossible views. Occasionally worse: the tool *balances* a real path against a fictional constraint. *Check:* review the state list against the PMU's actual reachable states — ideally by extracting the reachable set from the PMU FSM formally ([Formal_Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md)) and diffing it against the UPF's declared set. Mark genuinely impossible combinations `-illegal` rather than omitting them, so the intent records the decision.
+**10 — A PST containing an illegal state, which the tool then optimizes for.** *Mechanism:* the reverse error. A state that cannot occur is declared legal — a copy-paste artifact, or a cautious "let's list them all." Implementation now honors it: extra level shifters for a voltage combination that never happens, isolation for a boundary that is never live, STA closing a corner that does not exist. *Symptom:* area and leakage overhead nobody can explain, plus timing closure effort spent on impossible views. Occasionally worse: the tool *balances* a real path against a fictional constraint. *Check:* review the state list against the PMU's actual reachable states — ideally by extracting the reachable set from the PMU FSM formally ([Formal Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md)) and diffing it against the UPF's declared set. Mark genuinely impossible combinations `-illegal` rather than omitting them, so the intent records the decision.
 
 **11 — An always-on buffer that is not always on.** *Mechanism:* an ordinary buffer is placed on an always-on net inside a switchable voltage area, because the repeater strategy did not cover that net, or because a post-route optimization or ECO inserted a buffer without the always-on attribute. *Symptom:* the control signal dies partway across the region. The nearest retention flops save and restore correctly; the far ones do not. Position-dependent, which makes it look like a physical or timing problem. *Check:* a post-route physical check that every cell on a designated always-on net carries the `always_on` Liberty attribute and connects to the always-on rail — re-run after **every** ECO, because this bug is introduced by optimization as often as by intent.
 
@@ -1655,7 +1628,7 @@ Fifteen bugs, each with the mechanism that causes it and the check that finds it
 
 **13 — A UPF that passes simulation and fails formal power-intent checking.** *Mechanism:* simulation only exercises the states and stimuli your tests reached. A crossing that is only live in a rarely-entered mode, an isolation cell whose supply is unavailable in one state out of six, a strategy whose element list overlaps another's — none of these show up unless a test drives them. Static checking enumerates *all* declared states structurally. *Symptom:* a clean regression and a checker report with real violations, which arrives late and is often disputed. *Check:* this one is the check — run static low-power verification **first**, before any power-aware simulation, and treat its findings as defects rather than as a second opinion. §7 made the general argument: the static half is the larger half, and moving it off the simulator is the main payoff of having a formal intent at all.
 
-**14 — Golden UPF drifting from the RTL after an ECO.** *Mechanism:* a functional ECO adds a port, renames an instance, or moves logic between hierarchies. The netlist changes; the UPF does not. The renamed instance falls out of its domain's element list, so the domain silently shrinks; the new port has no strategy, so the new crossing has no clamp. *Symptom:* the classic late-project disaster — everything was verified, one small change was made, and a boundary quietly lost its protection after the last full check. *Check:* re-run domain membership and crossing reports after **every** netlist change and diff them against the previous run, mechanically. A UPF review is not a diff of the UPF file; it is a diff of the *reports the UPF produces against the current netlist*. Add power-intent checks to the ECO gate alongside timing and LEC ([Signoff_Orchestration_ECO_and_Tapeout_Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md)).
+**14 — Golden UPF drifting from the RTL after an ECO.** *Mechanism:* a functional ECO adds a port, renames an instance, or moves logic between hierarchies. The netlist changes; the UPF does not. The renamed instance falls out of its domain's element list, so the domain silently shrinks; the new port has no strategy, so the new crossing has no clamp. *Symptom:* the classic late-project disaster — everything was verified, one small change was made, and a boundary quietly lost its protection after the last full check. *Check:* re-run domain membership and crossing reports after **every** netlist change and diff them against the previous run, mechanically. A UPF review is not a diff of the UPF file; it is a diff of the *reports the UPF produces against the current netlist*. Add power-intent checks to the ECO gate alongside timing and LEC ([Signoff Orchestration ECO and Tapeout Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md)).
 
 **15 — A strategy that matched nothing, and nobody read the report.** *Mechanism:* the disease behind several of the above, promoted to its own entry because it is the single most common power-intent defect. A hierarchy rename, a wrapper added or removed, a glob that lost its match, a Tcl variable that expanded empty — and `-elements` selects zero objects. UPF has no notion of "this must match something," so the tool emits a warning among thousands and continues. *Symptom:* zero of everything. No cells inserted, no crossings reported, no corruption in simulation, and a design that looks like it has clean power intent because every count is a small number. *Check:* parse the tool log and **fail the run** on any empty element collection, any strategy with zero matched objects, and any unmapped strategy count greater than zero. This is a ten-line script and it is worth more than any other single item in this catalogue.
 
@@ -1673,7 +1646,13 @@ Both answers come straight from the §2 and §5 models — which is the point of
 
 ---
 
-## Numbers to memorize
+## How power intent changes the design graph
+
+Resolve instance membership and supply sets. For each crossing, enumerate legal source and destination states and test for a live receiver with an unavailable source or incompatible voltage. Select the required isolation or translation strategy, then check the cell’s own supply and control.
+
+**Try it.** An active-low interrupt enters an always-on block. Clamping it to zero during shutdown manufactures an interrupt. Trace the clamp value and the supply of its control through the full transition. Check the inserted cell list and a power-aware waveform.
+
+## Estimates and design rules
 
 | Fact | Value / rule | Why it matters (section) |
 |---|---|---|
@@ -1700,16 +1679,43 @@ Both answers come straight from the §2 and §5 models — which is the point of
 
 ---
 
+## Design check
+
+Choose the inactive clamp for that polarity, provide an available isolation supply and assert isolation before corruption. Verify release only after the source becomes valid.
+
+**Read next** · [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) (measuring per-domain power and closing the intent at signoff).
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| `.lib` | Liberty timing/power library |
+| AON | always-on |
+| CDC | clock-domain crossing |
+| CPF | Common Power Format |
+| EDA | electronic design automation |
+| FSM | finite-state machine |
+| IP | intellectual property |
+| MMMC | multi-mode/multi-corner |
+| P&R | place and route |
+| PMU | power-management unit |
+| PPA | power, performance, and area |
+| PST | power state table |
+| RTL | register-transfer level |
+| STA | static timing analysis |
+| UPF | Unified Power Format |
+| VD | voltage domain |
+
 ## Cross-references
 
 - **Before intent:** [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) — partitions power, voltage, clock, and reset domains; supplies the legal-state graph and boundary matrix consumed here.
 - **Down the stack (what realizes this intent):** [Power Reduction Techniques](04_Power_Reduction_Techniques.md) — the actual circuits UPF/CPF only *names*: power-switch sizing and rush-current staging (§4), retention/balloon flops (§4.3), isolation-cell construction (§4.3), clock gating, and the power-down/up sequence and break-even that make gating pay. [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) — why an unpowered node has no logic value, why an under-voltage “1” can fail at a higher-rail receiver, and the leakage physics power gating attacks.
-- **Up the stack (what consumes this intent):** [Power_Analysis_and_Signoff](06_Power_Analysis_and_Signoff.md) — per-domain power and IR-drop signoff, and where UPF-driven static and power-aware checks close. [Power_Fundamentals](01_Power_Fundamentals.md) — the three-way power budget and the leakage term whose reclamation justifies the whole gating/retention apparatus.
-- **Adjacent:** [Block_Activity_and_Power](02_Block_Activity_and_Power.md) — the per-block, per-mode activity/power estimates that tell you *which* blocks have the idle-leakage-×-residency product worth turning into a power domain (§2, §8).
-- **What makes the intent implementable:** [Standard_Cell_Libraries_and_Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) — the Liberty side of §12.2: `pg_pin`, `related_power_pin`, `power_down_function`, and the special-cell class marks synthesis keys on. [Synthesis_Flow_and_QoR_Closure](../04_Synthesis/04_Synthesis_Flow_and_QoR_Closure.md) — where the strategies of §10 become inserted cells and the golden UPF is written out (§12.3).
-- **Where the intent is realized physically:** [Floorplanning_and_Power_Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) — voltage areas, switch networks, the always-on and secondary grids §12.3 requires. [Placement_Legalization_and_Optimization](../05_Backend_Physical_Design/04_Placement_Legalization_and_Optimization.md) — legal placement of isolation, level-shifter, and always-on cells. [Clock_Tree_Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) — clocks that stop, restart, and change frequency across power states.
-- **Where the intent is verified:** [Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) — X semantics and the gate-level half of §11.8. [Assertions_and_Coverage](../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md) — the ordering assertions and state/transition coverage §11 and §13.5 depend on. [Formal_Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) — power-aware equivalence and extracting the PMU's reachable state set (§13.5, failures 10 and 13). [STA](../06_Signoff/01_STA.md) — per-state analysis views, level-shifter voltage pairs, and save/restore arcs (§12.3). [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md) — scan across gated boundaries, the always-on test path, and retention test patterns (§12.3, §13.5 failure 12). [Signoff_Orchestration_ECO_and_Tapeout_Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md) — re-running power-intent checks after every ECO (§13.5 failures 11 and 14).
-- **Who writes which file:** [IP_Reuse_Integration_and_Register_Automation](../08_Cross_Cutting_Engineering/04_IP_Reuse_Integration_and_Register_Automation.md) — the vendor/integrator split that makes the constraint/configuration/implementation layering of §12.1 necessary. [Tapeout_and_Post_Silicon_Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) — what a power-sequencing bug looks like when it reaches a bring-up board (§11.8).
+- **Up the stack (what consumes this intent):** [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md) — per-domain power and IR-drop signoff, and where UPF-driven static and power-aware checks close. [Power Fundamentals](01_Power_Fundamentals.md) — the three-way power budget and the leakage term whose reclamation justifies the whole gating/retention apparatus.
+- **Adjacent:** [Block Activity and Power](02_Block_Activity_and_Power.md) — the per-block, per-mode activity/power estimates that tell you *which* blocks have the idle-leakage-×-residency product worth turning into a power domain (§2, §8).
+- **What makes the intent implementable:** [Standard Cell Libraries and Characterization](../04_Synthesis/03_Standard_Cell_Libraries_and_Characterization.md) — the Liberty side of §12.2: `pg_pin`, `related_power_pin`, `power_down_function`, and the special-cell class marks synthesis keys on. [Synthesis Flow and QoR Closure](../04_Synthesis/04_Synthesis_Flow_and_QoR_Closure.md) — where the strategies of §10 become inserted cells and the golden UPF is written out (§12.3).
+- **Where the intent is realized physically:** [Floorplanning and Power Planning](../05_Backend_Physical_Design/03_Floorplanning_and_Power_Planning.md) — voltage areas, switch networks, the always-on and secondary grids §12.3 requires. [Placement Legalization and Optimization](../05_Backend_Physical_Design/04_Placement_Legalization_and_Optimization.md) — legal placement of isolation, level-shifter, and always-on cells. [Clock Tree Synthesis](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md) — clocks that stop, restart, and change frequency across power states.
+- **Where the intent is verified:** [Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) — X semantics and the gate-level half of §11.8. [Assertions and Coverage](../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md) — the ordering assertions and state/transition coverage §11 and §13.5 depend on. [Formal Verification](../03_Frontend_RTL_and_Verification/12_Formal_Verification.md) — power-aware equivalence and extracting the PMU's reachable state set (§13.5, failures 10 and 13). [STA](../06_Signoff/01_STA.md) — per-state analysis views, level-shifter voltage pairs, and save/restore arcs (§12.3). [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md) — scan across gated boundaries, the always-on test path, and retention test patterns (§12.3, §13.5 failure 12). [Signoff Orchestration ECO and Tapeout Readiness](../06_Signoff/04_Signoff_Orchestration_ECO_and_Tapeout_Readiness.md) — re-running power-intent checks after every ECO (§13.5 failures 11 and 14).
+- **Who writes which file:** [IP Reuse Integration and Register Automation](../08_Cross_Cutting_Engineering/04_IP_Reuse_Integration_and_Register_Automation.md) — the vendor/integrator split that makes the constraint/configuration/implementation layering of §12.1 necessary. [Tapeout and Post Silicon Bringup](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) — what a power-sequencing bug looks like when it reaches a bring-up board (§11.8).
 
 ---
 

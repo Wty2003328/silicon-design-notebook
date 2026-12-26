@@ -1,11 +1,14 @@
 # PCI Express — the Protocol, from Link Training to a Completed Transaction
 
-> **Prerequisites:** [High-Speed I/O and Peripheral Protocols](03_High_Speed_IO_and_Peripheral_Protocols.md) — you need its §2 (serializer/deserializer, clock and data recovery, 8b/10b and 128b/130b line coding, scrambling), its §3 (channel insertion loss, transmit feed-forward equalizer, continuous-time linear equalizer, decision feedback equalizer), and its §4 (the general layered-stack argument). This page never re-derives any of that; it starts one layer above the recovered bit stream. [On-Chip Transaction Protocols](../03_Transaction_Protocols/01_AHB_AXI_APB.md) — you need the Advanced eXtensible Interface (AXI) five-channel model, `VALID`/`READY` backpressure, transaction identifiers and outstanding transactions, and the split of address from data. §1 uses all of it as the contrast that makes PCI Express legible.
-> **Hands off to:** [Chiplets, CXL, and Die-to-Die](02_Chiplets_CXL_and_Die_to_Die.md) — Compute Express Link (CXL) reuses this page's electrical layer, its configuration space, and its enumeration model verbatim, then adds two cache-coherent sub-protocols on top; that page owns everything coherent. [QoS, Ordering, and I/O Coherence](01_QoS_Ordering_and_IO_Coherence.md) — it owns what a device transaction becomes *after* the root complex accepts it: service classes on the internal fabric, snoop behavior, and interrupt routing.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**How many 256-byte reads must be outstanding to sustain 16 GB/s across a 500 ns completion round trip?**
+
+> **Prerequisites** · [High-Speed I/O and Peripheral Protocols](03_High_Speed_IO_and_Peripheral_Protocols.md) — you need its §2 (serializer/deserializer, clock and data recovery, 8b/10b and 128b/130b line coding, scrambling), its §3 (channel insertion loss, transmit feed-forward equalizer, continuous-time linear equalizer, decision feedback equalizer), and its §4 (the general layered-stack argument). This page never re-derives any of that; it starts one layer above the recovered bit stream. [On-Chip Transaction Protocols](../03_Transaction_Protocols/01_AHB_AXI_APB.md) — you need the Advanced eXtensible Interface (AXI) five-channel model, `VALID`/`READY` backpressure, transaction identifiers and outstanding transactions, and the split of address from data. §1 uses all of it as the contrast that makes PCI Express legible.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Every accelerator you will ever design sits behind PCI Express (Peripheral Component Interconnect Express, universally abbreviated PCIe). The tensor cores, the scratchpad hierarchy, the systolic array, the on-die network — all of it is reachable from software only through a link that delivers roughly one hundredth of the bandwidth of the accelerator's own memory system, at roughly ten times the latency of a local dynamic random-access memory (DRAM) access, using a packet format designed in 2003 to be backward-compatible with a bus designed in 1992. That constraint shapes the whole system: it decides how weights are staged, why descriptor rings exist, why device drivers avoid reading device registers, why peer-to-peer transfers between two accelerators are a separate engineering problem, and why a model that does not fit in on-card memory is a fundamentally different product from one that does.
 
@@ -771,19 +774,13 @@ A **Data Link Layer Packet** is 6 bytes — 1 byte of type, 3 bytes of payload, 
 
 ### 6.4 A NAK-and-replay episode
 
-```wavedrom
-{ "signal": [
-  { "name": "clk",              "wave": "p..............." },
-  { "name": "TX lane, TLP seq", "wave": "x3333x....333x..", "data": ["50","51","52","53","51","52","53"] },
-  { "name": "channel bit error","wave": "0.10............", "node": "..e............." },
-  { "name": "RX LCRC result",   "wave": "x.3455x....333x.", "data": ["ok 50","BAD 51","drop 52","drop 53","ok 51","ok 52","ok 53"], "node": "...b............" },
-  { "name": "RX to TX DLLP",    "wave": "x...35x......3.x", "data": ["Ack 50","Nak 50","Ack 53"], "node": ".....n.........." },
-  { "name": "TX replay buffer", "wave": "x3...4.5.....3.x", "data": ["50 to 53 held","50 freed by Ack","replay 51 to 53","all freed"], "node": ".......r........" }
- ],
- "edge": ["e~>b LCRC fails on seq 51", "b~>n Nak names 50, the last good sequence number", "n~>r replay restarts at 51: go-back-N"],
- "head": {"text": "One NAK and replay episode. TLPs 52 and 53 arrived intact and were still discarded."}
-}
-```
+![One NAK and replay episode. TLPs 52 and 53 arrived intact and were still discarded.](../../../figures/timing/068-pcie-protocol-deep-dive.svg)
+
+One NAK and replay episode. TLPs 52 and 53 arrived intact and were still discarded.
+
+- `e~>b` LCRC fails on seq 51
+- `b~>n` Nak names 50, the last good sequence number
+- `n~>r` replay restarts at 51: go-back-N
 
 The contract of this figure is that **the transaction layer on both ends sees nothing**. The endpoint's DMA engine never learns that TLP 51 was corrupted; the only observable trace is the `Bad TLP` correctable-error counter incrementing in AER and roughly one round trip of added latency.
 
@@ -1778,7 +1775,7 @@ Two habits separate people who debug PCIe quickly from people who do not. **Read
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -2012,12 +2009,18 @@ so all-reduce is 3.16 s against 56.9 s — **5.6% overhead**, tolerable, and lar
 
 ---
 
+## Design check
+
+Bandwidth times latency is 8,000 bytes. Round 8,000/256 up to 32 requests, then check tags, credits and completion fragmentation.
+
+**Read next** · [Chiplets, CXL, and Die-to-Die](02_Chiplets_CXL_and_Die_to_Die.md) — Compute Express Link (CXL) reuses this page's electrical layer, its configuration space, and its enumeration model verbatim, then adds two cache-coherent sub-protocols on top; that page owns everything coherent. [QoS, Ordering, and I/O Coherence](01_QoS_Ordering_and_IO_Coherence.md) — it owns what a device transaction becomes *after* the root complex accepts it: service classes on the internal fabric, snoop behavior, and interrupt routing.
+
 ## Cross-references
 
 - **Down the stack (what this consumes):** [High-Speed I/O and Peripheral Protocols](03_High_Speed_IO_and_Peripheral_Protocols.md) — the SerDes, CDR, line coding, channel loss, and equalization that produce the bit stream this page's physical layer consumes, plus the general layered-stack argument. [On-Chip Transaction Protocols](../03_Transaction_Protocols/01_AHB_AXI_APB.md) — the split-transaction, outstanding-ID, handshake model that §1 contrasts against. [Routing, Flow Control, and Deadlock](../04_On_Chip_Networks/02_Routing_Flow_Control_and_Deadlock.md) — credit flow control and the virtual-channel deadlock argument, arrived at on-chip and reused verbatim in §7 and §8.3. [Async Design and CDC](../../../03_Frontend_RTL_and_Verification/06_Async_Design_and_CDC.md) — the clock-domain crossings at the PIPE boundary and the elastic buffer.
 - **Up the stack (what consumes this):** [Chiplets, CXL, and Die-to-Die](02_Chiplets_CXL_and_Die_to_Die.md) — CXL runs `CXL.io` (which is PCIe), `CXL.cache`, and `CXL.mem` over this exact electrical layer, enumeration model, and configuration space. [QoS, Ordering, and I/O Coherence](01_QoS_Ordering_and_IO_Coherence.md) — what happens to a device transaction after the root complex accepts it. [Page Walkers, IOMMUs, and Virtualization](../../01_CPU_Architecture/05_Virtual_Memory/02_Page_Walkers_IOMMUs_and_Virtualization.md) — the translation and protection machinery that §12's ATS, PRI, PASID, and SR-IOV plug into. [Host Interface, Memory Visibility, and Scheduling](../../03_NPU_Architecture/03_System_Integration/01_Host_Interface_Memory_Visibility_and_Scheduling.md) and [Multi-GPU Interconnect and Execution](../../02_GPU_Architecture/03_Scale_Up/01_Multi_GPU_Interconnect_and_Execution.md) — the accelerator-side architecture built on §15. [End-to-End GPU AI Inference and Serving](../../02_GPU_Architecture/05_AI_Workloads_and_Serving/02_End_to_End_GPU_AI_Inference_and_Serving.md) — where §15.7's bottleneck arithmetic decides a serving design.
 - **Sideways:** [Memory Consistency and Atomics](../../01_CPU_Architecture/06_Coherence_and_Consistency/02_Memory_Consistency_and_Atomics.md) for the processor half of the ordering contract in §8.4. [Hardware Security Architecture](../../../08_Cross_Cutting_Engineering/01_Hardware_Security_Architecture.md) for why ATS and peer-to-peer are trust decisions. [Functional Safety and Reliability Engineering](../../../08_Cross_Cutting_Engineering/02_Functional_Safety_and_Reliability_Engineering.md) for the ECRC and poisoning discipline of §13. [UVM Methodology](../../../03_Frontend_RTL_and_Verification/10_UVM_Methodology.md) and [Assertions and Coverage](../../../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md) for §16.5. [Tapeout and Post-Silicon Bring-up](../../../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) for the general form of §16.6's ladder.
-- **Section index:** [00_Index](00_Index.md).
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

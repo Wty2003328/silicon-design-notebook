@@ -1,0 +1,15 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[scale=1.0]
+  \node[not port] (n1) at (0,0) {};
+  \node[and port] (a1) at (3.2,-0.6) {};
+  \node[or  port] (o1) at (6.6,0.3) {};
+  \draw (n1.in)  -- ++(-1.6,0) node[left]  {\texttt{sw\_clear}};
+  \draw (n1.out) -- (a1.in 1);
+  \draw (a1.in 2) -- ++(-1.6,0) node[left] {$q$ \ (current value)};
+  \draw (a1.out) -- (o1.in 2);
+  \draw (o1.in 1) -- ++(-1.6,0) node[left] {\texttt{hw\_set}};
+  \draw (o1.out) -- ++(1.6,0) node[right] {$q^{+}$ \ (D input of the flop)};
+\end{circuitikz}
+\end{document}

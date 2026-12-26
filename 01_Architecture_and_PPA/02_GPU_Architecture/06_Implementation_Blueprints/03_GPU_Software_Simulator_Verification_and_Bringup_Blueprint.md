@@ -1,6 +1,8 @@
 # GPU Software, Simulator, Verification, and Bring-up Blueprint
 
-> **Abbreviation key:** graphics processing unit (GPU); intermediate representation (IR); instruction set architecture (ISA); streaming multiprocessor (SM); region of interest (ROI); high-bandwidth memory (HBM); network on chip (NoC); register-transfer level (RTL).
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**A GPU passes individual kernel tests but fails when streams overlap. What trace should you request?**
 
 ## 0. Why software is part of the implementation
 
@@ -96,7 +98,8 @@ Warm-up must populate instruction/data caches, TLBs, predictor-like structures, 
 
 Define timestamps precisely:
 
-$$IPC=\frac{N_{issued\ or\ completed\ instructions}}{C_{ROI}},\qquad
+$$
+IPC=\frac{N_{issued\ or\ completed\ instructions}}{C_{ROI}},\qquad
 B=\frac{N_{transferred\ bytes}}{C_{ROI}/f}.
 $$
 
@@ -179,5 +182,22 @@ The build is reconstructable when the same contracts drive compiler legality, ru
 ← [GPU Memory Blueprint](02_GPU_Memory_and_Scale_Up_Implementation_Blueprint.md) · [GPU Blueprint Index](00_Index.md)
 
 ---
+
+## Design check
+
+Record command IDs, stream dependencies, allocations and completion events. Find a read or reuse that precedes its required producer completion.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| IR | intermediate representation |
+| ISA | instruction set architecture |
+| NoC | network on chip |
+| ROI | region of interest |
+| RTL | register-transfer level |
+| SM | streaming multiprocessor |
 
 ⬅ prev [GPU Memory and Scale-Up Implementation Blueprint](02_GPU_Memory_and_Scale_Up_Implementation_Blueprint.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md)

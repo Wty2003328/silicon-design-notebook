@@ -1,11 +1,15 @@
 # SystemVerilog Procedural Code, Processes, and IPC — Deriving the Rules from the Event Scheduler
 
-> **Stage:** 03 · Frontend RTL (register-transfer level). The *language mechanics* of concurrent behaviour — processes, assignments, and inter-process communication — derived from the one thing that governs them all: the simulation **event scheduler**. Distinct from the synchronous *discipline* ([RTL_Design_Methodology](01_RTL_Design_Methodology.md)) and the data model ([Data_Types_and_Basics](02_Data_Types_and_Basics.md)).
-> **Prerequisites:** [Data_Types_and_Basics](02_Data_Types_and_Basics.md) (variables vs nets, 2/4-state, automatic vs static storage). **Hands off to:** [RTL_Design_Methodology](01_RTL_Design_Methodology.md) (inference, reset, coding rules), [Async_Design_and_CDC](06_Async_Design_and_CDC.md) (multi-clock races the scheduler cannot resolve), [OOP_and_Randomization](08_OOP_and_Randomization.md) & [UVM_Methodology](10_UVM_Methodology.md) (class-based testbench threads), [Assertions_and_Coverage](09_Assertions_and_Coverage.md) (the Observed/Reactive regions in use).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Two clocked processes exchange values with nonblocking assignments. What values do the registers hold after the edge?**
+
+> **Stage:** 03 · Frontend RTL (register-transfer level). The *language mechanics* of concurrent behaviour — processes, assignments, and inter-process communication — derived from the one thing that governs them all: the simulation **event scheduler**. Distinct from the synchronous *discipline* ([RTL Design Methodology](01_RTL_Design_Methodology.md)) and the data model ([Data Types and Basics](02_Data_Types_and_Basics.md)).
+> **Prerequisites** · [Data Types and Basics](02_Data_Types_and_Basics.md) (variables vs nets, 2/4-state, automatic vs static storage). **Hands off to:** [RTL Design Methodology](01_RTL_Design_Methodology.md) (inference, reset, coding rules), [Async Design and CDC](06_Async_Design_and_CDC.md) (multi-clock races the scheduler cannot resolve), [OOP and Randomization](08_OOP_and_Randomization.md) & [UVM Methodology](10_UVM_Methodology.md) (class-based testbench threads), [Assertions and Coverage](09_Assertions_and_Coverage.md) (the Observed/Reactive regions in use).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Hardware is *spatially concurrent*: a million gates settle at once, in continuous time, with no notion of "which one goes first." A simulator is the opposite — a single sequential machine that does one thing at a time. To run concurrent hardware on a sequential CPU, SystemVerilog defines an **event-scheduling model**: it discretises time into slots, iterates zero-delay updates to a fixed point within each slot (the *delta cycle*), and — crucially — stratifies the work inside a slot into an *ordered set of regions* so the result does not depend on the arbitrary order the simulator happens to run your processes.
 
@@ -136,7 +140,7 @@ module latch_hold (input logic en, d, output logic q);
 endmodule
 ```
 
-**Sensitivity semantics.** `@(posedge/negedge sig)` is edge-triggered (a flop/synchroniser); `@(*)` and `always_comb` are level-sensitive (combinational). Detailed inference — what maps to a flop, a latch, a mux — lives in [RTL_Design_Methodology](01_RTL_Design_Methodology.md); here the point is only that the process *keyword* is a machine-checkable promise about which region behaviour and which hardware you intend.
+**Sensitivity semantics.** `@(posedge/negedge sig)` is edge-triggered (a flop/synchroniser); `@(*)` and `always_comb` are level-sensitive (combinational). Detailed inference — what maps to a flop, a latch, a mux — lives in [RTL Design Methodology](01_RTL_Design_Methodology.md); here the point is only that the process *keyword* is a machine-checkable promise about which region behaviour and which hardware you intend.
 
 ---
 
@@ -160,9 +164,9 @@ for (int i = 0; i < 4; i++)
 //  ^ without 'automatic int j = i', every child shares one i and prints 4 4 4 4
 ```
 
-The fix is an `automatic` copy per iteration — a per-activation variable so each child snapshots the value (storage-class background: [Data_Types_and_Basics](02_Data_Types_and_Basics.md), §9 below). This is not a fork bug; it is closure-over-mutable-state meeting deferred scheduling.
+The fix is an `automatic` copy per iteration — a per-activation variable so each child snapshots the value (storage-class background: [Data Types and Basics](02_Data_Types_and_Basics.md), §9 below). This is not a fork bug; it is closure-over-mutable-state meeting deferred scheduling.
 
-**Process control.** `disable fork` kills *all* child processes of the **current** process — including background monitors spawned earlier in the same scope, which is usually too much. Wrapping the region to isolate (`fork begin … disable fork; end join`) creates a fresh parent whose only children are the ones you mean to reap. A `process` handle (`process::self()`) is the reflective control — `status()`, `suspend()`, `kill()` — used to build watchdogs and timeouts; the class-thread patterns that use it belong to [OOP_and_Randomization](08_OOP_and_Randomization.md) and [UVM_Methodology](10_UVM_Methodology.md).
+**Process control.** `disable fork` kills *all* child processes of the **current** process — including background monitors spawned earlier in the same scope, which is usually too much. Wrapping the region to isolate (`fork begin … disable fork; end join`) creates a fresh parent whose only children are the ones you mean to reap. A `process` handle (`process::self()`) is the reflective control — `status()`, `suspend()`, `kill()` — used to build watchdogs and timeouts; the class-thread patterns that use it belong to [OOP and Randomization](08_OOP_and_Randomization.md) and [UVM Methodology](10_UVM_Methodology.md).
 
 ```systemverilog
 // sim-only (testbench threads; no hardware). join_any + disable fork = a timeout barrier.
@@ -247,7 +251,7 @@ $$
 where $N_{sig}$ = signals, $\alpha$ = activity factor (fraction toggling per slot), $\bar{F}$ = mean fanout (processes woken per toggle), $\bar{D}$ = mean delta iterations to settle. A mostly-idle billion-gate netlist is cheap; a small oscillating combinational loop ($\bar{D}\to\infty$) is ruinous. This makes coding style a genuine performance lever:
 
 - **Coarse over fine processes.** One vector `always_comb` over `[31:0]` costs one wakeup per change; thirty-two per-bit blocks cost up to thirty-two. Fewer, wider processes shrink $\bar{F}$.
-- **2-state where X-accuracy is not needed** halves storage and event work ([Data_Types_and_Basics](02_Data_Types_and_Basics.md)).
+- **2-state where X-accuracy is not needed** halves storage and event work ([Data Types and Basics](02_Data_Types_and_Basics.md)).
 - **Avoid gratuitous `#0` and NBA churn**, which add deltas ($\bar{D}$) without modelling anything.
 - **Reap your forks.** Spawning one never-joined `join_none` child per transaction lets the process population — and the event queue it feeds — grow without bound.
 
@@ -286,7 +290,7 @@ endmodule
 Two testbench constructs are best understood as *applications* of §2's regions, not new mechanisms:
 
 - **Clocking block** — bundles DUT signals under a clock with explicit *skews* so the testbench samples and drives in defined regions rather than racing RTL. `input #1step` samples in the **Preponed** region — the stable pre-edge value, modelling setup time exactly as real hardware sees it — and `output #0` drives at the edge. It is a race-avoidance wrapper whose whole job is to pin testbench I/O to safe regions.
-- **Reactive-region code** — the (now largely legacy) `program` block ran stimulus in the **Reactive** region, after all RTL Active/NBA and assertion Observed work had settled, so the testbench saw stable values. UVM replaced it: class-based components schedule their own threads into the Reactive region and use clocking blocks plus disciplined coding for the same race freedom, without the program block's one-shot `$finish` and OOP limitations. The detail lives in [UVM_Methodology](10_UVM_Methodology.md).
+- **Reactive-region code** — the (now largely legacy) `program` block ran stimulus in the **Reactive** region, after all RTL Active/NBA and assertion Observed work had settled, so the testbench saw stable values. UVM replaced it: class-based components schedule their own threads into the Reactive region and use clocking blocks plus disciplined coding for the same race freedom, without the program block's one-shot `$finish` and OOP limitations. The detail lives in [UVM Methodology](10_UVM_Methodology.md).
 
 The takeaway is uniform: every "how do I avoid a testbench/RTL race" answer is "drive and sample in the right region," which is why the region model (§2) is the prerequisite for all of it.
 
@@ -303,11 +307,11 @@ The scheduler runs both the design and its testbench, but only a subset of const
 | zero-time combinational `function` | `$display`/`$strobe`/`$finish`, `mailbox`/`semaphore`/`event`, classes |
 | module/cell instantiation | `#1step`/`#0`, clocking blocks, `program`/reactive code |
 
-One line: **the tool maps register-transfer structure to gates; time-consuming and object-based constructs have no hardware to map to.** A `for` bound or `generate` range must be static precisely because synthesis unrolls it into fixed structure instead of executing it over time. Coding-construct choices that live on the *synthesis* side of this line — `case`/`casez`/`casex` (and the `unique`/`priority` qualifiers), latch avoidance, full/parallel semantics — are the province of [RTL_Design_Methodology](01_RTL_Design_Methodology.md) and [Lint_CDC_RDC_Signoff](07_Lint_CDC_RDC_Signoff.md); the one trap worth carrying across is that `casex` treats an `x` on the selector as a wildcard, silently *masking* a real bug, so it is banned in RTL.
+One line: **the tool maps register-transfer structure to gates; time-consuming and object-based constructs have no hardware to map to.** A `for` bound or `generate` range must be static precisely because synthesis unrolls it into fixed structure instead of executing it over time. Coding-construct choices that live on the *synthesis* side of this line — `case`/`casez`/`casex` (and the `unique`/`priority` qualifiers), latch avoidance, full/parallel semantics — are the province of [RTL Design Methodology](01_RTL_Design_Methodology.md) and [Lint CDC RDC Signoff](07_Lint_CDC_RDC_Signoff.md); the one trap worth carrying across is that `casex` treats an `x` on the selector as a wildcard, silently *masking* a real bug, so it is banned in RTL.
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Fact | Value / rule | Why (section) |
 |---|---|---|
@@ -338,11 +342,15 @@ One line: **the tool maps register-transfer structure to gates; time-consuming a
 
 ---
 
+## Design check
+
+Each process reads the previous values and schedules its update. With a single writer per register they swap. Compare against a blocking version to expose order dependence.
+
 ## Cross-references
 
-- **Down the stack (what this is built on):** [Data_Types_and_Basics](02_Data_Types_and_Basics.md) (variables vs nets, 2/4-state cost in §8, automatic/static storage behind §6 and §9).
-- **Up the stack (what builds on it):** [RTL_Design_Methodology](01_RTL_Design_Methodology.md) (turns §3–§5 into the synchronous coding discipline: inference, reset, latch avoidance, case qualifiers), [Assertions_and_Coverage](09_Assertions_and_Coverage.md) (lives in the Preponed/Observed/Reactive regions of §2), [OOP_and_Randomization](08_OOP_and_Randomization.md) & [UVM_Methodology](10_UVM_Methodology.md) (class-based testbench threads, IPC, and clocking blocks of §6–§10 at scale).
-- **Adjacent:** [Async_Design_and_CDC](06_Async_Design_and_CDC.md) (a multi-clock crossing is a race *no* scheduler can make deterministic — metastability, not a coding rule — which is exactly why it needs synchronisers), [Lint_CDC_RDC_Signoff](07_Lint_CDC_RDC_Signoff.md) (static rules that flag the §3 blocking-in-`always_ff` and §11 `casex` hazards before simulation).
+- **Down the stack (what this is built on):** [Data Types and Basics](02_Data_Types_and_Basics.md) (variables vs nets, 2/4-state cost in §8, automatic/static storage behind §6 and §9).
+- **Up the stack (what builds on it):** [RTL Design Methodology](01_RTL_Design_Methodology.md) (turns §3–§5 into the synchronous coding discipline: inference, reset, latch avoidance, case qualifiers), [Assertions and Coverage](09_Assertions_and_Coverage.md) (lives in the Preponed/Observed/Reactive regions of §2), [OOP and Randomization](08_OOP_and_Randomization.md) & [UVM Methodology](10_UVM_Methodology.md) (class-based testbench threads, IPC, and clocking blocks of §6–§10 at scale).
+- **Adjacent:** [Async Design and CDC](06_Async_Design_and_CDC.md) (a multi-clock crossing is a race *no* scheduler can make deterministic — metastability, not a coding rule — which is exactly why it needs synchronisers), [Lint CDC RDC Signoff](07_Lint_CDC_RDC_Signoff.md) (static rules that flag the §3 blocking-in-`always_ff` and §11 `casex` hazards before simulation).
 
 ---
 

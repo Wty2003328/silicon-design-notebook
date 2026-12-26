@@ -1,8 +1,8 @@
 # Central Processing Unit (CPU) Architecture › Artificial Intelligence Workloads and Serving
 
-> **First-time reader orientation:** An artificial-intelligence (AI) service is not only a matrix-multiplication benchmark. A request passes through storage, networking, tokenization or feature preparation, scheduling, model execution, memory management, and output processing. The CPU may execute the model itself, coordinate an accelerator, or do both. This section follows that entire path and explains which CPU structures matter at each boundary.
+[Architecture](../../00_Index.md) · [First chapter](01_End_to_End_AI_Serving_on_CPUs.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); artificial intelligence (AI); machine learning (ML); large language model (LLM); graphics processing unit (GPU); neural processing unit (NPU); single instruction, multiple data (SIMD); non-uniform memory access (NUMA); translation lookaside buffer (TLB); key-value (KV); mixture of experts (MoE); time to first token (TTFT); time per output token (TPOT); service-level objective (SLO); performance monitoring unit (PMU).
+An artificial-intelligence (AI) service is not only a matrix-multiplication benchmark. A request passes through storage, networking, tokenization or feature preparation, scheduling, model execution, memory management, and output processing. The CPU may execute the model itself, coordinate an accelerator, or do both. This section follows that entire path and explains which CPU structures matter at each boundary.
 
 ## Why this subdomain exists
 
@@ -62,3 +62,23 @@ After this section, a reader should be able to:
 ---
 
 [CPU Architecture](../00_Index.md) · next → [End-to-End AI Serving on CPUs](01_End_to_End_AI_Serving_on_CPUs.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| CPU | central processing unit |
+| GPU | graphics processing unit |
+| KV | key-value |
+| LLM | large language model |
+| ML | machine learning |
+| MoE | mixture of experts |
+| NPU | neural processing unit |
+| NUMA | non-uniform memory access |
+| PMU | performance monitoring unit |
+| SIMD | single instruction, multiple data |
+| SLO | service-level objective |
+| TLB | translation lookaside buffer |
+| TPOT | time per output token |
+| TTFT | time to first token |

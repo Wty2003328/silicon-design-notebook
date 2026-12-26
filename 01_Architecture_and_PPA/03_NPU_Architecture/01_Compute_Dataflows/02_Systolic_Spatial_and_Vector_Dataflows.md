@@ -1,17 +1,16 @@
 # Systolic, Spatial, and Vector Dataflows — Choosing What Moves
 
-> **First-time reader orientation:** A dataflow maps loop iterations and operands onto compute units, time steps, local memories, and communication paths. In a systolic array, neighboring processing elements pass data rhythmically; in a vector unit, lanes operate together under explicit vector instructions. The useful comparison is reuse, movement, utilization, and control—not diagram shape.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** graphics processing unit (GPU); neural processing unit (NPU); instruction set architecture (ISA); single instruction, multiple data (SIMD); simultaneous multithreading (SMT);
-> static random-access memory (SRAM); high-bandwidth memory (HBM); first in, first out (FIFO); direct memory access (DMA); processing element (PE);
-> multiply-accumulate (MAC); general matrix multiplication (GEMM); output stationary (OS); tera operations per second (TOPS); 8-bit integer (INT8).
+**When does the last product reach the far corner of a 4 by 4 systolic array with inner dimension eight?**
 
-> **Prerequisites:** [NPU Accelerators](01_NPU_Accelerators.md) (systolic/dataflow overview), [SMT, SIMD, and Vector Execution](../../01_CPU_Architecture/01_Core_Foundations/03_SMT_SIMD_and_Vector_Execution.md), and linear algebra notation.
-> **Hands off to:** [Tensor Tiling and Data Movement](../02_Mapping_and_Memory/01_Tensor_Tiling_and_Data_Movement.md) for concrete schedules and [Sparsity, Quantization, and Compression](../02_Mapping_and_Memory/02_Sparsity_Quantization_and_Compression.md) for irregular/narrow data.
+A dataflow maps loop iterations and operands onto compute units, time steps, local memories, and communication paths. In a systolic array, neighboring processing elements pass data rhythmically; in a vector unit, lanes operate together under explicit vector instructions. The useful comparison is reuse, movement, utilization, and control—not diagram shape.
+
+> **Prerequisites** · [NPU Accelerators](01_NPU_Accelerators.md) (systolic/dataflow overview), [SMT, SIMD, and Vector Execution](../../01_CPU_Architecture/01_Core_Foundations/03_SMT_SIMD_and_Vector_Execution.md), and linear algebra notation.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 An NPU's arithmetic units are rarely the differentiator by themselves. The decisive choice is how tensor-loop iterations map onto processing elements (PEs), which operands remain stationary, which multicast, which accumulate locally, and how boundary traffic scales.
 
@@ -83,19 +82,7 @@ The exact useful work is:
 | 2 | idle | $a_{01}b_{11}\rightarrow C_{01}$ | $a_{11}b_{10}\rightarrow C_{10}$ | $a_{10}b_{01}\rightarrow C_{11}$ | trailing wave reaches the far PE |
 | 3 | idle | idle | idle | $a_{11}b_{11}\rightarrow C_{11}$ | final result completes |
 
-```wavedrom
-{ "signal": [
-  { "name": "clock", "wave": "p...." },
-  { "name": "A row 0 in", "wave": "==xxx", "data": ["a00", "a01"] },
-  { "name": "A row 1 in", "wave": "x==xx", "data": ["a10", "a11"] },
-  { "name": "B col 0 in", "wave": "==xxx", "data": ["b00", "b10"] },
-  { "name": "B col 1 in", "wave": "x==xx", "data": ["b01", "b11"] },
-  { "name": "PE00 useful", "wave": "11xxx" },
-  { "name": "PE01 useful", "wave": "x11xx" },
-  { "name": "PE10 useful", "wave": "x11xx" },
-  { "name": "PE11 useful", "wave": "xx11x" }
-] }
-```
+![Build a systolic schedule from a two-by-two multiplication timing](../../../figures/timing/037-systolic-spatial-and-vector-dataflo.svg)
 
 This trace explains three properties that a block-level diagram hides. First, **fill and drain are geometric**, not a memory accident: only one PE can work at cycle 0 and only one at cycle 3. Second, valid bits must travel with data; a global “array enabled” signal would make idle PEs accumulate garbage. Third, a stall cannot be inserted into only one forwarding path. Either elastic buffers preserve operand pairing, or the affected wavefront region stops together.
 
@@ -388,7 +375,7 @@ Counters:
 - matrix/vector/scalar engine utilization and handoff bytes;
 - precision-mode residency and conversions.
 
-## 12. Numbers to remember
+## 12. Estimates and design rules
 
 - Dataflow maps every loop across space, time, and memory hierarchy; stationary labels are summaries.
 - Systolic latency includes fill and drain, which dominate small tiles.
@@ -504,6 +491,35 @@ and an $N$-point FFT costs $O(N\log N)$ operations. Convolving a long signal wit
 - **When FFT wins.** Large kernels, as above.
 
 Winograd is thus a targeted optimization for small dense spatial filters with real channel depth; it composes with the stationary dataflows of §3 and the tiling schedules of the mapping page, and its numeric widening is governed by the accumulator and format rules of §8 and the [Sparsity, Quantization, and Compression](../02_Mapping_and_Memory/02_Sparsity_Quantization_and_Compression.md) page.
+
+## Design check
+
+With one hop per cycle, skewed inputs and the first product at cycle zero, the last appears at 7 + 3 + 3 = 13. Include cycle zero when counting elapsed slots.
+
+**Read next**
+
+- [Tensor Tiling and Data Movement](../02_Mapping_and_Memory/01_Tensor_Tiling_and_Data_Movement.md) for concrete schedules
+- [Sparsity, Quantization, and Compression](../02_Mapping_and_Memory/02_Sparsity_Quantization_and_Compression.md) for irregular/narrow data
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| DMA | direct memory access |
+| FIFO | first in, first out |
+| GEMM | general matrix multiplication |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| INT8 | 8-bit integer |
+| ISA | instruction set architecture |
+| MAC | multiply-accumulate |
+| NPU | neural processing unit |
+| OS | output stationary |
+| PE | processing element |
+| SIMD | single instruction, multiple data |
+| SMT | simultaneous multithreading |
+| SRAM | static random-access memory |
+| TOPS | tera operations per second |
 
 ## Cross-references
 

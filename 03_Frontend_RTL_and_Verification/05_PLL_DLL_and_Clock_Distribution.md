@@ -1,11 +1,14 @@
 # Clock Generation and Distribution — PLL, DLL, and the Clock Network
 
-> **Prerequisites:** [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (inverter/delay-cell physics, the FO4 unit, dynamic power $\alpha C V_{DD}^2 f$, why a VCO's frequency tracks its supply), [Clock_Division_and_Switching](04_Clock_Division_and_Switching.md) (the $\div N$ dividers the feedback path is built from, fractional-N prescalers, glitch-free switching).
-> **Hands off to:** [Async_Design_and_CDC](06_Async_Design_and_CDC.md) (many PLLs → many domains → crossing between them), [STA](../06_Signoff/01_STA.md) (how the clock network is *timed*: skew in setup/hold, OCV/CRPR, gating checks), [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md) §4 (clock-tree synthesis, the physical build).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A PLL output is on frequency. Does that prove the sampling clock is usable?**
+
+> **Prerequisites** · [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (inverter/delay-cell physics, the FO4 unit, dynamic power $\alpha C V_{DD}^2 f$, why a VCO's frequency tracks its supply), [Clock Division and Switching](04_Clock_Division_and_Switching.md) (the $\div N$ dividers the feedback path is built from, fractional-N prescalers, glitch-free switching).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A synchronous chip does exactly one thing on every clock edge: it lets a few hundred million flip-flops sample their inputs *at the same instant*. Everything the clock subsystem does serves that one sentence. But the clock the chip is *handed* is nothing like the clock it *needs*. What arrives at the package is a **crystal reference** — a few tens of MHz, spectrally clean and accurate to parts-per-million, but far too slow and present at exactly one pin. What the logic needs is a **multi-GHz** clock, phase-aligned to something (data, a bus, a neighbouring die), and present *simultaneously* at millions of endpoints spread across a die centimetres wide.
 
@@ -75,7 +78,7 @@ Put a $\div N$ divider in the feedback path and (optionally) a $\div M$ predivid
 
 $$\boxed{\,f_{out} = \frac{N}{M}\,f_{ref}\,}$$
 
-where $N$ = feedback divide, $M$ = reference divide. The output is a *rational multiple* of the crystal: change $N$ and you retune the whole chip (this is the frequency knob DVFS turns). Fractional values of $N$ (needed for fine frequency steps and for spread-spectrum) come from dithering the divider between two integers with a delta-sigma modulator — a **fractional-N** synthesiser, whose divider construction (dual-modulus prescaler) lives in [Clock_Division_and_Switching](04_Clock_Division_and_Switching.md). The cost of multiplying by $N$ is paid in noise: §3.3 shows the reference's phase noise reaches the output amplified by $N^2$ in power.
+where $N$ = feedback divide, $M$ = reference divide. The output is a *rational multiple* of the crystal: change $N$ and you retune the whole chip (this is the frequency knob DVFS turns). Fractional values of $N$ (needed for fine frequency steps and for spread-spectrum) come from dithering the divider between two integers with a delta-sigma modulator — a **fractional-N** synthesiser, whose divider construction (dual-modulus prescaler) lives in [Clock Division and Switching](04_Clock_Division_and_Switching.md). The cost of multiplying by $N$ is paid in noise: §3.3 shows the reference's phase noise reaches the output amplified by $N^2$ in power.
 
 ---
 
@@ -195,7 +198,7 @@ The oscillator is where the two families of PLL diverge, and the choice is gover
 | Preferred loop bandwidth | wide (suppress the VCO) | narrow (reject the reference) |
 | Typical use | SoC clocking, digital/ADPLL, USB, PCIe | RF, SerDes, jitter-critical clocking |
 
-The lever tying it together is **$K_{vco}$**. A high $K_{vco}$ (ring) buys a wide tuning range but couples supply noise straight into frequency: jitter from supply ripple scales as $\propto K_{vco}\,\delta V_{supply}$, so a ring is doubly noisy (its own thermal noise *and* its supply sensitivity). A low $K_{vco}$ (LC) is quiet but covers little range. The standard escape is **coarse switched-capacitor band selection** (a digital word picks the tank/delay band) plus a **fine varactor** with deliberately low $K_{vco}$ near the target — wide range and low sensitivity at once. Modern SoCs increasingly go **all-digital (ADPLL/DCO)**: a time-to-digital converter replaces the PFD/charge pump and a digitally controlled oscillator replaces the analog VCO, trading some quantisation noise for full digital portability. The physics of the delay cell, varactor, and supply sensitivity live in [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md).
+The lever tying it together is **$K_{vco}$**. A high $K_{vco}$ (ring) buys a wide tuning range but couples supply noise straight into frequency: jitter from supply ripple scales as $\propto K_{vco}\,\delta V_{supply}$, so a ring is doubly noisy (its own thermal noise *and* its supply sensitivity). A low $K_{vco}$ (LC) is quiet but covers little range. The standard escape is **coarse switched-capacitor band selection** (a digital word picks the tank/delay band) plus a **fine varactor** with deliberately low $K_{vco}$ near the target — wide range and low sensitivity at once. Modern SoCs increasingly go **all-digital (ADPLL/DCO)**: a time-to-digital converter replaces the PFD/charge pump and a digitally controlled oscillator replaces the analog VCO, trading some quantisation noise for full digital portability. The physics of the delay cell, varactor, and supply sensitivity live in [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md).
 
 ---
 
@@ -291,7 +294,7 @@ Because a mesh trades power for OCV immunity, the highest-performance parts use 
 
 ### 7.3 On-chip variation: why even a balanced tree has skew, and CPPR
 
-A geometrically perfect H-tree still shows *runtime* skew, because the buffers along two branches are different physical devices seeing different local process, IR-drop voltage, and temperature — the "same" 20 ps buffer is 18 ps here and 22 ps there. STA models this by **derating** the launch and capture clock paths in opposite directions (OCV/AOCV/POCV) to bound the worst case. The subtlety unique to clocking: the *common* segment shared by launch and capture before they diverge gets derated in opposite directions even though it is one physical set of cells — impossible, and therefore **false pessimism**. **Clock-reconvergence pessimism removal (CRPR/CPPR)** credits that common path back, recovering 50–200 ps; it is mandatory in modern flows (without it a large fraction of paths show phantom violations). This is *why* a mesh — which minimises the divergent, non-common clock length — is intrinsically less OCV-sensitive. The derating and CRPR mechanics live in [STA](../06_Signoff/01_STA.md) §6–§7; the statistical-transistor model behind them is in [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) §9.
+A geometrically perfect H-tree still shows *runtime* skew, because the buffers along two branches are different physical devices seeing different local process, IR-drop voltage, and temperature — the "same" 20 ps buffer is 18 ps here and 22 ps there. STA models this by **derating** the launch and capture clock paths in opposite directions (OCV/AOCV/POCV) to bound the worst case. The subtlety unique to clocking: the *common* segment shared by launch and capture before they diverge gets derated in opposite directions even though it is one physical set of cells — impossible, and therefore **false pessimism**. **Clock-reconvergence pessimism removal (CRPR/CPPR)** credits that common path back, recovering 50–200 ps; it is mandatory in modern flows (without it a large fraction of paths show phantom violations). This is *why* a mesh — which minimises the divergent, non-common clock length — is intrinsically less OCV-sensitive. The derating and CRPR mechanics live in [STA](../06_Signoff/01_STA.md) §6–§7; the statistical-transistor model behind them is in [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) §9.
 
 ### 7.4 Why the clock network dominates the power budget
 
@@ -299,15 +302,15 @@ The clock is the one net guaranteed to switch, at the highest frequency, with th
 
 $$P_{clk}=\alpha\,C_{clk}\,V_{DD}^2\,f$$
 
-and for the clock **$\alpha=1$** (it toggles every cycle by definition — nothing else does), $f$ is the maximum in its domain, and $C_{clk}$ — every clock buffer, every metre of balanced route, every flip-flop's clock-pin load — is the largest single capacitance on the die. The product routinely makes the clock network itself **20–35% of dynamic power** — a mesh sits at the top of that range — rising to **35–50%** once the clock inverters inside every flip-flop are counted ([Clock Tree Synthesis §11](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md)). Two consequences: (1) the first-order low-power lever is **clock gating** — kill $\alpha$ on idle subtrees, ideally near the root so a whole branch stops toggling (see [Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) §2); (2) topology is a *power* decision as much as a skew decision, which is the real tension behind tree-vs-mesh.
+and for the clock **$\alpha=1$** (it toggles every cycle by definition — nothing else does), $f$ is the maximum in its domain, and $C_{clk}$ — every clock buffer, every metre of balanced route, every flip-flop's clock-pin load — is the largest single capacitance on the die. The product routinely makes the clock network itself **20–35% of dynamic power** — a mesh sits at the top of that range — rising to **35–50%** once the clock inverters inside every flip-flop are counted ([Clock Tree Synthesis §11](../05_Backend_Physical_Design/05_Clock_Tree_Synthesis.md)). Two consequences: (1) the first-order low-power lever is **clock gating** — kill $\alpha$ on idle subtrees, ideally near the root so a whole branch stops toggling (see [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) §2); (2) topology is a *power* decision as much as a skew decision, which is the real tension behind tree-vs-mesh.
 
 ### 7.5 The CTS objective
 
-Clock-tree synthesis is the physical step that, given placed flip-flops, builds the buffered network to hit a **skew target** and **insertion-delay / transition targets** at **minimum power and area**, then hands STA a network it can sign off with OCV/CRPR. Its objective function is exactly the three quantities this section derived — skew (correctness), insertion delay and transition (signoff), power/area (cost). The algorithmic detail (deferred-merge embedding, buffer sizing, useful-skew scheduling) belongs to [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md) §4; what STA *assumes* about the result is in [STA](../06_Signoff/01_STA.md) §11.
+Clock-tree synthesis is the physical step that, given placed flip-flops, builds the buffered network to hit a **skew target** and **insertion-delay / transition targets** at **minimum power and area**, then hands STA a network it can sign off with OCV/CRPR. Its objective function is exactly the three quantities this section derived — skew (correctness), insertion delay and transition (signoff), power/area (cost). The algorithmic detail (deferred-merge embedding, buffer sizing, useful-skew scheduling) belongs to [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) §4; what STA *assumes* about the result is in [STA](../06_Signoff/01_STA.md) §11.
 
 ---
 
-## 8. Numbers to memorize
+## 8. Estimates and design rules
 
 | Quantity | Typical | Range | Why / section |
 |---|---|---|---|
@@ -344,11 +347,21 @@ Clock-tree synthesis is the physical step that, given placed flip-flops, builds 
 
 ---
 
+## Design check
+
+Check lock qualification, jitter, duty cycle and distribution variation against the receiving paths. Measure the relevant edge relationship under load.
+
+**Read next**
+
+- [Async Design and CDC](06_Async_Design_and_CDC.md) (many PLLs → many domains → crossing between them)
+- [STA](../06_Signoff/01_STA.md) (how the clock network is *timed*: skew in setup/hold, OCV/CRPR, gating checks)
+- [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) §4 (clock-tree synthesis, the physical build)
+
 ## Cross-references
 
-- **Down the stack (what this is built from):** [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the current-starved inverter delay cell and varactor behind the VCO/VCDL, the FO4 unit, dynamic power $\alpha C V_{DD}^2 f$ of §7.4, and the statistical-transistor model of §9 that becomes OCV); [Clock_Division_and_Switching](04_Clock_Division_and_Switching.md) (the $\div N$/$\div M$ dividers in the loop, dual-modulus prescalers for fractional-N of §1.4, and glitch-free clock MUXing for DVFS).
-- **Up the stack (what builds on it):** [Async_Design_and_CDC](06_Async_Design_and_CDC.md) (multiple PLLs mean multiple clock domains, so every domain boundary needs synchronisers/metastability handling); [STA](../06_Signoff/01_STA.md) (how the clock network is *timed*: skew in the setup/hold derivation §3, OCV/AOCV/POCV §7, CRPR/CPPR §6, CTS assumptions §11, clock-gating checks §15); [Physical_Design](../05_Backend_Physical_Design/01_Physical_Design.md) §4 (the CTS build — DME, buffering, skew balancing); [Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) §2–§3 (clock gating to cut the clock's power share, and per-PLL DVFS retune).
-- **Adjacent / constraints:** [Constraints_SDC](../04_Synthesis/02_Constraints_SDC.md) (`create_clock`, jitter and skew declared as clock *uncertainty*, and generated clocks for divided/PLL outputs).
+- **Down the stack (what this is built from):** [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the current-starved inverter delay cell and varactor behind the VCO/VCDL, the FO4 unit, dynamic power $\alpha C V_{DD}^2 f$ of §7.4, and the statistical-transistor model of §9 that becomes OCV); [Clock Division and Switching](04_Clock_Division_and_Switching.md) (the $\div N$/$\div M$ dividers in the loop, dual-modulus prescalers for fractional-N of §1.4, and glitch-free clock MUXing for DVFS).
+- **Up the stack (what builds on it):** [Async Design and CDC](06_Async_Design_and_CDC.md) (multiple PLLs mean multiple clock domains, so every domain boundary needs synchronisers/metastability handling); [STA](../06_Signoff/01_STA.md) (how the clock network is *timed*: skew in the setup/hold derivation §3, OCV/AOCV/POCV §7, CRPR/CPPR §6, CTS assumptions §11, clock-gating checks §15); [Physical Design](../05_Backend_Physical_Design/01_Physical_Design.md) §4 (the CTS build — DME, buffering, skew balancing); [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) §2–§3 (clock gating to cut the clock's power share, and per-PLL DVFS retune).
+- **Adjacent / constraints:** [Constraints SDC](../04_Synthesis/02_Constraints_SDC.md) (`create_clock`, jitter and skew declared as clock *uncertainty*, and generated clocks for divided/PLL outputs).
 
 ---
 

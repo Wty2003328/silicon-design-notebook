@@ -1,0 +1,60 @@
+{
+  "signal": [
+    {
+      "name": "operands A+B",
+      "wave": "34...........",
+      "data": [
+        "0+0",
+        "15+1"
+      ]
+    },
+    {},
+    {
+      "name": "c1",
+      "wave": "0..1........."
+    },
+    {
+      "name": "c2",
+      "wave": "0....1......."
+    },
+    {
+      "name": "c3",
+      "wave": "0......1....."
+    },
+    {
+      "name": "c4 = cout",
+      "wave": "0........1..."
+    },
+    {},
+    {
+      "name": "s0",
+      "wave": "0............"
+    },
+    {
+      "name": "s1",
+      "wave": "0.1.0........",
+      "node": "..a.b"
+    },
+    {
+      "name": "s2",
+      "wave": "0.1...0......",
+      "node": "..c..d"
+    },
+    {
+      "name": "s3",
+      "wave": "0.1.....0....",
+      "node": "..e...f"
+    }
+  ],
+  "edge": [
+    "a<->b 40 ps",
+    "c<->d 80 ps",
+    "e<->f 120 ps"
+  ],
+  "head": {
+    "text": "4-bit ripple carry, 0000+0000 to 1111+0001: carry stage 40 ps, XOR 25 ps"
+  },
+  "foot": {
+    "text": "one character = 20 ps; s1, s2, s3 each rise and fall and end where they started"
+  }
+}

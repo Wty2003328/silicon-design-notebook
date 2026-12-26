@@ -1,8 +1,10 @@
 # CPU Serving Runtime, Scheduler, and State Implementation Blueprint
 
-> **Abbreviation key:** central processing unit (CPU); artificial intelligence (AI); key-value (KV) cache; large language model (LLM); service-level objective (SLO); time to first token (TTFT); time per output token (TPOT); non-uniform memory access (NUMA); remote procedure call (RPC); graphics processing unit (GPU); neural processing unit (NPU).
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-## 0. Purpose and design ideology
+**A request is cancelled while a worker still reads its cached state. When may the allocator reuse that memory?**
+
+## 0. Design goals and constraints
 
 This chapter specifies the stateful service around CPU-only or CPU-coordinated inference. The design ideology is **admit only work whose state and service can be owned, then make every transition explicit**. Raw throughput is secondary to goodput: completed, correct requests satisfying latency and isolation objectives.
 
@@ -144,5 +146,25 @@ Trace request, scheduler epoch, batch, plan, task, KV block, device submission, 
 ← [CPU AI Software Stack](04_CPU_AI_Software_Stack_Implementation_Blueprint.md) · next → [CPU AI Stack Verification, Operations, and Deployment](06_CPU_AI_Stack_Verification_Operations_and_Deployment_Blueprint.md)
 
 ---
+
+## Design check
+
+Stop new work and wait for every outstanding reader to retire or acknowledge cancellation. Test rapid reuse with a generation tag and a delayed completion.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| CPU | central processing unit |
+| GPU | graphics processing unit |
+| KV cache | key-value cache |
+| LLM | large language model |
+| NPU | neural processing unit |
+| NUMA | non-uniform memory access |
+| RPC | remote procedure call |
+| SLO | service-level objective |
+| TPOT | time per output token |
+| TTFT | time to first token |
 
 ⬅ prev [CPU Artificial-Intelligence Software-Stack Implementation Blueprint](04_CPU_AI_Software_Stack_Implementation_Blueprint.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md) · next ➡ [CPU AI-Stack Verification, Operations, and Deployment Blueprint](06_CPU_AI_Stack_Verification_Operations_and_Deployment_Blueprint.md)

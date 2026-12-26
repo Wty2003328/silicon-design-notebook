@@ -1,5 +1,9 @@
 # CPU Integration, Verification, and Bring-up Blueprint
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**Your core diverges from a reference after 10,000 instructions. Where do you start?**
+
 *This blueprint is the repeatable path from independently verified blocks to a booting, characterized, first-silicon CPU; the diagram below is that path, and each stage gates the next.*
 
 ```mermaid
@@ -13,8 +17,6 @@ flowchart TD
     PHY --> SI["first-silicon gated bring-up"]
     SI -. "first divergence and counters" .-> INT
 ```
-
-> **Abbreviation key:** central processing unit (CPU); instruction set architecture (ISA); instructions per cycle (IPC); field-programmable gate array (FPGA); power, performance, and area (PPA); error-correcting code (ECC).
 
 ## 0. From correct blocks to a usable CPU
 
@@ -180,5 +182,20 @@ A CPU subsystem is implementation-ready when:
 ← [Memory Blueprint](02_Memory_Translation_and_Coherence_Implementation_Blueprint.md) · [CPU Blueprint Index](00_Index.md)
 
 ---
+
+## Design check
+
+Find the first different committed instruction. Compare PC, encoding, destination data, memory effect and exception before examining speculative internal signals.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CPU | central processing unit |
+| ECC | error-correcting code |
+| FPGA | field-programmable gate array |
+| IPC | instructions per cycle |
+| ISA | instruction set architecture |
+| PPA | power, performance, and area |
 
 ⬅ prev [CPU Memory, Translation, and Coherence Implementation Blueprint](02_Memory_Translation_and_Coherence_Implementation_Blueprint.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md)

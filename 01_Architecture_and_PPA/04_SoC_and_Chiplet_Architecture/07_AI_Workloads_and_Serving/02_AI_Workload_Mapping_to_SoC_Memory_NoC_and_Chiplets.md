@@ -1,9 +1,10 @@
 # Artificial Intelligence Workload Mapping to SoC, Memory, NoC, and Chiplets
 
-> **First-time-reader orientation:** an artificial intelligence (AI) operator's arithmetic tells only part of its hardware demand. Its *traffic signature*—which tensor is read, reused, reduced, routed, or retained—determines memory hierarchy, network topology, synchronization, and chiplet boundaries. This chapter maps common AI work to those shared structures.
->
-> **Abbreviation key:** central processing unit (CPU); Compute Express Link (CXL); dynamic random-access memory (DRAM); general matrix multiplication (GEMM); general matrix-vector multiplication (GEMV); graphics processing unit (GPU); high-bandwidth memory (HBM); input/output (I/O); input/output memory-management unit (IOMMU); mixture of experts (MoE); neural processing unit (NPU); network interface controller (NIC); network on chip (NoC); quality of service (QoS); register file (RF); remote direct memory access (RDMA); static random-access memory (SRAM); translation lookaside buffer (TLB); Universal Chiplet Interconnect Express (UCIe). Arithmetic intensity is written $I_j$ in equations to avoid overloading “AI.”
->
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**A tensor crosses two dies twice. What traffic belongs in the link budget?**
+
+an artificial intelligence (AI) operator's arithmetic tells only part of its hardware demand. Its *traffic signature*—which tensor is read, reused, reduced, routed, or retained—determines memory hierarchy, network topology, synchronization, and chiplet boundaries. This chapter maps common AI work to those shared structures.
 > **Prerequisites and ownership:** [end-to-end AI serving](01_End_to_End_AI_Serving_on_SoCs_and_Chiplets.md) defines the request stages. This chapter owns the full-chip memory, NoC, I/O, and chiplet placement consequences; device-local CPU, GPU, and NPU execution remains in their respective architecture books.
 
 ---
@@ -352,6 +353,34 @@ Counters require a declared aggregation window and granularity. Per-link peaks c
 10. **Sweep designs:** topology, memory, partition, batching, precision, and placement with uncertainty bounds.
 
 ---
+
+## Design check
+
+Count each transfer at its actual representation size and direction, including partial tiles and metadata. Compare the busiest direction against effective payload capacity.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CPU | central processing unit |
+| CXL | Compute Express Link |
+| DRAM | dynamic random-access memory |
+| GEMM | general matrix multiplication |
+| GEMV | general matrix-vector multiplication |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| I/O | input/output |
+| IOMMU | input/output memory-management unit |
+| MoE | mixture of experts |
+| NIC | network interface controller |
+| NoC | network on chip |
+| NPU | neural processing unit |
+| QoS | quality of service |
+| RDMA | remote direct memory access |
+| RF | register file |
+| SRAM | static random-access memory |
+| TLB | translation lookaside buffer |
+| UCIe | Universal Chiplet Interconnect Express . Arithmetic intensity is written $I_j$ in equations to avoid overloading “AI.” |
 
 ## Cross-references
 

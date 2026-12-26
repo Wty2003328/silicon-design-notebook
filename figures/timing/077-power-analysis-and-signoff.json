@@ -1,0 +1,45 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p.........."
+    },
+    {
+      "name": "scan_enable",
+      "wave": "1.......0..",
+      "node": "........a.."
+    },
+    {
+      "name": "scan_in",
+      "wave": "x=.=.=.=.x.",
+      "data": [
+        "b0",
+        "b1",
+        "b2",
+        "b3"
+      ]
+    },
+    {
+      "name": "launch_capture",
+      "wave": "0........1.",
+      "node": ".........b."
+    },
+    {
+      "name": "I_VDD envelope",
+      "wave": "x3.3.3.3.5.",
+      "data": [
+        "shift",
+        "shift",
+        "shift",
+        "shift",
+        "peak"
+      ]
+    }
+  ],
+  "edge": [
+    "a-|b mode switch"
+  ],
+  "head": {
+    "text": "shift: thousands of moderate cycles at a slow clock. capture: one at-speed edge at 2-3x functional activity."
+  }
+}

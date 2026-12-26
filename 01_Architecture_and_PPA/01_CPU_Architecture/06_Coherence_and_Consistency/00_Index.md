@@ -1,7 +1,6 @@
 # Central Processing Unit (CPU) Architecture › Coherence and Consistency
 
-> **Abbreviation key — skim now and return as needed:** system on chip (SoC); Advanced eXtensible Interface (AXI); Advanced Microcontroller Bus Architecture (AMBA); AXI Coherency Extensions (ACE); Coherent Hub Interface (CHI);
-> Modified, Exclusive, Shared, Invalid (MESI); atomic memory operation (AMO); compare-and-swap (CAS); load-reserved/store-conditional (LR/SC); hardware transactional memory (HTM).
+[Architecture](../../00_Index.md) · [First chapter](01_Cache_Coherence.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Define what values CPU cores may observe when private caches and speculative pipelines access shared memory.
 
@@ -32,3 +31,18 @@
 ---
 
 [CPU Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ACE | AXI Coherency Extensions |
+| AMBA | Advanced Microcontroller Bus Architecture |
+| AMO | atomic memory operation |
+| AXI | Advanced eXtensible Interface |
+| CAS | compare-and-swap |
+| CHI | Coherent Hub Interface |
+| HTM | hardware transactional memory |
+| LR/SC | load-reserved/store-conditional |
+| MESI | Modified, Exclusive, Shared, Invalid |
+| SoC | system on chip |

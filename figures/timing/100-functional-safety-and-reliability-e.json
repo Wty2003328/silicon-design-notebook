@@ -1,0 +1,37 @@
+{
+  "signal": [
+    {
+      "name": "fault present",
+      "wave": "0..1........",
+      "node": "...a........"
+    },
+    {
+      "name": "diagnostic tick",
+      "wave": "0.10.10.10.1",
+      "node": "............"
+    },
+    {
+      "name": "error flag",
+      "wave": "0....1......",
+      "node": ".....c......"
+    },
+    {
+      "name": "safe state",
+      "wave": "0......1....",
+      "node": ".......d...."
+    },
+    {
+      "name": "hazard if idle",
+      "wave": "0..........1",
+      "node": "...........e"
+    }
+  ],
+  "edge": [
+    "a~>c FDTI",
+    "c~>d FRTI",
+    "a~>e FTTI"
+  ],
+  "head": {
+    "text": "FTTI budget: the fault lands just after a diagnostic tick, so detection costs a full test interval"
+  }
+}

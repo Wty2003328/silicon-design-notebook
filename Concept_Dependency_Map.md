@@ -1,5 +1,7 @@
 # Concept Dependency Map — what every idea in this notebook requires first
 
+[Course](Start_Here_Learning_Path.md) · [Index](Index.md) · [Methods and worked cases](Tool_Theory.md)
+
 > **Prerequisites:** none. This page is a lookup tool, not a lesson.
 > **Use it when:** you open a page and it assumes something you do not know, or you want to check that a reading order is actually legal.
 > **Companions:** [Start Here — Learning Path](Start_Here_Learning_Path.md) (the ordered curriculum), [Glossary](Glossary.md) (what a term means), [Chip Design Flow Overview](Chip_Design_Flow_Overview.md) (the flow the concepts live in).

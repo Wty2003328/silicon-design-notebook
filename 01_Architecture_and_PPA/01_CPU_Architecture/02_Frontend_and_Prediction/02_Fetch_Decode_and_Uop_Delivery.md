@@ -1,16 +1,16 @@
 # Fetch, Decode, and Micro-Operation (µop) Delivery — Keeping a Wide Backend Fed
 
-> **First-time reader orientation:** Fetching obtains instruction bytes; decoding turns those bytes into internal actions called micro-operations. A wide backend can only execute quickly if the frontend supplies enough correct µops every cycle. This chapter follows bytes through address translation, instruction cache, alignment, decoding, buffering, and redirect rather than assuming “four-wide” means four useful operations always arrive.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); instruction set architecture (ISA); reduced instruction set computer (RISC); translation lookaside buffer (TLB); level-one cache (L1);
-> fetch target queue (FTQ); program counter (PC); gigabyte (GB); gigahertz (GHz).
+**A four-wide decoder receives six instructions every other cycle. What limits sustained delivery?**
 
-> **Prerequisites:** [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (pipeline and hazards), [Branch Prediction](01_Branch_Prediction_Deep_Dive.md) (next-PC prediction), and [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (cache access and miss tracking).
-> **Hands off to:** [Out-of-Order Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) at rename/allocation and [Retirement, Recovery, and Precise State](../03_Out_of_Order_Backend/03_Retirement_Recovery_and_Precise_State.md) for redirect/recovery semantics.
+Fetching obtains instruction bytes; decoding turns those bytes into internal actions called micro-operations. A wide backend can only execute quickly if the frontend supplies enough correct µops every cycle. This chapter follows bytes through address translation, instruction cache, alignment, decoding, buffering, and redirect rather than assuming “four-wide” means four useful operations always arrive.
+
+> **Prerequisites** · [CPU Architecture](../01_Core_Foundations/01_CPU_Architecture.md) (pipeline and hazards), [Branch Prediction](01_Branch_Prediction_Deep_Dive.md) (next-PC prediction), and [Cache Microarchitecture](../04_Cache_Hierarchy/01_Cache_Microarchitecture.md) (cache access and miss tracking).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A $W$-wide backend cannot retire $W$ operations per cycle unless the frontend delivers a sustained stream at least that wide. Peak decode width is only one link in a serial supply chain: predict a PC, translate it, fetch bytes, align variable-length instructions, decode them, form µops, and buffer them across bubbles and redirects.
 
@@ -251,7 +251,7 @@ At minimum count:
 
 Attribute a cycle to the oldest blocking cause to avoid double-counting. Preserve histograms: average redirect latency hides rare instruction page walks that dominate tails.
 
-## 11. Numbers to remember
+## 11. Estimates and design rules
 
 - Fetch byte demand is decode width × average instruction length ÷ useful-byte efficiency.
 - Peak decode width is not sustained useful-µop delivery.
@@ -285,6 +285,29 @@ $$
 $$
 
 inside the core, explaining why prediction accuracy is an energy feature as well as performance.
+
+## Design check
+
+The input averages three instructions per cycle. A queue can smooth the bursts, but a wider decoder alone cannot raise that average.
+
+**Read next**
+
+- [Out-of-Order Execution](../03_Out_of_Order_Backend/01_OoO_Execution.md) at rename/allocation
+- [Retirement, Recovery, and Precise State](../03_Out_of_Order_Backend/03_Retirement_Recovery_and_Precise_State.md) for redirect/recovery semantics
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CPU | central processing unit |
+| FTQ | fetch target queue |
+| GB | gigabyte |
+| GHz | gigahertz |
+| ISA | instruction set architecture |
+| L1 | level-one cache |
+| PC | program counter |
+| RISC | reduced instruction set computer |
+| TLB | translation lookaside buffer |
 
 ## Cross-references
 

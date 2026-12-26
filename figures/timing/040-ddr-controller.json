@@ -1,0 +1,27 @@
+{
+  "signal": [
+    {
+      "name": "CK",
+      "wave": "p..........."
+    },
+    {
+      "name": "CMD",
+      "wave": "x3..4.....5x",
+      "data": [
+        "ACT",
+        "READ",
+        "PRE"
+      ]
+    },
+    {
+      "name": "DQ",
+      "wave": "x.......3..x",
+      "data": [
+        "read burst"
+      ]
+    }
+  ],
+  "head": {
+    "text": "Qualitative row read: ACT → tRCD → READ → CL → DQ burst → PRE"
+  }
+}

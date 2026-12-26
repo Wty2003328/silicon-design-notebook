@@ -1,16 +1,17 @@
 # Flow Control and FIFOs — Valid/Ready, Skid Buffers, and Queues
 
-> **Stage:** 03 · Frontend RTL (register-transfer level). The *elastic* discipline that lets two blocks exchange data without agreeing on a fixed cycle-by-cycle schedule — the handshake, the buffers that pipeline it, and the queues that decouple rate. This is the RTL that *implements* the flow-control primitive the protocol pages assume.
-> **Prerequisites:** [RTL_Design_Patterns](14_RTL_Design_Patterns.md) (FSM and datapath patterns this composes), [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the flip-flop, register, counter, and memory array these queues are built from).
-> **Hands off to:** [Async_Design_and_CDC](06_Async_Design_and_CDC.md) (the *two-clock* FIFO — Gray pointers and synchronizers live there), [AHB_AXI_APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) (the same valid/ready handshake raised to a five-channel bus protocol).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A holds the output while the receiver stalls and B arrives. Where can B go without a backward combinational path?**
+
+> **Scope** · Single-clock ready/valid links. Section 4 introduces the separate checks needed for asynchronous FIFOs.
+> **Prerequisites** · [RTL Design Patterns](14_RTL_Design_Patterns.md) (FSM and datapath patterns this composes), [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the flip-flop, register, counter, and memory array these queues are built from).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
-Two blocks that produce and consume data almost never run at the same instantaneous rate: one stalls for a cache miss, the other bursts, a pipeline hiccups. If they were wired together with a fixed "block B reads exactly one word every cycle" contract, the first rate mismatch corrupts or drops data. The entire subject of this page is the one alternative: **decouple *whether* a transfer happens from *when* it happens.** A transfer occurs only when both sides agree in the same cycle; either side may stall the other; and buffers absorb the slack so stalling costs throughput but never correctness.
-
-Everything here is built from a single primitive — the **valid/ready handshake** (§1) — and three things you do with it:
+A producer offers A, then B. The consumer stalls while A is waiting. If the link accepts B, it must store both words. If it refuses B, the producer must hold it. This distinction between *offered* and *accepted* data determines every buffer size in this chapter.
 
 | Pressure | Structure | What it buys | Section |
 |---|---|---|---|
@@ -21,41 +22,19 @@ Everything here is built from a single primitive — the **valid/ready handshake
 | The round-trip `ready` latency over a long link is too slow | credit-based flow control | stream over a pipelined link with no per-word round trip | §5 |
 | A whole pipeline must stall coherently | valid/ready + skid buffers composed | stalls ripple one stage per cycle, no drops | §6 |
 
-Every module below is complete and compiles under `iverilog -g2012`; the skid buffer, both FIFO read styles, the credit link, and the pipeline are each simulated under random back-pressure and shown to lose no data. Synthesizable style throughout — registered outputs, no combinational feedback loops, no simulation-only constructs in the RTL.
+Use the [two-entry lab](../lab/README.md) to check the skid buffer against a queue. For the other examples, the checks below describe expected behavior and stimulus.
 
 ---
 
 ## 1. The valid/ready handshake
 
-**Plainly: a transfer happens on exactly the cycles where `valid` AND `ready` are both high on the same clock edge.** `valid` is driven by the sender ("I have a word for you"); `ready` is driven by the receiver ("I can take a word"). Neither alone moves data — the transfer predicate is their conjunction, sampled synchronously:
+Sample the interface just before the rising edge. Count a transfer if and only if `valid && ready`. During a stall, the source holds its offer. The receiver can withhold readiness. Eventual delivery requires that it eventually accept.
 
-$$
-\text{transfer on edge } k \iff \text{valid}_k \wedge \text{ready}_k .
-$$
+![A transfers once, B waits through two stalls and transfers once.](../figures/timing/offer.svg)
 
-Two facts are privately owned — only the sender knows it has data, only the receiver knows it has room — so flow control needs two wires, one driven by each party. That is the whole mechanism, and it is the same primitive AXI, AXI-Stream, and most on-chip streaming interfaces raise to a full protocol ([AHB_AXI_APB §2](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md)).
+**Progress and timing are separate checks.** A sender that waits for readiness and a receiver that waits for an offer can deadlock, even if both use registers. A separate timing hazard arises when combinational dependencies close a loop. For a local elastic link a one-way combinational path can be useful if it is acyclic and timed. AXI interfaces additionally prohibit combinational input-to-output paths. See [ready/valid design rules](https://fpgacpu.ca/fpga/handshake.html).
 
-**The two-sided contract** — three rules that make it composable:
-
-1. **Sender holds until accepted.** Once `valid` is asserted, the sender must keep `valid` high and hold `data` *unchanged* until a cycle where `ready` is also high. Dropping or mutating an offered word is the classic data-loss bug.
-2. **Receiver may stall freely.** `ready` can deassert at any time; a deasserted `ready` while `valid` is high is *back-pressure*, and the sender simply waits. No word is lost because rule 1 keeps it on the wires.
-3. **For full throughput, `valid` must not depend combinationally on `ready` (and vice-versa).** If the sender only raises `valid` after seeing `ready`, and the receiver only raises `ready` after seeing `valid`, neither ever starts — a **combinational deadlock**. Even short of deadlock, a `valid`-from-`ready` path forms a long cross-block combinational loop that destroys timing. Both outputs must be *registered* functions of local state.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant P as Producer (drives valid, data)
-    participant C as Consumer (drives ready)
-    Note over P,C: transfer iff valid AND ready on the same edge
-    P->>C: valid=1, data=D0
-    C-->>P: ready=1  =>  D0 transfers this edge
-    P->>C: valid=1, data=D1
-    C-->>P: ready=0  (back-pressure) => P HOLDS valid and D1
-    Note over P,C: sender must not drop valid or change data while stalled
-    C-->>P: ready=1  =>  D1 transfers, then D2 offered
-```
-
-The complete producer and consumer below obey all three rules. The producer's `valid` is a register that never looks at `ready` within the cycle; it loads its next word only *after* the current one is accepted, so an offered word is held stable across any number of stall cycles. The consumer's `ready` is a registered throttle (here a 1-in-2 toggle standing in for real downstream back-pressure), never a combinational function of `valid`.
+The producer below loads another word when empty or when its current word transfers. The receiver toggles readiness to force a stall every other cycle. Check the accepted sequence, ignoring the idle edges.
 
 ```systemverilog
 // ---------------------------------------------------------------------------
@@ -122,34 +101,17 @@ module vr_consumer #(
 endmodule
 ```
 
-Wiring the two together and checking the received stream: a self-checking testbench confirms the consumer receives `0,1,2,...` **in order with no gaps** under the 1-in-2 back-pressure — the held-until-accepted rule is what prevents the dropped word each time `ready` is low.
-
-**The deadlock/back-pressure bug to memorize.** The single most common flow-control failure is a `ready` that is combinationally `valid & (space available)` *and* a `valid` that is combinationally `ready & (data available)`. Each waits for the other; nothing ever transfers, and it often passes a lazy directed test (where one side is hard-tied high) only to hang in integration. The fix is rule 3: at least one direction must be broken by a register. When registering `ready` then *also* costs you throughput, you have arrived at the skid buffer.
-
----
+**Test the boundary.** Hold the receiver stalled for three edges. Check that the producer presents an unchanged word throughout the stall. On release count that word exactly once.
 
 ## 2. Skid buffer / register slice
 
-**Plainly: a skid buffer is a 2-entry elastic buffer that lets you register the `ready` back-pressure signal without dropping throughput.** You need it because a combinational `ready` path threaded across a large block fails timing, but the obvious fix — a single pipeline register on the stream — bubbles every other cycle under back-pressure. The skid buffer's *second* slot catches the one word that would otherwise be lost in the cycle the output stalls, so it registers both directions and still sustains one transfer per cycle.
+A one-slot stage that accepts only when empty alternates accept and emit, even with a continuously ready consumer. It is safe at half rate. A one-slot elastic stage using `s_ready = !full || m_ready` can replace a departing word immediately, but extends the backward combinational path.
 
-**Why one register is not enough.** Put a single register between producer and consumer and register `ready` as "accept only when my slot is empty." Now in any cycle the slot holds a word, it must refuse new input; it accepts on one cycle and emits on the next, so under sustained flow it transfers **at most one word every two cycles — 50% throughput**, even with the consumer always ready. The lost cycle is the one where a new word arrives at the same instant the held word departs: a single slot cannot both emit and accept, so the arriving word is dropped and must be re-offered next cycle.
+To cut that path while sustaining one beat per cycle in steady flow, give the stage a second slot. When the output stalls with A present, store the newly accepted B in the spill slot. When A departs, B advances. This implementation refuses a simultaneous refill on the first drain from full.
 
-**The repair is a second slot.** Keep an output register (what the downstream sees) *and* a "skid" register that catches exactly the word arriving during a stalled, full output. Back-pressure to the upstream is `s_ready = ~skid_valid` — a pure register bit, no combinational path from `m_ready`. When the output drains, the skid word slides into it; the buffer is momentarily 2-deep, which is what covers the emit-and-accept-same-cycle case that defeated the single register.
+![The output and spill slots across a stall, drain and replacement](../figures/timing/buffer.svg)
 
-```mermaid
-stateDiagram-v2
-    [*] --> EMPTY
-    EMPTY --> ONE: accept in (s_beat)
-    ONE --> EMPTY: out taken, no new in
-    ONE --> ONE: out taken and new in (flow-through)
-    ONE --> FULL: new in while output stalled
-    FULL --> ONE: output taken (skid slides to output)
-    note right of FULL
-      s_ready = 0 here (skid occupied),
-      so upstream is back-pressured;
-      no word can be dropped
-    end note
-```
+[Run the reference check](../lab/README.md) or inspect the implementation below.
 
 ```systemverilog
 // ---------------------------------------------------------------------------
@@ -157,8 +119,8 @@ stateDiagram-v2
 // (m_valid/m_data) and the back-pressure (s_ready), so no combinational path
 // runs from m_ready to s_ready across the block -- yet it still sustains one
 // transfer per cycle. The second (skid) slot catches the word that arrives in
-// the same cycle the output stalls, which is exactly the word a single
-// register would drop.
+// the same cycle the output stalls. An empty-only one-slot design would
+// have to refuse this word.
 // ---------------------------------------------------------------------------
 module skid_buffer #(
     parameter int WIDTH = 8
@@ -251,7 +213,7 @@ module reg_slice #(
 endmodule
 ```
 
-**Simulation result.** Streaming an incrementing counter through the skid buffer under random ~50% back-pressure on *both* sides, a self-checking scoreboard confirms the output is the exact input sequence — **no loss, reorder, or duplication** — with at most 2 words in flight. Holding both sides fully asserted, the skid buffer measures **99% throughput** (the 1% is the one-cycle fill latency), against **50%** for `reg_slice` under the identical stimulus. That gap *is* the reason skid buffers exist: they are the standard way to pipeline a valid/ready stream — cut a long `ready` path, or cross a floorplan boundary — at no throughput cost. (A subtle but real lesson from bringing this up: the reset must be *deasserted cleanly*, away from the sampling edge — a testbench that releases reset on the same edge it applies stimulus manufactures a phantom first-word duplication that looks like an RTL bug but is not. Real silicon deasserts reset through a synchronizer, [06 §9](06_Async_Design_and_CDC.md).)
+**Expected throughput.** Starting empty with both ends continuously active, the first 100 active edges contain 99 output transfers. The steady rate approaches one per cycle. The empty-only design accepts on odd edges and emits on even edges.
 
 ---
 
@@ -371,7 +333,7 @@ endmodule
 - **Registered / standard read (`FWFT=0`).** `rd_data` is a register loaded from `mem[rd_ptr]` on a pop. You assert `rd_en` this cycle; the data appears **the next** cycle. This is the natural output of an inferred single-port/registered RAM and the lowest-effort timing (no combinational RAM-read on the output). The consumer must treat `rd_en` as a *request* and use the data one cycle later.
 - **First-word-fall-through (`FWFT=1`).** `rd_data` is a combinational read of `mem[rd_ptr]`, so the head word is **already present** on `rd_data` the moment `empty` falls; `rd_en` becomes an *acknowledge* ("I took the word you were already showing") rather than a request. This is exactly the valid/ready semantics of §1 — `rd_data`/`~empty` are `data`/`valid`, `rd_en` is `ready` — which is why FWFT FIFOs drop straight into a valid/ready fabric. The cost is a combinational path from the RAM through to `rd_data`.
 
-**Simulation result.** Under random `wr_en`/`rd_en` (each ~50%), both configurations preserve strict FIFO order with **no data loss**, and the `full`/`empty` flags are never simultaneously asserted (no illegal state, no over/underflow) — the registered build checked one cycle after each pop, the FWFT build checked in-cycle with the pop.
+**Check both read modes.** Queue only accepted writes. Compare the head on an accepted pop for first-word fall-through and after the registered read latency for the other mode. Exercise wrap, full and empty.
 
 ---
 
@@ -486,7 +448,7 @@ module credit_receiver #(
 endmodule
 ```
 
-**Simulation result.** With the sender's `credit_return` looped back from the receiver, a producer always offering data, and a random-draining consumer, a scoreboard confirms the received stream is `0,1,2,...` in order and — the load-bearing check — the receiver buffer occupancy **never exceeds its depth**: credits alone, with no backward per-word wire, hold the sender off. This is the flow control used inside NoCs, PCIe, and CXL link layers, where the sender and receiver are many pipeline stages apart.
+**Check credit conservation.** Include data in flight, occupied receiver slots, return credits in flight and sender credits. Their sum should equal the initial credit budget. Delay the return path and check for overflow.
 
 ---
 
@@ -585,11 +547,11 @@ module vr_pipeline #(
 endmodule
 ```
 
-**Simulation result.** A 3-stage instance under random back-pressure on both ends (each stage adding 1 to model real logic) delivers every input word exactly once, in order, with the expected `+STAGES` offset — **no loss and no reorder** as the stall ripples in and drains out. This is how real elastic pipelines are built: drop a skid buffer wherever a stage boundary crosses a timing-critical `ready` path, and the valid/ready contract guarantees the whole pipe stalls and resumes as one.
+**Check the composed pipeline.** Randomize stalls, queue each accepted word plus the stage count modulo the data width and compare on every accepted output. Drain the pipeline before checking for missing words.
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Note / driver |
 |---|---|---|
@@ -597,7 +559,7 @@ endmodule
 | Sender obligation | hold `valid`+`data` until accepted | dropping it = data loss (§1) |
 | Full-throughput rule | `valid` not combinational in `ready` | else deadlock / broken timing (§1) |
 | Skid buffer depth | 2 entries | registers `ready`, keeps 100% throughput (§2) |
-| Skid vs naive register | ~99% vs 50% throughput | measured, continuous flow (§2) |
+| Two-slot vs empty-only stage | 1 vs 0.5 beats/cycle | Sustained traffic after fill, no downstream stalls (§2) |
 | FIFO pointer width | $\lceil\log_2 \text{DEPTH}\rceil + 1$ | extra MSB = wrap bit, full vs empty (§3) |
 | FIFO `empty` | pointers equal (all bits) | reader caught writer (§3) |
 | FIFO `full` | low bits equal, wrap bit differs | writer lapped reader (§3) |
@@ -610,10 +572,19 @@ endmodule
 
 ---
 
+## Design check
+
+With an empty spill slot, accept B there. Refuse further input until A drains. B must then become the output before any younger item.
+
+**Read next**
+
+- [Async Design and CDC](06_Async_Design_and_CDC.md) (the *two-clock* FIFO — Gray pointers and synchronizers live there)
+- [AHB AXI APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) (the same valid/ready handshake raised to a five-channel bus protocol)
+
 ## Cross-references
 
-- **Down the stack (what this is built from):** [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) — the flip-flop, register, counter, and memory array every buffer and queue here instances; [RTL_Design_Patterns](14_RTL_Design_Patterns.md) — the FSM/datapath and parameterization patterns these modules compose.
-- **Up / across the stack (what builds on it):** [Async_Design_and_CDC](06_Async_Design_and_CDC.md) — the two-clock FIFO, Gray-code pointer coherency, and synchronizers (§4 defers its entire mechanism here); [AHB_AXI_APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) — the same valid/ready handshake elaborated into AXI's five independent, outstanding, back-pressured channels, and the credit-like flow control of on-chip fabrics.
+- **Down the stack (what this is built from):** [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) — the flip-flop, register, counter, and memory array every buffer and queue here instances; [RTL Design Patterns](14_RTL_Design_Patterns.md) — the FSM/datapath and parameterization patterns these modules compose.
+- **Up / across the stack (what builds on it):** [Async Design and CDC](06_Async_Design_and_CDC.md) — the two-clock FIFO, Gray-code pointer coherency, and synchronizers (§4 defers its entire mechanism here); [AHB AXI APB](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/03_Transaction_Protocols/01_AHB_AXI_APB.md) — the same valid/ready handshake elaborated into AXI's five independent, outstanding, back-pressured channels, and the credit-like flow control of on-chip fabrics.
 
 ---
 

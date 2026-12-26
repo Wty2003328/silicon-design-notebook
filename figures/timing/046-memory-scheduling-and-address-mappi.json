@@ -1,0 +1,29 @@
+{
+  "signal": [
+    {
+      "name": "CK",
+      "wave": "p..............."
+    },
+    {
+      "name": "DQ bus",
+      "wave": "x.=....x=....x.=",
+      "data": [
+        "read phase, B times 2 bursts",
+        "write drain, B bursts",
+        "read phase"
+      ]
+    },
+    {
+      "name": "driver",
+      "wave": "x.3....x4....x.3",
+      "data": [
+        "DRAM",
+        "CTRL",
+        "DRAM"
+      ]
+    }
+  ],
+  "head": {
+    "text": "watermark-drained: the same two turnarounds now amortize over a whole batch"
+  }
+}

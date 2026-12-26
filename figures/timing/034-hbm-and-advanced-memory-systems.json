@@ -1,0 +1,35 @@
+{
+  "signal": [
+    {
+      "name": "CK",
+      "wave": "p............."
+    },
+    {
+      "name": "CMD",
+      "wave": "x3..4...5....x",
+      "data": [
+        "PRE",
+        "ACT",
+        "READ"
+      ]
+    },
+    {
+      "name": "BANK_OK",
+      "wave": "01............"
+    },
+    {
+      "name": "DQ",
+      "wave": "x..........3.x",
+      "data": [
+        "read burst"
+      ]
+    },
+    {
+      "name": "RESP",
+      "wave": "0...........10"
+    }
+  ],
+  "head": {
+    "text": "Qualitative HBM row-conflict read: scheduling guards precede data and corrected response"
+  }
+}

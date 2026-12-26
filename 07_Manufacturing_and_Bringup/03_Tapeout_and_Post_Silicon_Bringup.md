@@ -1,12 +1,15 @@
 # Tape-out and Post-Silicon Bring-up — when an incomplete proof meets reality
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**The chip responds over debug but never boots. What would you test before changing firmware?**
+
 > **Stage:** 07 · Manufacturing & Bring-up — the end of the flow: GDSII (Graphic Data System II) hand-off, mask making, first silicon, and the lab work that turns a die into a validated product.
-> **Prerequisites:** all of signoff ([STA](../06_Signoff/01_STA.md), [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md), [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md), [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md)), [Fabrication_Process](01_Fabrication_Process.md), [IC_Packaging](02_IC_Packaging.md).
-> **Hands off to:** production ramp / next-spin ECO.
+> **Prerequisites** · all of signoff ([STA](../06_Signoff/01_STA.md), [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md), [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md), [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md)), [Fabrication Process](01_Fabrication_Process.md), [IC Packaging](02_IC_Packaging.md).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Every prior stage of the flow exists to earn one decision: *press the tape-out button*. Doing so commits tens of millions of dollars and two to three months of calendar time to a set of photomasks — on the strength of **signoff**, which is a *proof that the chip works*. The uncomfortable truth that governs this entire stage is that the proof is **necessarily incomplete**. Verification sampled an astronomically large state space; STA, SI, and power signoff checked the design against *models* of physics, not physics itself; and the deepest bugs hide in states no pre-silicon tool was fast enough to reach. Tape-out is therefore not "we proved it works" but "we bet the residual gap between our models and reality is small enough to be worth the mask cost."
 
@@ -21,7 +24,7 @@ Every prior stage of the flow exists to earn one decision: *press the tape-out b
 | Signoff item | Owner | Must be | Bounds the risk that… |
 |---|---|---|---|
 | Timing ([STA](../06_Signoff/01_STA.md), MCMM) | STA | clean across all corners/modes | a path is too slow/fast in some PVT corner |
-| Power ([Power_Analysis](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md)) | power | IR/EM/avg/peak within budget | the grid droops or wears out under load |
+| Power ([Power Analysis](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md)) | power | IR/EM/avg/peak within budget | the grid droops or wears out under load |
 | Physical ([DRC/LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md)) | PV | DRC/LVS/antenna clean | the layout is unmanufacturable or ≠ the netlist |
 | Function (verification) | DV | coverage closed, regression green | the logic itself is wrong |
 | Test ([DFT/ATPG](../06_Signoff/02_DFT_and_ATPG.md)) | DFT | patterns generated, coverage met | defective dies can't be screened — *or debugged* |
@@ -37,11 +40,11 @@ The conceptual point beneath the checklist: **every green check is a statement a
 
 If verification and signoff were exhaustive, first silicon would always work and this page would end at §1. They are not, and the reasons are structural, not sloppiness. Escapes arrive through three channels:
 
-1. **Coverage / state-space limits.** A design's reachable state space is exponential in its flop count; constrained-random verification (see [Verification_Planning_and_Coverage_Closure](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md)) *samples* it. If a functional-coverage model has $C$ bins and closure exercised all of them, escapes still live in the space *between* the bins — the interactions no one thought to bin. The residual-bug count falls with verification effort but has a long tail: the last bugs sit in rare corners whose discovery time grows like the coupon-collector tail $\sim C\ln C$, so there is always a horizon past which more simulation is uneconomic and you tape out with known residual risk.
+1. **Coverage / state-space limits.** A design's reachable state space is exponential in its flop count; constrained-random verification (see [Verification Planning and Coverage Closure](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md)) *samples* it. If a functional-coverage model has $C$ bins and closure exercised all of them, escapes still live in the space *between* the bins — the interactions no one thought to bin. The residual-bug count falls with verification effort but has a long tail: the last bugs sit in rare corners whose discovery time grows like the coupon-collector tail $\sim C\ln C$, so there is always a horizon past which more simulation is uneconomic and you tape out with known residual risk.
 
 2. **Un-modeled or under-modeled physics.** STA signs off against a delay model; real silicon has a specific cross-coupling, a supply droop under one pathological switching pattern, a temperature-inversion corner, or an analog non-ideality the digital abstraction flattened. These pass signoff because the *model* was optimistic, not because the design was checked and found safe. This is the class [SI](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) and [power-integrity](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md) work hardest to shrink.
 
-3. **Real-workload-only states.** Some states are reachable only after billions of cycles, or only when real software / real analog inputs / real link partners are present. Software simulation runs at $\sim10$–$10^3$ cycles/s; a bug that first appears at $10^{11}$ cycles is unreachable there. **Emulation and FPGA prototyping** (see [Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md)) exist precisely to buy $10^6\times$ more cycles and close much of this channel before tape-out — but even they miss the analog and full-system-integration corners, which is why bring-up exists.
+3. **Real-workload-only states.** Some states are reachable only after billions of cycles, or only when real software / real analog inputs / real link partners are present. Software simulation runs at $\sim10$–$10^3$ cycles/s; a bug that first appears at $10^{11}$ cycles is unreachable there. **Emulation and FPGA prototyping** (see [Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md)) exist precisely to buy $10^6\times$ more cycles and close much of this channel before tape-out — but even they miss the analog and full-system-integration corners, which is why bring-up exists.
 
 The practical model of bring-up is a **bug-discovery curve**: escapes are found at a rate that starts high (the easy, always-hit bugs surface in hours) and decays toward an asymptote. A project is shippable not when the curve hits zero — it may never — but when the discovery rate and the severity of what's still being found both fall below a bar, and the remaining escapes can be screened or documented.
 
@@ -119,7 +122,7 @@ The recurring lesson is that **observability is a pre-silicon decision that only
 
 Characterization sweeps voltage against frequency (and temperature) and plots pass/fail — a **shmoo plot**. Its value is that the *shape of the boundary* names the failure mechanism, turning a two-axis sweep into a diagnosis:
 
-- A **diagonal $V$–$f$ boundary** is a **setup / speed path**: max frequency tracks gate delay, which improves with voltage, so the pass edge follows the delay–voltage curve $f_{\max}(V)\propto \dfrac{(V-V_{\text{th}})^{\alpha}}{V}$ (with $\alpha\approx1.3$; see [Power_Reduction_Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) and [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md)). Raising $V$ buys speed.
+- A **diagonal $V$–$f$ boundary** is a **setup / speed path**: max frequency tracks gate delay, which improves with voltage, so the pass edge follows the delay–voltage curve $f_{\max}(V)\propto \dfrac{(V-V_{\text{th}})^{\alpha}}{V}$ (with $\alpha\approx1.3$; see [Power Reduction Techniques](../02_Power_and_Low_Power/04_Power_Reduction_Techniques.md) and [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md)). Raising $V$ buys speed.
 - A **vertical wall independent of $f$** is a **functional $V_{\min}$** limit — usually SRAM read/write or retention margin — where more voltage helps but more time does not.
 - A **failure region that worsens at high $V$ or low $f$** points at a **hold / min-delay** problem, since hold has no clock-period term and is aggravated by fast (high-$V$) data.
 
@@ -133,11 +136,17 @@ Once silicon is functional and characterized, the product moves to volume, where
 
 ---
 
-## 8. Numbers to memorize
+## How a tester searches a voltage boundary
+
+At fixed frequency, temperature and workload, bracket a failing and passing voltage. Bisect only after checking that passing behavior is approximately monotone. Save repeat counts and failure signatures as well as the last passing point.
+
+**Try it.** With a failure at 700 mV and a pass at 740 mV, try 720 mV. A pass narrows the bracket to 700–720 mV. A scattered pass/fail pattern calls for a shmoo sweep and repeat trials. One die cannot establish a product guardband.
+
+## 8. Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
-| Leading-node mask set | ~$10–40M | first silicon must work; sets the respin stakes |
+| Leading-node mask set | ~USD 10–40M | first silicon must work; sets the respin stakes |
 | Tape-out → first silicon | ~8–14 weeks | fab + package turnaround (the schedule hit of a respin) |
 | Metal-ECO respin | ~weeks, few masks | why spare cells and ECO-friendly floorplans exist |
 | Base-layer respin | ~months, all masks | the outcome the entire flow is built to avoid |
@@ -150,12 +159,18 @@ Once silicon is functional and characterized, the product moves to volume, where
 
 ---
 
+## Design check
+
+Check reset cause, boot straps, clock status, reset vector and first memory transaction. Compare the earliest available event with a known-good boot trace.
+
+**Read next** · production ramp / next-spin ECO.
+
 ## Cross-references
 
-- **Up the stack (what tape-out gates on):** [STA](../06_Signoff/01_STA.md), [Physical_Verification_DRC_LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md), [DFT_and_ATPG](../06_Signoff/02_DFT_and_ATPG.md), [Power_Analysis_and_Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md).
-- **The escape gap (what lets bugs through):** [Verification_Planning_and_Coverage_Closure](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md), [Gate_Level_Sim_and_Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md), [Signal_Integrity_Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md).
-- **The physics the lab measures:** [Fabrication_Process](01_Fabrication_Process.md) (variation, yield), [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the $V$–$f$ curve), [IC_Packaging](02_IC_Packaging.md) (thermal/power delivery).
-- **The flow map:** [Chip_Design_Flow_Overview](../Chip_Design_Flow_Overview.md).
+- **Up the stack (what tape-out gates on):** [STA](../06_Signoff/01_STA.md), [Physical Verification DRC LVS](../06_Signoff/03_Physical_Verification_DRC_LVS.md), [DFT and ATPG](../06_Signoff/02_DFT_and_ATPG.md), [Power Analysis and Signoff](../02_Power_and_Low_Power/06_Power_Analysis_and_Signoff.md).
+- **The escape gap (what lets bugs through):** [Verification Planning and Coverage Closure](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md), [Gate Level Sim and Emulation](../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md), [Signal Integrity Reliability](../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md).
+- **The physics the lab measures:** [Fabrication Process](01_Fabrication_Process.md) (variation, yield), [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the $V$–$f$ curve), [IC Packaging](02_IC_Packaging.md) (thermal/power delivery).
+- **The flow map:** [Chip Design Flow Overview](../Chip_Design_Flow_Overview.md).
 
 ---
 

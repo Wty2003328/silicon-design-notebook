@@ -1,8 +1,12 @@
 # Chip Power Engineering — From Product Budget to a Signed-Off Design
 
-> **Prerequisites:** [Power fundamentals](01_Power_Fundamentals.md), [block activity](02_Block_Activity_and_Power.md), [domain architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md), [signoff overview](06_Power_Analysis_and_Signoff.md). This page integrates the specialist workflows in Chapters 12–17; it does not replace a foundry-qualified signoff flow.
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
 
-## 0. Why this page exists
+**A proposed fix reduces average watts but increases wake current. What belongs in the approval record?**
+
+> **Prerequisites** · [Power fundamentals](01_Power_Fundamentals.md), [block activity](02_Block_Activity_and_Power.md), [domain architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md), [signoff overview](06_Power_Analysis_and_Signoff.md). This page integrates the specialist workflows in Chapters 12–17; it does not replace a foundry-qualified signoff flow.
+
+## 0. The design problem
 
 A low-power designer can make a clock gate work. A power engineer has to show that the *whole product* can execute its promised workloads at the promised performance, within energy, delivery, temperature and reliability limits, in every required power state. This changes the job: the first deliverable is not a gate, it is a quantified contract. The last is not the smallest reported watt number, it is traceable evidence that a legal design and its power-delivery network (PDN) meet that contract.
 
@@ -303,6 +307,10 @@ Do not memorize generic node-specific voltage-drop percentages, power-accuracy r
 | What is a signoff pass? | Required qualified scenarios and approved limits pass, or appropriate owners explicitly disposition remaining risks; a plot is insufficient |
 
 **Exercise.** Workload A's 0.9 W for 2 ms completes the same work as workload B's 1.2 W for 1.3 ms. B uses 1.56 mJ versus A's 1.8 mJ (13.33% less), but violates a hypothetical 1 W sustained limit if B actually sustains 1.2 W over the limit's defined interval. If the 1 W limit is a long-duration window and B executes rarely, the result may be acceptable; if PI or instantaneous current is the limiter, peak hardware checks remain required. Compute the break-even time of B at 1.2 W: 1.5 ms. The calculation does not determine legality.
+
+## Design check
+
+Compare energy per task, peak current, droop, wake latency and timing margin under the same workload. Name the failing limit and the experiment that would clear it.
 
 ## Cross-references
 

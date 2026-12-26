@@ -1,0 +1,49 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p........."
+    },
+    {
+      "name": "wfi_commit",
+      "wave": "010......."
+    },
+    {
+      "name": "core_halted",
+      "wave": "0.1..0....",
+      "node": ".....b...."
+    },
+    {
+      "name": "mie.MTIE",
+      "wave": "1........."
+    },
+    {
+      "name": "mip.MTIP",
+      "wave": "0...1.....",
+      "node": "....a....."
+    },
+    {
+      "name": "mstatus.MIE",
+      "wave": "0........."
+    },
+    {
+      "name": "irq_taken",
+      "wave": "0........."
+    },
+    {
+      "name": "pc",
+      "wave": "3.4...5...",
+      "data": [
+        "...",
+        "wfi",
+        "wfi + 4"
+      ]
+    }
+  ],
+  "edge": [
+    "a~>b resume on pending AND enabled, without taking the trap"
+  ],
+  "head": {
+    "text": "WFI wakes on mip AND mie; mstatus.MIE = 0 means the interrupt is never taken"
+  }
+}

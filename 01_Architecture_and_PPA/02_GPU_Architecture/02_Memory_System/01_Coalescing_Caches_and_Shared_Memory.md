@@ -1,19 +1,16 @@
 # Coalescing, Caches, and Shared Memory — Turning GPU Lane Addresses into Bandwidth
 
-> **First-time reader orientation:** Threads in one warp may request many addresses at once. Coalescing groups those lane requests into the fewest aligned memory transactions. Shared memory is fast software-managed on-chip storage, but its independent banks can conflict. The chapter separates bytes requested by software from bytes and transactions actually moved by hardware.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); graphics processing unit (GPU); instruction set architecture (ISA); memory-level parallelism (MLP); translation lookaside buffer (TLB);
-> input-output memory management unit (IOMMU); miss status holding register (MSHR); single instruction, multiple threads (SIMT); static random-access memory (SRAM); dynamic random-access memory (DRAM);
-> high-bandwidth memory (HBM); level-one cache (L1); level-two cache (L2); network on chip (NoC); quality of service (QoS);
-> direct memory access (DMA); Address Translation Services (ATS); program counter (PC); streaming multiprocessor (SM); exclusive OR (XOR);
-> gigabyte (GB); kibibyte (KiB); mebibyte (MiB).
+**How many 32-byte sectors contain 32 adjacent four-byte loads starting on a sector boundary?**
 
-> **Prerequisites:** [GPU Architecture](../01_Core_Architecture/01_GPU_Architecture.md), [SIMT Scheduling and Occupancy](../01_Core_Architecture/02_SIMT_Scheduling_and_Occupancy.md), [Cache Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md), and [HBM](02_HBM_and_Advanced_Memory_Systems.md).
-> **Hands off to:** compiler/kernel tiling, GPU simulation, and multi-GPU placement. This page owns the on-device transaction and storage path.
+Threads in one warp may request many addresses at once. Coalescing groups those lane requests into the fewest aligned memory transactions. Shared memory is fast software-managed on-chip storage, but its independent banks can conflict. The chapter separates bytes requested by software from bytes and transactions actually moved by hardware.
+
+> **Prerequisites** · [GPU Architecture](../01_Core_Architecture/01_GPU_Architecture.md), [SIMT Scheduling and Occupancy](../01_Core_Architecture/02_SIMT_Scheduling_and_Occupancy.md), [Cache Microarchitecture](../../01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md), and [HBM](02_HBM_and_Advanced_Memory_Systems.md).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A warp instruction can name one address per active lane. The memory system must merge those addresses into aligned transactions, translate them, track misses, distribute them across partitions, and return data to the right lanes. The ratio of useful bytes to moved bytes often determines GPU performance more than arithmetic count.
 
@@ -263,7 +260,6 @@ The resolution is that a GPU atomic executes where the data already is: in the s
 
 > **→ [GPU Atomics and Synchronization](03_GPU_Atomics_and_Synchronization.md)**. The scoped, relaxed consistency model those atomics execute under stays here, in §14.
 
-
 ## 10. Cache coherence and host/peer memory
 
 GPU memory may be device-private, system-coherent, or coherent only at selected levels/scopes. Host mappings and peer access add:
@@ -307,7 +303,7 @@ Use the transaction conservation laws as verification anchors:
 
 For performance diagnosis, compare adjacent event counts: lane requests → coalesced sectors → L1 misses → L2 misses → HBM transactions. The first ratio that changes unexpectedly identifies traffic amplification or lost reuse; the first queue whose full cycles rise identifies where additional memory-level parallelism stops helping.
 
-## 12. Numbers to remember
+## 12. Estimates and design rules
 
 - Coalescing efficiency is useful unique bytes divided by transferred bytes.
 - Misalignment can add a whole transaction even to contiguous access.
@@ -404,6 +400,40 @@ The GPU relaxes TSO on two axes at once. First, ordinary accesses are *relaxed*,
 Weakness and scope are bought for performance. A block-scope release compiles to L1-level ordering and touches no L2; only a system-scope operation pays the interconnect. Because ordinary accesses carry no implied order, the memory system may keep far more requests in flight — the outstanding-demand budget $N_{out}\gtrsim BW\cdot L/Q$ of §5 stays full precisely because relaxed loads need not wait for older stores to become globally visible. The price is reasoning: an under-scoped release is a real bug that passes almost every test, because the illegal reordering is rare and timing-dependent (§14.3).
 
 The stronger, simpler choice wins in two regimes. If a handoff is provably confined to one block, block scope is *both* the cheapest and the correct answer — widening it only adds fence cost. If a handoff crosses blocks but stays on one device, device scope is the safe default, and only genuine cross-GPU or GPU↔CPU handoffs justify the expensive system scope. Reflexively using system scope everywhere is always correct and simply discards the fence-cost and MLP advantage the model exists to provide; the discipline is to name the smallest scope that covers every participant — no smaller, no larger.
+
+## Design check
+
+The 128-byte span covers four sectors. Shift the starting address by four bytes and it touches five. Actual transactions also depend on cache and request grouping.
+
+**Read next** · compiler/kernel tiling, GPU simulation, and multi-GPU placement. This page owns the on-device transaction and storage path.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ATS | Address Translation Services |
+| CPU | central processing unit |
+| DMA | direct memory access |
+| DRAM | dynamic random-access memory |
+| GB | gigabyte |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| IOMMU | input-output memory management unit |
+| ISA | instruction set architecture |
+| KiB | kibibyte |
+| L1 | level-one cache |
+| L2 | level-two cache |
+| MiB | mebibyte |
+| MLP | memory-level parallelism |
+| MSHR | miss status holding register |
+| NoC | network on chip |
+| PC | program counter |
+| QoS | quality of service |
+| SIMT | single instruction, multiple threads |
+| SM | streaming multiprocessor |
+| SRAM | static random-access memory |
+| TLB | translation lookaside buffer |
+| XOR | exclusive OR |
 
 ## Cross-references
 

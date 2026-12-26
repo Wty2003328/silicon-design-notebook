@@ -1,0 +1,49 @@
+{
+  "signal": [
+    {
+      "name": "CMD",
+      "wave": "=..=...=..=.........",
+      "data": [
+        "ACT",
+        "RD",
+        "PRE",
+        "ACT"
+      ],
+      "node": "a..b...c..d........."
+    },
+    {
+      "name": "WL",
+      "wave": "01.....0............"
+    },
+    {
+      "name": "BL pair",
+      "wave": "=.=..=.=..=.........",
+      "data": [
+        "VDD/2",
+        "charge share",
+        "latch and restore",
+        "equalize",
+        "VDD/2"
+      ]
+    },
+    {
+      "name": "SAE",
+      "wave": "0.1....0............"
+    },
+    {
+      "name": "DQ",
+      "wave": "x....=..x...........",
+      "data": [
+        "burst"
+      ]
+    }
+  ],
+  "edge": [
+    "a~>b tRCD",
+    "a~>c tRAS",
+    "c~>d tRP"
+  ],
+  "head": {
+    "text": "one DRAM row cycle, about 5 ns per division, rounded to the grid"
+  }
+}

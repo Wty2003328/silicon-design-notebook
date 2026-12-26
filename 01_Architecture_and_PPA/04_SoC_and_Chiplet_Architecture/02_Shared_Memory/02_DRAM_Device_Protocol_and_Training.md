@@ -1,15 +1,16 @@
 # The DRAM Device Protocol — Commands, Mode Registers, Training, and the DFI Boundary
 
-> **First-time reader orientation:** A dynamic random-access memory (DRAM) device is not a memory you address; it is a small machine you *operate* over a wire protocol. This page is the protocol: which pins exist, what bit pattern on those pins means "open a row," how the device is configured through mode registers, the exact procedure that brings it from cold silicon to a state where a read is legal, the measurement campaign ("training") that makes multi-gigabit signaling possible at all, and the standardized digital boundary (DFI) where the controller stops and the physical-layer interface (PHY) begins.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** dynamic random-access memory (DRAM); double data rate (DDR); low-power DDR (LPDDR); high-bandwidth memory (HBM); Joint Electron Device Engineering Council (JEDEC); command/address (CA); chip select (CS); clock enable (CKE); on-die termination (ODT); data (DQ); data strobe (DQS); data mask (DM); data bus inversion (DBI); cyclic redundancy check (CRC); error-correcting code (ECC); single-error correction (SEC); single-error correction, double-error detection (SEC-DED); mode register (MR); mode register set (MRS); mode register write/read (MRW/MRR); multi-purpose command (MPC); multi-purpose register (MPR); unit interval (UI); megatransfers per second (MT/s); DDR PHY interface (DFI); physical-layer interface (PHY); delay-locked loop (DLL); phase-locked loop (PLL); decision feedback equalization (DFE); pseudo-open drain (POD); low-voltage swing terminated logic (LVSTL); registering clock driver (RCD); data buffer (DB); power management integrated circuit (PMIC); serial presence detect (SPD); process-voltage-temperature (PVT); signal integrity (SI); simultaneous switching output (SSO); inter-symbol interference (ISI); refresh management (RFM); rolling accumulated activate (RAA); error check and scrub (ECS); register-transfer level (RTL); SystemVerilog assertion (SVA); silent data corruption (SDC); dual in-line memory module (DIMM); registered DIMM (RDIMM); load-reduced DIMM (LRDIMM); bank group (BG); write leveling (WL); fine-granularity refresh (FGR); partial-array self-refresh (PASR).
+**Why can a controller with legal command spacing still read corrupted data?**
 
-> **Prerequisites:** [01_DDR_Controller](01_DDR_Controller.md) (the bank state machine, the JEDEC timing parameters read as physics, row-buffer policy, first-ready first-come-first-served scheduling, refresh *scheduling*, and the achieved-bandwidth model — this page assumes all of it and supplies the wire-level commands those policies emit), [06_Memory_Circuits_and_Technologies §10](../../../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) (the one-transistor one-capacitor cell, charge-sharing, the destructive read, and the sense amplifier that makes ACT/RD/PRE the only possible command primitives).
-> **Hands off to:** [03_High_Speed_IO_and_Peripheral_Protocols §8](../05_IO_and_Chiplets/03_High_Speed_IO_and_Peripheral_Protocols.md) (the memory PHY as one member of the high-speed-I/O family, and the pad/SerDes machinery this page's training campaign programs), [01_DRAM_Simulators](../06_Simulation/01_DRAM_Simulators.md) (the executable command-level model — a simulator's command trace is exactly the pin activity derived here).
+A dynamic random-access memory (DRAM) device is not a memory you address; it is a small machine you *operate* over a wire protocol. This page is the protocol: which pins exist, what bit pattern on those pins means "open a row," how the device is configured through mode registers, the exact procedure that brings it from cold silicon to a state where a read is legal, the measurement campaign ("training") that makes multi-gigabit signaling possible at all, and the standardized digital boundary (DFI) where the controller stops and the physical-layer interface (PHY) begins.
+
+> **Prerequisites** · [01 DDR Controller](01_DDR_Controller.md) (the bank state machine, the JEDEC timing parameters read as physics, row-buffer policy, first-ready first-come-first-served scheduling, refresh *scheduling*, and the achieved-bandwidth model — this page assumes all of it and supplies the wire-level commands those policies emit), [06_Memory_Circuits_and_Technologies §10](../../../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) (the one-transistor one-capacitor cell, charge-sharing, the destructive read, and the sense amplifier that makes ACT/RD/PRE the only possible command primitives).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 The [DDR controller page](01_DDR_Controller.md) answers *which* command to issue next: it owns the per-bank state machine, the timing guards read as device physics, open-versus-closed page policy, the scheduler, and the bandwidth-under-load model. The [memory-circuits page](../../../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) answers *why those commands exist at all*: one capacitor, one destructive read, one sense-amplifier latch. Between "which command" and "why commands" there is a layer neither page owns, and it is the layer an engineer actually implements: **what the command looks like on the wires, how the device is configured to accept it, and what has to happen before any of it works.**
 
@@ -175,16 +176,9 @@ Two entries are transitions rather than patterns. **Self-refresh entry** is "the
 
 DDR5 abandons the dedicated-pin encoding. A command is one or two rising edges of `CK_t` on `CA[13:0]`, with `CS_n` **low on the first cycle and high on the second** — that pattern is itself the "this is a two-cycle command" marker, so no separate length field is needed.
 
-```wavedrom
-{ "signal": [
-  { "name": "CK_t",     "wave": "p......." },
-  { "name": "CS_n",     "wave": "1.01...." },
-  { "name": "CA[13:0]", "wave": "x.==x...", "data": ["UI0: opcode + low fields", "UI1: address continuation"] },
-  { "name": "decoded",  "wave": "x..=.x..", "data": ["one command"] }
- ],
- "head": {"text": "DDR5 two-cycle command frame: CS_n low on the first edge, high on the second"}
-}
-```
+![DDR5 two-cycle command frame: CS_n low on the first edge, high on the second](../../../figures/timing/041-dram-device-protocol-and-training.svg)
+
+DDR5 two-cycle command frame: CS_n low on the first edge, high on the second
 
 The contract of this frame: the device latches `CA[13:0]` on both edges and only assembles a command if `CS_n` was low on the first and high on the second. Trace a DDR5 ACTIVATE: the first cycle carries the opcode bits that identify ACT plus the bank group, bank, and the low row-address bits; the second carries the remaining row bits. The failure it illustrates: because `CS_n` must be *high* on the second cycle, a controller cannot start a new command on the cycle immediately following the start of a two-cycle command. Command-bus occupancy is now a scheduling resource, and a burst of ACTIVATEs to many banks can be CA-bus-limited before it is $t_{RRD}$-limited. (Exact `CA` bit assignments per command are in JESD79-5's command truth table; the field *structure* above is what determines controller design.)
 
@@ -198,25 +192,13 @@ DDR5's command set also changes in three ways that matter beyond encoding:
 
 Here is `ACT` → `RD` → `PRE` to one bank, as it appears on a DDR4 x8's pins. CAS latency is compressed for legibility; at DDR4-3200 with CL=22 the burst would appear 22 clocks after the READ, not 5.
 
-```wavedrom
-{ "signal": [
-  { "name": "CK_t",       "wave": "p........................." },
-  { "name": "CS_n",       "wave": "101.......01.......01....." },
-  { "name": "ACT_n",      "wave": "101......................." },
-  { "name": "RAS_n/A16",  "wave": "x3x.......4x.......5x.....", "data": ["RA16","H","L"] },
-  { "name": "CAS_n/A15",  "wave": "x3x.......4x.......5x.....", "data": ["RA15","L","H"] },
-  { "name": "WE_n/A14",   "wave": "x3x.......4x.......5x.....", "data": ["RA14","H","L"] },
-  { "name": "BG / BA",    "wave": "x3x.......4x.......5x.....", "data": ["bg,ba","bg,ba","bg,ba"] },
-  { "name": "A10/AP",     "wave": "x3x.......4x.......5x.....", "data": ["row bit","AP=0","L = one bank"] },
-  { "name": "A[9:0]",     "wave": "x3x.......4x.......5x.....", "data": ["row addr","col addr","V"] },
-  { "name": "decoded",    "wave": "x3x.......4x.......5x.....", "data": ["ACT","RD","PRE"], "node": ".a........b........c......" },
-  { "name": "DQS_t",      "wave": "z.............0nnnn0zzzzzz" },
-  { "name": "DQ[7:0]",    "wave": "z.............====z.......", "data": ["d0 d1","d2 d3","d4 d5","d6 d7"] }
- ],
- "edge": ["a-|>b tRCD", "b-|>c tRTP", "a-|>c tRAS"],
- "head": {"text": "DDR4 x8 at the pins: ACT, then RD, then PRE, with the guards between them"}
-}
-```
+![DDR4 x8 at the pins: ACT, then RD, then PRE, with the guards between them](../../../figures/timing/042-dram-device-protocol-and-training.svg)
+
+DDR4 x8 at the pins: ACT, then RD, then PRE, with the guards between them
+
+- `a-|>b` tRCD
+- `b-|>c` tRTP
+- `a-|>c` tRAS
 
 **Contract.** Every gap in this trace is a JEDEC minimum, not idle time the controller chose. `a→b` must be at least $t_{RCD}$; `b→c` at least $t_{RTP}$ (read-to-precharge, so the column path drains before the sense amps are reset); `a→c` at least $t_{RAS}$, the restore deadline. The [controller page §3](01_DDR_Controller.md) derives what physical event each one protects; here they are simply the spacing rules the command encoder must obey.
 
@@ -593,22 +575,9 @@ flowchart TD
 
 **The mechanism.** MR1 `A7` = 1 puts the device into write-leveling mode, where it does something unusual: it uses the incoming DQS as a *clock* to sample `CK_t`, and drives the sampled value onto all DQ of that byte lane. The PHY sweeps its per-byte-lane DQS delay and watches DQ.
 
-```wavedrom
-{ "signal": [
-  { "name": "CK_t at this device", "wave": "0.1.0.1.0.1.0.1.0." },
-  {},
-  { "name": "DQS, delay code k-1", "wave": "0.1.0............." },
-  { "name": "DQ returned",         "wave": "0................." },
-  {},
-  { "name": "DQS, delay code k",   "wave": "0..1.0............" },
-  { "name": "DQ returned",         "wave": "0................." },
-  {},
-  { "name": "DQS, delay code k+1", "wave": "0...1.0..........." },
-  { "name": "DQ returned",         "wave": "0.1..............." }
- ],
- "head": {"text": "Write leveling: sweep DQS until the sampled CK flips 0 to 1; that code is the alignment point"}
-}
-```
+![Write leveling: sweep DQS until the sampled CK flips 0 to 1; that code is the alignment point](../../../figures/timing/043-dram-device-protocol-and-training.svg)
+
+Write leveling: sweep DQS until the sampled CK flips 0 to 1; that code is the alignment point
 
 **Contract.** The device is a one-bit phase detector and the PHY is the search algorithm. **Trace:** at code $k-1$ the DQS rising edge lands while `CK_t` is still low, so DQ returns 0. At code $k+1$ the DQS edge has moved past the `CK_t` rising edge, so DQ returns 1. The transition code is the alignment point; the PHY then adds the specified $t_{DQSS}$ offset from there. **Failure if skipped:** writes to the devices nearest the connector pass and writes to the far devices fail, so a 64-bit write returns correct data in some byte lanes and garbage in others — a signature that immediately points at write leveling rather than at anything else.
 
@@ -734,32 +703,7 @@ $$
 
 The device cannot measure ohms. It can compare voltages. So JEDEC gives it one thing it can trust — an external 240 Ω ±1% resistor on the `ZQ` pin — and the device builds a servo loop around it.
 
-```tikz
-\usepackage{circuitikz}
-\begin{document}
-\begin{circuitikz}[american,thick,scale=1.0]
-  \draw (0,3.2) node[above]{$V_{DDQ}$} -- (0,2.6);
-  \draw (0,2.6) to[vR=$R_{ON}$] (0,1.0);
-  \draw (0,1.0) -- (0,0.4);
-  \node[right] at (0.15,0.75) {\small ZQ pad};
-  \draw (0,0.4) to[R={$R_{ZQ}=240\,\Omega$}] (0,-1.2);
-  \draw (0,-1.2) node[ground]{};
-  \draw (0,1.0) -- (1.7,1.0);
-  \node[draw,minimum width=1.4cm,minimum height=1.4cm] (C) at (2.6,0.4) {\small cmp};
-  \draw (1.7,1.0) -- (C.north west);
-  \draw (6.0,3.2) node[above]{$V_{DDQ}$} -- (6.0,2.6);
-  \draw (6.0,2.6) to[R=$R$] (6.0,1.0);
-  \draw (6.0,1.0) to[R=$R$] (6.0,-0.6);
-  \draw (6.0,-0.6) node[ground]{};
-  \draw (6.0,1.0) -- (4.4,1.0) -- (4.4,-0.2) -- (C.south east);
-  \node[above] at (5.2,1.05) {\small $V_{DDQ}/2$};
-  \node[draw,minimum width=2.6cm,minimum height=0.9cm] (N) at (2.6,-2.2) {\small up/down counter};
-  \draw (C.south) -- (2.6,-1.75);
-  \draw[->] (N.west) -- (-1.5,-2.2) -- (-1.5,1.8) -- (-0.25,1.8);
-  \node[left] at (-1.55,0.2) {\small leg code};
-\end{circuitikz}
-\end{document}
-```
+![A comparator adjusts the driver against a reference resistor](../../../figures/circuits/zq-calibration.png)
 
 **Contract.** The calibrated pull-up leg array $R_{ON}$ and the external $R_{ZQ}$ form a divider; if $R_{ON}$ equals $R_{ZQ}$ the `ZQ` node sits at exactly $V_{DDQ}/2$, which the comparator can check against a resistor-ratio reference that is process-independent. **Trace:** suppose process leaves $R_{ON}$ at 300 Ω. The `ZQ` node sits at $240/(300+240) \times V_{DDQ} = 0.44\,V_{DDQ}$, below the reference; the comparator drives the counter to enable more parallel legs, lowering $R_{ON}$; the loop iterates until the node crosses $V_{DDQ}/2$. The final leg code is then *scaled* by fixed ratios to produce every other required value: RZQ/7 = 34 Ω, RZQ/6 = 40 Ω, RZQ/5 = 48 Ω, RZQ/4 = 60 Ω, RZQ/3 = 80 Ω, RZQ/2 = 120 Ω, RZQ/1 = 240 Ω. This is why every DDR4 and DDR5 impedance option is 240 divided by a small integer — they are all the same calibrated leg, replicated a different number of times.
 
@@ -1123,24 +1067,13 @@ The compensating benefit: the controller gets four DRAM clocks of settling time 
 
 ### 13.5 One read, crossing the boundary
 
-```wavedrom
-{ "signal": [
-  { "name": "dfi_clk",              "wave": "p............." },
-  { "name": "dfi_cs / dfi_address", "wave": "x=x...........", "data": ["RD"], "node": ".a............" },
-  { "name": "dfi_rddata_en",        "wave": "0..1.0........", "node": "...b.........." },
-  {},
-  { "name": "CK at the DRAM pins",  "wave": "p............." },
-  { "name": "CA at the DRAM pins",  "wave": "x.=x..........", "data": ["RD"] },
-  { "name": "DQS at the pins",      "wave": "z.....0nn0z...", "node": "......c......." },
-  { "name": "DQ at the pins",       "wave": "z......==z....", "data": ["b0..b3","b4..b7"] },
-  {},
-  { "name": "dfi_rddata_valid",     "wave": "0........1.0..", "node": ".........d...." },
-  { "name": "dfi_rddata",           "wave": "x........=.x..", "data": ["one burst, all beats in parallel"] }
- ],
- "edge": ["a-|>b trddata_en", "a-|>c tctrl_delay + CL", "b-|>d tphy_rdlat"],
- "head": {"text": "A read crossing DFI: the controller enables the path, the PHY returns data with a valid strobe"}
-}
-```
+![A read crossing DFI: the controller enables the path, the PHY returns data with a valid strobe](../../../figures/timing/044-dram-device-protocol-and-training.svg)
+
+A read crossing DFI: the controller enables the path, the PHY returns data with a valid strobe
+
+- `a-|>b` trddata_en
+- `a-|>c` tctrl_delay + CL
+- `b-|>d` tphy_rdlat
 
 **Contract.** The controller presents a command and, `trddata_en` cycles later, asserts `dfi_rddata_en` to tell the PHY "open the read path now." The PHY translates the command to pins after `tctrl_delay`, the DRAM responds after CL, and the PHY deserializes and returns the burst on `dfi_rddata` with `dfi_rddata_valid` no later than `tphy_rdlat` after the enable. Note the **width change**: on the DFI side, an entire BL16 burst of a 32-bit subchannel arrives as one 512-bit word in one or two DFI cycles, because the PHY has already deserialized it. The DFI bus is wide and slow; the pins are narrow and fast. That transformation is the PHY's central job.
 
@@ -1327,7 +1260,7 @@ The general shape worth internalizing: **failures that appear at step 1 are conf
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Quantity | Value | Why it matters |
 |---|---|---|
@@ -1510,12 +1443,78 @@ So for the residual multi-bit population, on-die ECC does not reduce risk — it
 
 ---
 
+## Design check
+
+Check sampling alignment as well as command timing. Sweep the sampling delay, locate the passing window and test its margin across operating conditions.
+
+**Read next**
+
+- [03_High_Speed_IO_and_Peripheral_Protocols §8](../05_IO_and_Chiplets/03_High_Speed_IO_and_Peripheral_Protocols.md) (the memory PHY as one member of the high-speed-I/O family, and the pad/SerDes machinery this page's training campaign programs)
+- [01 DRAM Simulators](../06_Simulation/01_DRAM_Simulators.md) (the executable command-level model — a simulator's command trace is exactly the pin activity derived here)
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| BG | bank group |
+| CA | command/address |
+| CKE | clock enable |
+| CRC | cyclic redundancy check |
+| CS | chip select |
+| DB | data buffer |
+| DBI | data bus inversion |
+| DDR | double data rate |
+| DFE | decision feedback equalization |
+| DFI | DDR PHY interface |
+| DIMM | dual in-line memory module |
+| DLL | delay-locked loop |
+| DM | data mask |
+| DQ | data |
+| DQS | data strobe |
+| DRAM | dynamic random-access memory |
+| ECC | error-correcting code |
+| ECS | error check and scrub |
+| FGR | fine-granularity refresh |
+| HBM | high-bandwidth memory |
+| ISI | inter-symbol interference |
+| JEDEC | Joint Electron Device Engineering Council |
+| LPDDR | low-power DDR |
+| LRDIMM | load-reduced DIMM |
+| LVSTL | low-voltage swing terminated logic |
+| MPC | multi-purpose command |
+| MPR | multi-purpose register |
+| MR | mode register |
+| MRS | mode register set |
+| MRW/MRR | mode register write/read |
+| MT/s | megatransfers per second |
+| ODT | on-die termination |
+| PASR | partial-array self-refresh |
+| PHY | physical-layer interface |
+| PLL | phase-locked loop |
+| PMIC | power management integrated circuit |
+| POD | pseudo-open drain |
+| PVT | process-voltage-temperature |
+| RAA | rolling accumulated activate |
+| RCD | registering clock driver |
+| RDIMM | registered DIMM |
+| RFM | refresh management |
+| RTL | register-transfer level |
+| SDC | silent data corruption |
+| SEC | single-error correction |
+| SEC-DED | single-error correction, double-error detection |
+| SI | signal integrity |
+| SPD | serial presence detect |
+| SSO | simultaneous switching output |
+| SVA | SystemVerilog assertion |
+| UI | unit interval |
+| WL | write leveling |
+
 ## Cross-references
 
-- **Down the stack (what this page consumes):** [06_Memory_Circuits_and_Technologies §10](../../../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) — the 1T1C cell, the destructive read, and the sense-amplifier latch that make ACT/RD/PRE the only possible primitives and set every timing number's physical value; [01_DDR_Controller](01_DDR_Controller.md) — the bank state machine, timing guards, row policy, scheduler, refresh scheduling, and bandwidth model that decide *which* of these commands to issue; [01_CMOS_Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) — the transistor-level behavior behind driver on-resistance and its PVT spread (§8.1); [02_Signal_Integrity_Reliability](../../../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) — transmission lines, reflections, and crosstalk, which set what termination and training are fighting (§8); [02_IC_Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md) — the package flight-time mismatch and ground inductance that appear in the §7.1 budget and the §9.1 SSO argument.
-- **Up the stack (what consumes this page):** [03_High_Speed_IO_and_Peripheral_Protocols §8](../05_IO_and_Chiplets/03_High_Speed_IO_and_Peripheral_Protocols.md) — the memory PHY whose delay lines, drivers, and gates this page's training campaign programs, framed alongside the other high-speed-I/O families; [01_DRAM_Simulators](../06_Simulation/01_DRAM_Simulators.md) — the executable command-level model whose command trace is exactly the pin activity derived here; [01_Address_Map_Protocols_and_Memory_Integration_Blueprint](../08_Implementation_Blueprints/01_Address_Map_Protocols_and_Memory_Integration_Blueprint.md) — where the bank-group placement decision of §3.2 becomes a concrete address map; [03_Full_Chip_Integration_Verification_and_Bringup_Blueprint](../08_Implementation_Blueprints/03_Full_Chip_Integration_Verification_and_Bringup_Blueprint.md) and [03_Tapeout_and_Post_Silicon_Bringup](../../../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) — where §14's instrumentation and symptom table are executed on real silicon.
-- **Adjacent:** [02_HBM_and_Advanced_Memory_Systems](../../02_GPU_Architecture/02_Memory_System/02_HBM_and_Advanced_Memory_Systems.md) — the third column of §12.6, where an interposer's pin budget produces a different protocol shape entirely; [04_IP_Reuse_Integration_and_Register_Automation](../../../08_Cross_Cutting_Engineering/04_IP_Reuse_Integration_and_Register_Automation.md) — the reuse argument that motivates DFI (§13.1) and the register-generation tooling that should own mode-register bit-scatter (§5.3); [09_Assertions_and_Coverage](../../../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md) and [10_UVM_Methodology](../../../03_Frontend_RTL_and_Verification/10_UVM_Methodology.md) — the methodology behind §14.1's protocol checker; [13_Gate_Level_Sim_and_Emulation](../../../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) — the platform that makes a full training run finishable (§14.3); [02_Functional_Safety_and_Reliability_Engineering](../../../08_Cross_Cutting_Engineering/02_Functional_Safety_and_Reliability_Engineering.md) — how the `ALERT_n` and ECC paths of §9 and §11.3 feed system fault handling; [01_Power_Fundamentals](../../../02_Power_and_Low_Power/01_Power_Fundamentals.md) — the break-even reasoning behind the idle-state ladder of §10.5 and §12.4.
-- **Section index:** [00_Index](00_Index.md).
+- **Down the stack (what this page consumes):** [06_Memory_Circuits_and_Technologies §10](../../../00_Fundamentals/06_Memory_Circuits_and_Technologies.md) — the 1T1C cell, the destructive read, and the sense-amplifier latch that make ACT/RD/PRE the only possible primitives and set every timing number's physical value; [01 DDR Controller](01_DDR_Controller.md) — the bank state machine, timing guards, row policy, scheduler, refresh scheduling, and bandwidth model that decide *which* of these commands to issue; [01 CMOS Fundamentals](../../../00_Fundamentals/01_CMOS_Fundamentals.md) — the transistor-level behavior behind driver on-resistance and its PVT spread (§8.1); [02 Signal Integrity Reliability](../../../05_Backend_Physical_Design/02_Signal_Integrity_Reliability.md) — transmission lines, reflections, and crosstalk, which set what termination and training are fighting (§8); [02 IC Packaging](../../../07_Manufacturing_and_Bringup/02_IC_Packaging.md) — the package flight-time mismatch and ground inductance that appear in the §7.1 budget and the §9.1 SSO argument.
+- **Up the stack (what consumes this page):** [03_High_Speed_IO_and_Peripheral_Protocols §8](../05_IO_and_Chiplets/03_High_Speed_IO_and_Peripheral_Protocols.md) — the memory PHY whose delay lines, drivers, and gates this page's training campaign programs, framed alongside the other high-speed-I/O families; [01 DRAM Simulators](../06_Simulation/01_DRAM_Simulators.md) — the executable command-level model whose command trace is exactly the pin activity derived here; [01 Address Map Protocols and Memory Integration Blueprint](../08_Implementation_Blueprints/01_Address_Map_Protocols_and_Memory_Integration_Blueprint.md) — where the bank-group placement decision of §3.2 becomes a concrete address map; [03 Full Chip Integration Verification and Bringup Blueprint](../08_Implementation_Blueprints/03_Full_Chip_Integration_Verification_and_Bringup_Blueprint.md) and [03 Tapeout and Post Silicon Bringup](../../../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md) — where §14's instrumentation and symptom table are executed on real silicon.
+- **Adjacent:** [02 HBM and Advanced Memory Systems](../../02_GPU_Architecture/02_Memory_System/02_HBM_and_Advanced_Memory_Systems.md) — the third column of §12.6, where an interposer's pin budget produces a different protocol shape entirely; [04 IP Reuse Integration and Register Automation](../../../08_Cross_Cutting_Engineering/04_IP_Reuse_Integration_and_Register_Automation.md) — the reuse argument that motivates DFI (§13.1) and the register-generation tooling that should own mode-register bit-scatter (§5.3); [09 Assertions and Coverage](../../../03_Frontend_RTL_and_Verification/09_Assertions_and_Coverage.md) and [10 UVM Methodology](../../../03_Frontend_RTL_and_Verification/10_UVM_Methodology.md) — the methodology behind §14.1's protocol checker; [13 Gate Level Sim and Emulation](../../../03_Frontend_RTL_and_Verification/13_Gate_Level_Sim_and_Emulation.md) — the platform that makes a full training run finishable (§14.3); [02 Functional Safety and Reliability Engineering](../../../08_Cross_Cutting_Engineering/02_Functional_Safety_and_Reliability_Engineering.md) — how the `ALERT_n` and ECC paths of §9 and §11.3 feed system fault handling; [01 Power Fundamentals](../../../02_Power_and_Low_Power/01_Power_Fundamentals.md) — the break-even reasoning behind the idle-state ladder of §10.5 and §12.4.
+- **Section index:** [00 Index](00_Index.md).
 
 ---
 

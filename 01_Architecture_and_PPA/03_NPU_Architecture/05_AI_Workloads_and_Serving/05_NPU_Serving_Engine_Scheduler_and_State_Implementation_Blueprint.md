@@ -1,5 +1,9 @@
 # NPU Serving-Engine, Scheduler, and State Implementation Blueprint
 
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
+
+**A request moves between execution profiles at a token boundary. Which state must move with it?**
+
 ```mermaid
 flowchart TD
     REQ["request phase + dynamic shape"] --> PROF["profile/guard + executable dispatch"]
@@ -12,9 +16,7 @@ flowchart TD
     NEXT -. "next scheduler epoch" .-> REQ
 ```
 
-> **Abbreviation key:** neural processing unit (NPU); artificial intelligence (AI); key-value (KV) cache; service-level objective (SLO); time to first token (TTFT); time per output token (TPOT); direct memory access (DMA); mixture of experts (MoE).
-
-## 0. Purpose and design ideology
+## 0. Design goals and constraints
 
 This chapter reconstructs a serving engine that selects compiled NPU executables, binds dynamic request state, schedules queues, and operates across one or more NPUs. Its design ideology is **shape-aware scheduling with explicit state ownership**. The engine must stay within compiled profiles and device resources while meeting SLOs and preserving KV, event, and command generations.
 
@@ -126,5 +128,22 @@ Build single model/profile/static batch; request states and cancellation; multip
 ← [NPU Compiler/Runtime](04_NPU_Compiler_Runtime_and_Executable_Implementation_Blueprint.md) · next → [NPU AI Stack Verification, Operations, and Deployment](06_NPU_AI_Stack_Verification_Operations_and_Deployment_Blueprint.md)
 
 ---
+
+## Design check
+
+Check token position, sequence identity, cache layout and live dependencies. Compare the next token against an uninterrupted reference run.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| AI | artificial intelligence |
+| DMA | direct memory access |
+| KV cache | key-value cache |
+| MoE | mixture of experts |
+| NPU | neural processing unit |
+| SLO | service-level objective |
+| TPOT | time per output token |
+| TTFT | time to first token |
 
 ⬅ prev [NPU Compiler, Runtime, and Executable Implementation Blueprint](04_NPU_Compiler_Runtime_and_Executable_Implementation_Blueprint.md) · [Section Index](00_Index.md) · [Root Index](../../../Index.md) · next ➡ [NPU AI-Stack Verification, Operations, and Deployment Blueprint](06_NPU_AI_Stack_Verification_Operations_and_Deployment_Blueprint.md)

@@ -1,11 +1,14 @@
 # Formal Verification — Proving Absence Instead of Sampling for Presence
 
-> **Prerequisites:** [Assertions_and_Coverage](09_Assertions_and_Coverage.md) (SVA — the properties formal turns into proof obligations, and the assume/assert/cover triad), [OOP_and_Randomization](08_OOP_and_Randomization.md) (constrained-random simulation — the *sampling* method formal is the exhaustive counterpart to).
-> **Hands off to:** [Lint_CDC_RDC_Signoff](07_Lint_CDC_RDC_Signoff.md) (the same prove-over-all-inputs idea aimed at structural bug *classes* — CDC/RDC/lint), [Verification_Planning_and_Coverage_Closure](11_Verification_Planning_and_Coverage_Closure.md) (how a proof counts toward signoff), and [Synthesis_and_Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) (the RTL→netlist transform that equivalence checking certifies).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A model checker finds no bug through ten steps. Can an overflow at step eleven still occur?**
+
+> **Prerequisites** · [Assertions and Coverage](09_Assertions_and_Coverage.md) (SVA — the properties formal turns into proof obligations, and the assume/assert/cover triad), [OOP and Randomization](08_OOP_and_Randomization.md) (constrained-random simulation — the *sampling* method formal is the exhaustive counterpart to).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 Every dynamic verification method — directed tests, constrained-random, emulation — is a **sampler**. It drives some finite set of input trajectories through the design and watches for a violation. A pass therefore means one thing only: *the bug you are looking for did not appear on the trajectories you happened to run.* This is Dijkstra's dictum made mechanical — **testing shows the presence of bugs, never their absence.**
 
@@ -77,7 +80,7 @@ where $n$ = state bits. **The cost of formal scales with $n$ (sequential state),
 | Floating-point units | Wide operands + deep algorithms; the mantissa datapath is the multiplier problem with rounding on top |
 | Deep pipelines end-to-end | Need to unroll >100 cycles; the depth $\times$ width product overwhelms the solver |
 
-The lesson is a *partitioning* one: point formal at the **control** (small $n$, deep behavior) and simulation or word-level/SMT methods at the **datapath** (large $n$, shallow-but-wide behavior). A 32-bit multiplier is not "too complex" for formal — it has trivial control — it is too *wide*: its state and its input space are what explode. Conversely a 12-state arbiter with a subtle two-deep livelock is trivially small yet nearly impossible to hit by sampling. Recognizing which side of this line a block sits on is the single most valuable judgment in deploying formal, and it is why the datapath circuits themselves ([Adders_and_Multipliers](../00_Fundamentals/03_Adders_and_Multipliers.md)) are verified by other means.
+The lesson is a *partitioning* one: point formal at the **control** (small $n$, deep behavior) and simulation or word-level/SMT methods at the **datapath** (large $n$, shallow-but-wide behavior). A 32-bit multiplier is not "too complex" for formal — it has trivial control — it is too *wide*: its state and its input space are what explode. Conversely a 12-state arbiter with a subtle two-deep livelock is trivially small yet nearly impossible to hit by sampling. Recognizing which side of this line a block sits on is the single most valuable judgment in deploying formal, and it is why the datapath circuits themselves ([Adders and Multipliers](../00_Fundamentals/03_Adders_and_Multipliers.md)) are verified by other means.
 
 ---
 
@@ -345,15 +348,21 @@ This is why **bounded results still matter**, and matter a great deal. Even when
 
 Formal is not one tool but a family of **apps**, each a specialization of §3–§5 aimed at a bug class. To keep this page concept-first, the mechanics of the two biggest apps live on their own pages; the rest are one-liners you should recognize:
 
-- **Assertion-based property checking (FPV)** — the general model checking of §3–§4, applied to designer- or protocol-supplied SVA. The property *language* and the observability/completeness theory of assertions is [Assertions_and_Coverage](09_Assertions_and_Coverage.md); this page is what happens when those assertions become proof targets.
-- **CDC / RDC formal** — proves synchronizer *stability* and no-metastability-propagation across a clock or reset crossing exhaustively, catching functional CDC bugs structural lint cannot. This is a formal app but it belongs to the static-signoff story: see [Lint_CDC_RDC_Signoff](07_Lint_CDC_RDC_Signoff.md), with the metastability/MTBF physics in [Async_Design_and_CDC](06_Async_Design_and_CDC.md). Not re-derived here.
+- **Assertion-based property checking (FPV)** — the general model checking of §3–§4, applied to designer- or protocol-supplied SVA. The property *language* and the observability/completeness theory of assertions is [Assertions and Coverage](09_Assertions_and_Coverage.md); this page is what happens when those assertions become proof targets.
+- **CDC / RDC formal** — proves synchronizer *stability* and no-metastability-propagation across a clock or reset crossing exhaustively, catching functional CDC bugs structural lint cannot. This is a formal app but it belongs to the static-signoff story: see [Lint CDC RDC Signoff](07_Lint_CDC_RDC_Signoff.md), with the metastability/MTBF physics in [Async Design and CDC](06_Async_Design_and_CDC.md). Not re-derived here.
 - **Connectivity formal** — auto-generates thousands of "source pin $\equiv$ destination pin" properties from an SoC spreadsheet and proves the routing at integration, before any simulation. A trivial property class ($n$ tiny per net) that would be maddening to test by hand.
 - **X-propagation formal** — proves that after reset every flop is $\in \{0,1\}$ and that no `X` from an uninitialized register can reach control logic, closing the well-known gap between optimistic and pessimistic `X` semantics in simulation.
-- **Domain sweet spots** worth naming, all instances of "small control / deep corners": **cache-coherence** protocols ([Cache_Microarchitecture](../01_Architecture_and_PPA/01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md), [ACE_and_CHI](../01_Architecture_and_PPA/01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md)), **NoC deadlock/livelock freedom** ([Network_on_Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md)), and **ISA compliance** via the open riscv-formal framework ([RISC_V_ISA](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/02_RISC_V_ISA.md)). For wide accelerator datapaths (tensor cores, GEMM arrays) formal is used only *with* datapath abstraction (§6.2) — prove a 4-bit tile, argue up — with the wide arithmetic left to simulation.
+- **Domain sweet spots** worth naming, all instances of "small control / deep corners": **cache-coherence** protocols ([Cache Microarchitecture](../01_Architecture_and_PPA/01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md), [ACE and CHI](../01_Architecture_and_PPA/01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md)), **NoC deadlock/livelock freedom** ([Network on Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md)), and **ISA compliance** via the open riscv-formal framework ([RISC-V ISA](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/02_RISC_V_ISA.md)). For wide accelerator datapaths (tensor cores, GEMM arrays) formal is used only *with* datapath abstraction (§6.2) — prove a 4-bit tile, argue up — with the wide arithmetic left to simulation.
 
 ---
 
-## 9. Numbers to memorize
+## What a bounded model checker asks
+
+Unroll the transition relation for a finite number of clock steps. Constrain reset and legal inputs, then ask the solver whether any step can violate the property. A satisfying assignment is a trace to debug. An unsatisfiable query rules out that bounded failure under its assumptions.
+
+**Try it.** In the buffer lab the checker compares output data and both status signals with an independent queue. Force the spill slot never to fill. A stall with a second accepted beat should distinguish the designs. Inspect [the reference queue](../lab/scoreboard.sv) and [the ten-step query](../lab/check.ys).
+
+## 9. Estimates and design rules
 
 Order-of-magnitude values a senior engineer should carry; the *why* is in the cited section.
 
@@ -372,7 +381,7 @@ Order-of-magnitude values a senior engineer should carry; the *why* is in the ci
 | Property mix | — | safety 70–80%, liveness 10–20%, cover 10–15% | Safety dominates (§3) |
 | Assumptions | — | 20–50% of assertion count | Environment model (§4) |
 
-Memory-hierarchy and metastability MTBF numbers that used to live here belong with the physics: MTBF and the $\tau$/$W$ synchronizer model are in [Async_Design_and_CDC](06_Async_Design_and_CDC.md); the CDC signoff numbers are in [07](07_Lint_CDC_RDC_Signoff.md).
+Memory-hierarchy and metastability MTBF numbers that used to live here belong with the physics: MTBF and the $\tau$/$W$ synchronizer model are in [Async Design and CDC](06_Async_Design_and_CDC.md); the CDC signoff numbers are in [07](07_Lint_CDC_RDC_Signoff.md).
 
 ---
 
@@ -388,12 +397,21 @@ Memory-hierarchy and metastability MTBF numbers that used to live here belong wi
 
 ---
 
+## Design check
+
+Yes. A bounded result ends at the chosen depth. Extend it, prove an inductive occupancy invariant or establish a justified completeness bound.
+
+**Read next**
+
+- [Lint CDC RDC Signoff](07_Lint_CDC_RDC_Signoff.md) (the same prove-over-all-inputs idea aimed at structural bug *classes* — CDC/RDC/lint)
+- [Verification Planning and Coverage Closure](11_Verification_Planning_and_Coverage_Closure.md) (how a proof counts toward signoff), and [Synthesis and Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) (the RTL→netlist transform that equivalence checking certifies)
+
 ## Cross-references
 
-- **Down the stack (what formal is built on / points at):** [Assertions_and_Coverage](09_Assertions_and_Coverage.md) (the SVA properties and the observability theory that make an assertion a proof target), [Adders_and_Multipliers](../00_Fundamentals/03_Adders_and_Multipliers.md) (the wide datapaths §2 says formal *cannot* absorb, handled by other means / word-level SMT).
-- **Up the stack (what consumes formal):** [Lint_CDC_RDC_Signoff](07_Lint_CDC_RDC_Signoff.md) (formal CDC/RDC as a static-signoff app; the prove-over-all-inputs idea specialized to structural bug classes), [Verification_Planning_and_Coverage_Closure](11_Verification_Planning_and_Coverage_Closure.md) (how proven/bounded properties combine with simulation coverage into a signoff argument), [Synthesis_and_Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) (the transforms LEC §5 certifies).
-- **Adjacent / complementary:** [OOP_and_Randomization](08_OOP_and_Randomization.md) (constrained-random — the sampling method formal is the exhaustive complement of; §1, §6.1), [UVM_Methodology](10_UVM_Methodology.md) & [Gate_Level_Sim_and_Emulation](13_Gate_Level_Sim_and_Emulation.md) (the dynamic flow that carries the wide datapaths), [Async_Design_and_CDC](06_Async_Design_and_CDC.md) (metastability/MTBF physics behind CDC formal).
-- **Formal sweet-spot domains:** [Cache_Microarchitecture](../01_Architecture_and_PPA/01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) & [ACE_and_CHI](../01_Architecture_and_PPA/01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (coherence corner cases), [Network_on_Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (deadlock freedom), [RISC_V_ISA](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/02_RISC_V_ISA.md) (ISA-compliance formal), [OoO_Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (control-heavy precise-exception logic).
+- **Down the stack (what formal is built on / points at):** [Assertions and Coverage](09_Assertions_and_Coverage.md) (the SVA properties and the observability theory that make an assertion a proof target), [Adders and Multipliers](../00_Fundamentals/03_Adders_and_Multipliers.md) (the wide datapaths §2 says formal *cannot* absorb, handled by other means / word-level SMT).
+- **Up the stack (what consumes formal):** [Lint CDC RDC Signoff](07_Lint_CDC_RDC_Signoff.md) (formal CDC/RDC as a static-signoff app; the prove-over-all-inputs idea specialized to structural bug classes), [Verification Planning and Coverage Closure](11_Verification_Planning_and_Coverage_Closure.md) (how proven/bounded properties combine with simulation coverage into a signoff argument), [Synthesis and Optimization](../04_Synthesis/01_Synthesis_and_Optimization.md) (the transforms LEC §5 certifies).
+- **Adjacent / complementary:** [OOP and Randomization](08_OOP_and_Randomization.md) (constrained-random — the sampling method formal is the exhaustive complement of; §1, §6.1), [UVM Methodology](10_UVM_Methodology.md) & [Gate Level Sim and Emulation](13_Gate_Level_Sim_and_Emulation.md) (the dynamic flow that carries the wide datapaths), [Async Design and CDC](06_Async_Design_and_CDC.md) (metastability/MTBF physics behind CDC formal).
+- **Formal sweet-spot domains:** [Cache Microarchitecture](../01_Architecture_and_PPA/01_CPU_Architecture/04_Cache_Hierarchy/01_Cache_Microarchitecture.md) & [ACE and CHI](../01_Architecture_and_PPA/01_CPU_Architecture/06_Coherence_and_Consistency/03_ACE_and_CHI.md) (coherence corner cases), [Network on Chip](../01_Architecture_and_PPA/04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md) (deadlock freedom), [RISC-V ISA](../01_Architecture_and_PPA/01_CPU_Architecture/01_Core_Foundations/02_RISC_V_ISA.md) (ISA-compliance formal), [OoO Execution](../01_Architecture_and_PPA/01_CPU_Architecture/03_Out_of_Order_Backend/01_OoO_Execution.md) (control-heavy precise-exception logic).
 
 ---
 

@@ -1,0 +1,107 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p..................."
+    },
+    [
+      "PMU",
+      {
+        "name": "sleep_req",
+        "wave": "0.1...............0."
+      },
+      {
+        "name": "acc_save",
+        "wave": "0..10...............",
+        "node": "...c................"
+      },
+      {
+        "name": "acc_iso_en",
+        "wave": "0....1............0."
+      },
+      {
+        "name": "acc_pwr_en",
+        "wave": "1.....0......1......"
+      },
+      {
+        "name": "acc_restore",
+        "wave": "0...............10..",
+        "node": "................e..."
+      }
+    ],
+    [
+      "Supply",
+      {
+        "name": "VDD_ACC_SW",
+        "wave": "=.....=0.....=.=....",
+        "data": [
+          "FULL_ON 0.72",
+          "PARTIAL_ON",
+          "PARTIAL_ON",
+          "FULL_ON 0.72"
+        ]
+      },
+      {
+        "name": "power_good",
+        "wave": "1......0.......1....",
+        "node": ".......a............"
+      }
+    ],
+    [
+      "PD_ACC",
+      {
+        "name": "u_dp/result_q",
+        "wave": "=......x...........=",
+        "data": [
+          "D0",
+          "D1"
+        ]
+      },
+      {
+        "name": "u_ctrl/state_q",
+        "wave": "=......x..........=.",
+        "data": [
+          "S7",
+          "S7"
+        ],
+        "node": "..................f."
+      },
+      {
+        "name": "ret_shadow",
+        "wave": "x..=................",
+        "data": [
+          "S7"
+        ],
+        "node": "...d................"
+      }
+    ],
+    [
+      "I/O",
+      {
+        "name": "acc_irq isolated",
+        "wave": "=....0.............=",
+        "data": [
+          "I0",
+          "I1"
+        ]
+      },
+      {
+        "name": "acc_irq unclamped",
+        "wave": "=......x..........=.",
+        "data": [
+          "I0",
+          "I1"
+        ],
+        "node": ".......b............"
+      }
+    ]
+  ],
+  "edge": [
+    "c~>d save copies state into the always-on shadow",
+    "a~>b without a clamp the X escapes here",
+    "e~>f restore returns the saved state after power_good"
+  ],
+  "head": {
+    "text": "PD_ACC power-down and power-up: corruption, clamping, retention"
+  }
+}

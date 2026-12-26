@@ -1,8 +1,10 @@
 # GPU SIMT-Core and Tensor-Pipeline Implementation Blueprint
 
-> **Abbreviation key:** graphics processing unit (GPU); single instruction, multiple threads (SIMT); streaming multiprocessor (SM); instruction set architecture (ISA); multiply-accumulate (MAC); program counter (PC).
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-## 0. Purpose and design ideology
+**A tensor instruction has issued but its accumulator is still busy. What prevents early reuse?**
+
+## 0. Design goals and constraints
 
 A GPU obtains throughput by holding many groups of threads in hardware and switching among ready groups when another waits. Single instruction, multiple threads (SIMT) means one instruction is issued for a warp—a hardware scheduling group—while an active mask selects which lanes execute it. The core design ideology is therefore **spend state to hide latency, and share control to amortize instruction delivery**. This differs from a CPU: a GPU normally tolerates a long operation by selecting another warp rather than building a large out-of-order window for one thread.
 
@@ -185,5 +187,20 @@ You can specify the SM when every resident resource has allocation/release rules
 Next → [GPU Memory and Scale-Up Implementation Blueprint](02_GPU_Memory_and_Scale_Up_Implementation_Blueprint.md)
 
 ---
+
+## Design check
+
+Reserve its destination until the completion event can release the dependency. Stress back-to-back writers and a stalled writeback path.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| GPU | graphics processing unit |
+| ISA | instruction set architecture |
+| MAC | multiply-accumulate |
+| PC | program counter |
+| SIMT | single instruction, multiple threads |
+| SM | streaming multiprocessor |
 
 [Section Index](00_Index.md) · [Root Index](../../../Index.md) · next ➡ [GPU Memory and Scale-Up Implementation Blueprint](02_GPU_Memory_and_Scale_Up_Implementation_Blueprint.md)

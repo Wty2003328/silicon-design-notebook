@@ -1,0 +1,23 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.9,transform shape]
+\node[xor port] (X) at (0,2) {};
+\node[xor port] (S) at (4,2) {};
+\node[and port] (G) at (4,-2) {};
+\node[and port] (P) at (4,0) {};
+\node[or port] (C) at (7,-1) {};
+\draw (X.in 1) -- ++(-1,0) node[left]{$a_i$};
+\draw (X.in 2) -- ++(-1,0) node[left]{$b_i$};
+\draw (X.out) -- (1.6,2) node[circ]{} node[above]{$p_i$} -- (S.in 1);
+\draw (1.6,2) |- (P.in 1);
+\draw (2.35,1) node[circ]{} -- (0,1) node[left]{$c_i$};
+\draw (2.35,1) |- (P.in 2) (2.35,1) |- (S.in 2);
+\draw (G.in 1) -- ++(-1.5,0) node[left]{$a_i$};
+\draw (G.in 2) -- ++(-1.5,0) node[left]{$b_i$};
+\draw (G.out) -- (C.in 2) node[midway,below]{$g_i$};
+\draw (P.out) -- (C.in 1);
+\draw (C.out) -- ++(0.8,0) node[right]{$c_{i+1}$};
+\draw (S.out) -- ++(0.8,0) node[right]{$s_i$};
+\end{circuitikz}
+\end{document}

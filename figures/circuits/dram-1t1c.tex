@@ -1,0 +1,17 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=1.0]
+  \node[nmos] (M) at (0,0) {};
+  \draw (M.G) -- (-1.8,0) node[left]{$WL$};
+  \draw (M.D) -- (0,1.2) -- (3.2,1.2) node[right]{$BL$};
+  \draw (2.0,1.2) -- (2.0,-0.4);
+  \draw (2.0,-0.4) to[C=$C_{BL}$] (2.0,-1.8);
+  \draw (2.0,-1.8) node[ground]{};
+  \draw (M.S) -- (0,-1.1);
+  \draw (0,-1.1) to[C=$C_s$] (0,-2.5);
+  \draw (0,-2.5) node[ground]{};
+  \fill (2.0,1.2) circle (2.2pt);
+  \node[left] at (0,-1.0) {\small storage node};
+\end{circuitikz}
+\end{document}

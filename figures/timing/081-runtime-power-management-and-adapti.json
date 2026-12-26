@@ -1,0 +1,59 @@
+{
+  "signal": [
+    {
+      "name": "aon_clk",
+      "wave": "p.........."
+    },
+    {
+      "name": "QACTIVE",
+      "wave": "1.........."
+    },
+    {
+      "name": "QREQn",
+      "wave": "1.0...1...."
+    },
+    {
+      "name": "QACCEPTn",
+      "wave": "1.........."
+    },
+    {
+      "name": "QDENY",
+      "wave": "0...1...0.."
+    },
+    {
+      "name": "clk_en",
+      "wave": "1.........."
+    },
+    {
+      "name": "iso_en",
+      "wave": "0.........."
+    },
+    {
+      "name": "sw_en",
+      "wave": "1.........."
+    },
+    {
+      "name": "pmu_state",
+      "wave": "3.4.5.6.3..",
+      "data": [
+        "RUN",
+        "QUIESCE",
+        "DENIED",
+        "BACKOFF",
+        "RUN"
+      ]
+    },
+    {
+      "name": "retry_tmr",
+      "wave": "2...2.....2",
+      "data": [
+        "idle",
+        "load 4 ms",
+        "expire"
+      ]
+    }
+  ],
+  "head": {
+    "text": "Denied quiescence: nothing physical happens, and the controller must decide when to ask again"
+  }
+}

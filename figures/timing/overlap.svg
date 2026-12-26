@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 272" width="800" height="272" font-family="Segoe UI, Arial, sans-serif">
+<title>Independent work hides part of a load’s latency</title>
+<rect x="0" y="0" width="800" height="272" rx="0" fill="#ffffff"/>
+<text x="25" y="36" font-size="23" fill="#142e46" font-weight="700" text-anchor="start">Independent work hides part of a load’s latency</text>
+<path d="M202 75 L202 241" stroke="#d9e3eb" stroke-width="1" />
+<text x="202" y="67" font-size="15" fill="#435972" font-weight="500" text-anchor="middle">0</text>
+<path d="M307 75 L307 241" stroke="#d9e3eb" stroke-width="1" />
+<text x="307" y="67" font-size="15" fill="#435972" font-weight="500" text-anchor="middle">1</text>
+<path d="M412 75 L412 241" stroke="#d9e3eb" stroke-width="1" />
+<text x="412" y="67" font-size="15" fill="#435972" font-weight="500" text-anchor="middle">2</text>
+<path d="M517 75 L517 241" stroke="#d9e3eb" stroke-width="1" />
+<text x="517" y="67" font-size="15" fill="#435972" font-weight="500" text-anchor="middle">3</text>
+<path d="M622 75 L622 241" stroke="#d9e3eb" stroke-width="1" />
+<text x="622" y="67" font-size="15" fill="#435972" font-weight="500" text-anchor="middle">4</text>
+<path d="M727 75 L727 241" stroke="#d9e3eb" stroke-width="1" />
+<text x="727" y="67" font-size="15" fill="#435972" font-weight="500" text-anchor="middle">5</text>
+<text x="25" y="109" font-size="17" fill="#142e46" font-weight="600" text-anchor="start">Load</text>
+<rect x="202" y="87" width="420" height="32" rx="4" fill="#142e46"/>
+<text x="412.0" y="109" font-size="16" fill="#ffffff" font-weight="600" text-anchor="middle">4 cycles</text>
+<text x="25" y="162" font-size="17" fill="#142e46" font-weight="600" text-anchor="start">Independent add</text>
+<rect x="307" y="140" width="105" height="32" rx="4" fill="#006b66"/>
+<text x="359.5" y="162" font-size="16" fill="#ffffff" font-weight="600" text-anchor="middle">1 cycle</text>
+<text x="25" y="215" font-size="17" fill="#142e46" font-weight="600" text-anchor="start">Dependent add</text>
+<rect x="622" y="193" width="105" height="32" rx="4" fill="#a34519"/>
+<text x="674.5" y="215" font-size="16" fill="#ffffff" font-weight="600" text-anchor="middle">1 cycle</text>
+<text x="25" y="257" font-size="16" fill="#435972" font-weight="400" text-anchor="start">The two adds are alternative schedules. The dependent add must wait until cycle 4.</text>
+</svg>

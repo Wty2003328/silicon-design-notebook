@@ -1,0 +1,40 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p................."
+    },
+    {
+      "name": "work_seen",
+      "wave": "0.1.0.1.0........."
+    },
+    {
+      "name": "en (naive)",
+      "wave": "0.1.0.1.0........."
+    },
+    {
+      "name": "en (hysteretic)",
+      "wave": "0.1.....0........."
+    },
+    {},
+    {
+      "name": "en_grp0 (staged)",
+      "wave": "0.1.....0........."
+    },
+    {
+      "name": "en_grp1 (staged)",
+      "wave": "0..1.....0........"
+    },
+    {
+      "name": "en_grp2 (staged)",
+      "wave": "0...1.....0......."
+    },
+    {
+      "name": "en_grp3 (staged)",
+      "wave": "0....1.....0......"
+    }
+  ],
+  "head": {
+    "text": "hysteresis removes the chatter; staggering spreads the wake current"
+  }
+}

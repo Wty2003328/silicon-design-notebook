@@ -1,16 +1,16 @@
 # Network-on-Chip (NoC) and CPU Coherence Simulation — Coupling Protocol State to Transport
 
-> **First-time reader orientation:** A network-on-chip model tracks packets, router queues, links, and flow control. A coherence model tracks cache permissions, outstanding transactions, and races. Coupling matters because congestion delays coherence messages, delayed messages change cache and CPU behavior, and that feedback changes later traffic; a fixed trace may miss the loop.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); register-transfer level (RTL); instructions per cycle (IPC); miss status holding register (MSHR); transient buffer entry (TBE); network interface (NI); virtual channel (VC);
-> quality of service (QoS); service-level objective (SLO).
+**A coherence simulation slows as cores are added. Is the network responsible?**
 
-> **Prerequisites:** [Simulation Methodology](../00_Design_Methodology/03_CPU_Simulation_Methodology_and_Evidence.md), [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md), [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md), and [Routing, Flow Control, and Deadlock](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/02_Routing_Flow_Control_and_Deadlock.md).
-> **Hands off to:** gem5/Ruby/Garnet configurations, stand-alone NoC experiments, protocol verification, and full-system performance studies.
+A network-on-chip model tracks packets, router queues, links, and flow control. A coherence model tracks cache permissions, outstanding transactions, and races. Coupling matters because congestion delays coherence messages, delayed messages change cache and CPU behavior, and that feedback changes later traffic; a fixed trace may miss the loop.
+
+> **Prerequisites** · [Simulation Methodology](../00_Design_Methodology/03_CPU_Simulation_Methodology_and_Evidence.md), [Cache Coherence](../06_Coherence_and_Consistency/01_Cache_Coherence.md), [Network on Chip](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/01_Network_on_Chip.md), and [Routing, Flow Control, and Deadlock](../../04_SoC_and_Chiplet_Architecture/04_On_Chip_Networks/02_Routing_Flow_Control_and_Deadlock.md).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A coherence simulator without a realistic network can underestimate queueing and message interference. A NoC simulator driven only by uniform random packets can optimize a topology for traffic no protocol generates. Correct architecture work couples the two while keeping enough modularity to isolate causes.
 
@@ -478,7 +478,7 @@ System:
 - reporting one below-saturation point;
 - changing topology without remapping homes/memory controllers.
 
-## 14. Numbers to remember
+## 14. Estimates and design rules
 
 - Finite TBEs, MSHRs, NI queues, VCs, buffers, and credits are essential to model contention and deadlock.
 - Flit-hops capture packet size × path work; logical transaction count does not.
@@ -500,6 +500,26 @@ A mesh accepts offered loads 0.10, 0.20, 0.30 flits/node/cycle nearly linearly, 
 ### Problem 3 — trace feedback
 
 A trace injects a miss every 20 cycles. A narrower NoC raises miss latency and would fill MSHRs, eventually stalling the real core and reducing injection. Fixed trace continues at one/20 cycles, overloading the network and overstating traffic/performance impact. Use coupled execution or dependency-aware throttling.
+
+## Design check
+
+Separate injected messages per miss from latency per message. Replay comparable traffic with a less constrained network, then inspect directory and memory stalls.
+
+**Read next** · gem5/Ruby/Garnet configurations, stand-alone NoC experiments, protocol verification, and full-system performance studies.
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CPU | central processing unit |
+| IPC | instructions per cycle |
+| MSHR | miss status holding register |
+| NI | network interface |
+| QoS | quality of service |
+| RTL | register-transfer level |
+| SLO | service-level objective |
+| TBE | transient buffer entry |
+| VC | virtual channel |
 
 ## Cross-references
 

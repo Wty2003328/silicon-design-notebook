@@ -1,6 +1,6 @@
 # Graphics Processing Unit (GPU) Architecture › Core Architecture
 
-> **Abbreviation key — skim now and return as needed:** single instruction, multiple threads (SIMT); streaming multiprocessor (SM); register file (RF); Tensor Memory Accelerator (TMA).
+[Architecture](../../00_Index.md) · [First chapter](01_GPU_Architecture.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Explain how a graphics processing unit (GPU) uses many resident thread groups to maximize throughput.
 
@@ -32,3 +32,12 @@ The complete compute-and-memory block hierarchy and the CUDA grid/block/warp/thr
 ---
 
 [GPU Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| RF | register file |
+| SIMT | single instruction, multiple threads |
+| SM | streaming multiprocessor |
+| TMA | Tensor Memory Accelerator |

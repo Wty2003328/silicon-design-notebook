@@ -1,6 +1,8 @@
 # Interview Prep — Folder Index
 
-*Per-folder Q&A banks moved out of the topic folders, plus the whiteboard RTL canon and cross-domain numeric drills.*
+[Course](../Start_Here_Learning_Path.md) · [How the tools work](../Tool_Theory.md) · [Lab](../lab/README.md)
+
+Answer the opening question aloud. State assumptions, draw a counterexample and explain how you would verify the repair. Then check the worked answer.
 
 | # | Page | Coverage |
 |---|------|----------|

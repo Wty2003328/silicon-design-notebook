@@ -1,12 +1,16 @@
 # Post-Silicon Power Characterization and Correlation — The Measurement That Closes the Loop
 
-> **Prerequisites:** [Power Fundamentals](01_Power_Fundamentals.md); [Block Activity and Power](02_Block_Activity_and_Power.md); [Runtime Power Management and AVFS](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md); [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md); [Tape-out and Post-Silicon Bring-up](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md).
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**A meter reads 10% above the model. Which correction comes before refitting coefficients?**
+
+> **Prerequisites** · [Power Fundamentals](01_Power_Fundamentals.md); [Block Activity and Power](02_Block_Activity_and_Power.md); [Runtime Power Management and AVFS](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md); [Power Analysis and Signoff](06_Power_Analysis_and_Signoff.md); [Tape-out and Post-Silicon Bring-up](../07_Manufacturing_and_Bringup/03_Tapeout_and_Post_Silicon_Bringup.md).
 > **Adjacent pages:** [Architectural and RTL Power Modeling](12_Architectural_and_RTL_Power_Modeling.md); [Cell, Macro and IP Power Characterization](13_Cell_Macro_and_IP_Power_Characterization.md); [Pre-Silicon Power Analysis Workflow](14_Pre_Silicon_Power_Analysis_Workflow.md); [PDN Static and Dynamic IR Drop Analysis](15_PDN_Static_and_Dynamic_IR_Drop_Analysis.md); [EM, Electrothermal and Reliability Signoff](16_EM_Electrothermal_and_Reliability_Signoff.md).
 > **Scope:** Measuring and explaining real silicon, not setting unofficial voltage limits on a retail CPU/GPU. All numerical worked examples below are synthetic engineering exercises unless explicitly attributed to a publication. A product's operating limits, laboratory safety procedure, debug authorization, instrument rating and qualification plan take priority over any illustrative value.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 At tape-out, computer-aided design (CAD) predicts watts, amperes, temperature, voltage and timing margin. At bring-up, we finally have a physical chip on a board and can measure what it actually does. The gap between a pre-silicon power model and an ammeter is not automatically a model error. The tools may be answering **different questions**, over different boundaries, temperatures and workloads. Silicon also includes effects the abstraction omits, while the measurement apparatus can distort the very thing it measures.
 
@@ -134,17 +138,7 @@ $$
 
 A **Kelvin connection** uses separate low-current sense leads connected directly to the shunt's sense terminals, rather than sensing from the high-current traces. A two-wire reading includes unknown solder/trace resistance in the indicated voltage. The board layout must preserve the calibrated current path; see [TI SBOA170 application brief](https://www.ti.com/document-viewer/lit/html/SBOA170D/GUID-01B2A6A1-CDA7-40C6-9E82-806F76775E36).
 
-```tikz
-\begin{document}
-\begin{circuitikz}[american]
-  \draw (0,0) node[left]{source} to[short,o-] (2,0)
-    to[R,l=$R_s$,*-*] (5,0) to[short,-o] (7,0) node[right]{load};
-  \draw (2,0) -- (2,-1.5) -- (3,-1.5)
-    to[voltmeter,l=$v_s$] (4,-1.5) -- (5,-1.5) -- (5,0);
-  \draw[->] (0.6,0.5) -- (1.4,0.5) node[midway,above]{$i$};
-\end{circuitikz}
-\end{document}
-```
+![A meter senses the voltage across a series shunt](../figures/circuits/shunt.png)
 
 The lower branch models differential sensing with negligible input current. For transient work the shunt also has inductance and frequency-dependent resistance; a voltage spike across it is not necessarily $iR_s$.
 
@@ -744,6 +738,16 @@ The software metric may be estimated, filtered, domain-aggregated or differently
 **6. What determines shipping voltage?**
 
 Qualified V/f, memory/functional, timing, PVT, aging, thermal and delivery constraints, with uncertainty and safety limits. A shmoo pass is one tested case; qualification spans required scenarios, samples and lifetime conditions. Guardband includes only effects not already covered by the measurement/reference.
+
+## How to align measurements with a model
+
+A correlation script can search time offsets that maximize similarity between measured and predicted traces. Use a shared trigger or distinctive event to constrain the search. Resample to a common bandwidth before comparing peak amplitude.
+
+**Try it.** A periodic burst repeats every 1 ms. Several offsets can give the same correlation. Insert a unique marker and validate the chosen offset on a second window before changing any power coefficients.
+
+## Design check
+
+Match the rail boundary, regulator losses, temperature and integration window. Measure an idle baseline and compare incremental energy for one reproducible workload.
 
 ## Cross-references
 

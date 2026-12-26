@@ -1,0 +1,56 @@
+{
+  "signal": [
+    {
+      "name": "clk (domain)",
+      "wave": "p.....0............."
+    },
+    {
+      "name": "q_req (to block)",
+      "wave": "01.................."
+    },
+    {
+      "name": "q_accept",
+      "wave": "0..1................"
+    },
+    {
+      "name": "drain_done",
+      "wave": "0....1.............."
+    },
+    {
+      "name": "save",
+      "wave": "0......1.0.........."
+    },
+    {
+      "name": "iso_en",
+      "wave": "0.........1........."
+    },
+    {
+      "name": "rst_n",
+      "wave": "1..........0........"
+    },
+    {
+      "name": "sw_en2 (strong)",
+      "wave": "1...........0......."
+    },
+    {
+      "name": "sw_en1 (weak)",
+      "wave": "1............0......"
+    },
+    {
+      "name": "VVDD",
+      "wave": "4.............5...6.",
+      "data": [
+        "0.75 V",
+        "decay",
+        "0 V"
+      ]
+    },
+    {
+      "name": "pwr_off_ack",
+      "wave": "0..................1"
+    }
+  ],
+  "head": {
+    "text": "power-down: quiesce, drain, stop clock, save, isolate, reset, open switches"
+  }
+}

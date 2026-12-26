@@ -1,0 +1,42 @@
+{
+  "signal": [
+    {
+      "name": "time",
+      "wave": "p..........."
+    },
+    {
+      "name": "txn A phase",
+      "wave": "034..56.....",
+      "data": [
+        "BEGIN_REQ",
+        "END_REQ",
+        "BEGIN_RESP",
+        "END_RESP"
+      ]
+    },
+    {
+      "name": "request busy",
+      "wave": "01.0........"
+    },
+    {
+      "name": "response busy",
+      "wave": "0....1.0...."
+    },
+    {
+      "name": "txn B phase",
+      "wave": "x..34....56.",
+      "data": [
+        "BEGIN_REQ",
+        "END_REQ",
+        "BEGIN_RESP",
+        "END_RESP"
+      ]
+    }
+  ],
+  "head": {
+    "text": "AT base protocol: B may begin after A's END_REQ even while A still waits for and occupies the response path"
+  },
+  "config": {
+    "hscale": 3
+  }
+}

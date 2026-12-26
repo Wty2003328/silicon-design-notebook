@@ -1,5 +1,9 @@
 # SystemVerilog Data Types — Modeling the Wire and the Unknown
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**Two eight-bit unsigned inputs both equal 255. How wide must their exact sum be?**
+
 ```mermaid
 flowchart TD
     INTENT["hardware intent"] --> STATE["2-state or 4-state semantics"]
@@ -14,11 +18,11 @@ flowchart TD
 ```
 
 > **Stage:** 03 · Frontend RTL (register-transfer level). The language's *type system* — not a syntax reference, but *why* a hardware description language needs value and storage abstractions a software type system never does, and how getting them wrong turns into silicon bugs.
-> **Prerequisites:** [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the transmission gate; a driven vs floating node), [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (mux, latch inference). **Hands off to:** [RTL_Design_Methodology](01_RTL_Design_Methodology.md) (the discipline of using these types), [Procedural_Processes_and_IPC](03_Procedural_Processes_and_IPC.md) (the scheduler that assigns them), [OOP_and_Randomization](08_OOP_and_Randomization.md) (class types).
+> **Prerequisites** · [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the transmission gate; a driven vs floating node), [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (mux, latch inference). **Hands off to:** [RTL Design Methodology](01_RTL_Design_Methodology.md) (the discipline of using these types), [Procedural Processes and IPC](03_Procedural_Processes_and_IPC.md) (the scheduler that assigns them), [OOP and Randomization](08_OOP_and_Randomization.md) (class types).
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A software type system describes *values in memory*: an `int` is 32 bits, always exactly one of $2^{32}$ values, written by exactly one assignment, and never anything else. A hardware description language cannot get away with that, because it must describe a **physical circuit being simulated before it exists**, and that forces it to model two things software never has to:
 
@@ -50,7 +54,7 @@ The two "extra" values are not decoration; each answers a question a 2-valued ty
 
 ### 2.1 Z — the undriven wire
 
-**Z is high-impedance: a node that nothing is currently driving.** It is not a logic level, it is the *absence* of a drive. The physical picture is exactly the transmission gate of [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) §5.2: turn the pass gate off and the downstream node is disconnected from every rail — it floats, holding only its parasitic charge, until some driver reconnects. Z exists so the type system can model **tri-state buses**: several drivers share one wire, all but one park in Z, and the one that is enabled wins. Without a value meaning "I am letting go of this wire," a shared bus could not be described at all.
+**Z is high-impedance: a node that nothing is currently driving.** It is not a logic level, it is the *absence* of a drive. The physical picture is exactly the transmission gate of [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) §5.2: turn the pass gate off and the downstream node is disconnected from every rail — it floats, holding only its parasitic charge, until some driver reconnects. Z exists so the type system can model **tri-state buses**: several drivers share one wire, all but one park in Z, and the one that is enabled wins. Without a value meaning "I am letting go of this wire," a shared bus could not be described at all.
 
 Z is a *drive* state, not an unknown: the simulator knows *exactly* that the wire is undriven. When a floating net is *read* by logic, though, the reader cannot tell what level the float sits at, so Z entering a gate is treated as X — the undriven-input-read-as-unknown rule.
 
@@ -153,7 +157,7 @@ endmodule
 //          op=xx -> y_case = 0 (took default, real X invisible)
 ```
 
-The sim **under-approximates**: it commits to *one* concrete outcome ($\text{sim} \subseteq \text{true}$) when the honest answer is "$y$ could be $a$ or $b$, unknown which." It is **precise-looking but unsound** — the waveform shows a clean, plausible $y$, so a real bug (an undriven `sel`) is **invisible**. Meanwhile the *synthesized* circuit is a continuous mux: put X on its select and X propagates to the output. So RTL simulation (optimistic) and gate-level simulation (pessimistic) **disagree exactly on X through control**, which is precisely the X-discrepancy that [Gate_Level_Sim_and_Emulation](13_Gate_Level_Sim_and_Emulation.md) exists to expose.
+The sim **under-approximates**: it commits to *one* concrete outcome ($\text{sim} \subseteq \text{true}$) when the honest answer is "$y$ could be $a$ or $b$, unknown which." It is **precise-looking but unsound** — the waveform shows a clean, plausible $y$, so a real bug (an undriven `sel`) is **invisible**. Meanwhile the *synthesized* circuit is a continuous mux: put X on its select and X propagates to the output. So RTL simulation (optimistic) and gate-level simulation (pessimistic) **disagree exactly on X through control**, which is precisely the X-discrepancy that [Gate Level Sim and Emulation](13_Gate_Level_Sim_and_Emulation.md) exists to expose.
 
 ### 3.4 The consequence
 
@@ -162,7 +166,7 @@ The sim **under-approximates**: it commits to *one* concrete outcome ($\text{sim
 | **Pessimism** (data paths) | $\text{sim} \supseteq \text{true}$ | false X alarms, spurious unknown spread | yes — never misses a real X |
 | **Optimism** (if/case control) | $\text{sim} \subseteq \text{true}$ | hides a real unknown behind a plausible value | **no** — can mask a bug |
 
-Because neither default is trustworthy alone, real methodology does not *rely* on X-propagation — it **forces the issue**: X-assertions and `unique`/`priority` on case statements to flag illegal X selects ([Assertions_and_Coverage](09_Assertions_and_Coverage.md)), dedicated X-propagation / X-optimism-pessimism analysis tools, and formal methods that reason about the true set instead of the collapsed metavalue ([Formal_Verification](12_Formal_Verification.md)). The takeaway is conceptual: **X is an abstraction, and you must know which way it lies to you in each context.**
+Because neither default is trustworthy alone, real methodology does not *rely* on X-propagation — it **forces the issue**: X-assertions and `unique`/`priority` on case statements to flag illegal X selects ([Assertions and Coverage](09_Assertions_and_Coverage.md)), dedicated X-propagation / X-optimism-pessimism analysis tools, and formal methods that reason about the true set instead of the collapsed metavalue ([Formal Verification](12_Formal_Verification.md)). The takeaway is conceptual: **X is an abstraction, and you must know which way it lies to you in each context.**
 
 ---
 
@@ -177,7 +181,7 @@ The second axis is *where a value comes from*, and the language **enforces** the
 
 The rule that a variable may have only a **single** driving process — while a net may have **many** — is not bureaucracy; it maps to who is electrically responsible for the value:
 
-- **Two processes writing one variable** is a race the scheduler cannot resolve deterministically — the result depends on evaluation order, which is exactly the nondeterminism [Procedural_Processes_and_IPC](03_Procedural_Processes_and_IPC.md) is about eliminating. The language forbids it (or makes it a compile error) so the race becomes a *diagnostic* instead of a silicon surprise.
+- **Two processes writing one variable** is a race the scheduler cannot resolve deterministically — the result depends on evaluation order, which is exactly the nondeterminism [Procedural Processes and IPC](03_Procedural_Processes_and_IPC.md) is about eliminating. The language forbids it (or makes it a compile error) so the race becomes a *diagnostic* instead of a silicon surprise.
 - **Two structures driving one net** is a *bus*, which is legal precisely because a net *has* a resolution function to combine drivers (and a strength model to say which wins). The value is defined; it is just defined by electrical resolution, not by a single writer.
 
 So "net vs variable" is really "resolved by hardware vs owned by a process," and the single-driver rule on variables is a *feature*: accidental double-drive turns into an error you find at elaboration rather than an X you chase at 2 a.m.
@@ -228,7 +232,7 @@ always_comb begin
 end                          // 2-state: y = 0 (plausible)      -> bug is HIDDEN
 ```
 
-In 4-state the un-driven `internal` reads X, the X reaches `y`, and the engineer *sees* it and finds the inferred-latch bug ([Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) §5 on latch inference). In 2-state the same code reads a clean `0` and passes the test vectors that happen not to exercise the gap. This is why **RTL init and reset discipline are a correctness concern**, developed as methodology in [RTL_Design_Methodology](01_RTL_Design_Methodology.md).
+In 4-state the un-driven `internal` reads X, the X reaches `y`, and the engineer *sees* it and finds the inferred-latch bug ([Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) §5 on latch inference). In 2-state the same code reads a clean `0` and passes the test vectors that happen not to exercise the gap. This is why **RTL init and reset discipline are a correctness concern**, developed as methodology in [RTL Design Methodology](01_RTL_Design_Methodology.md).
 
 ### 5.3 The rule real projects land on
 
@@ -347,11 +351,11 @@ SystemVerilog is really **two languages sharing a syntax**: the synthesizable su
 | **Sparse** or non-integer key | **associative array** `[key]` | hash/tree, allocates only used keys (4 GB model, few entries) |
 | Text | **string** | dynamic, software |
 
-The one load-bearing fact worth carrying: a **queue** gives `O(1)` push/pop at both ends while a **dynamic array** pays `O(n)` to grow (allocate + copy), which is why UVM scoreboards — transactions arriving and draining one at a time — are built on queues. The APIs themselves (allocation, iteration, `find_index`/`sort`/`reduce`, `$cast` for class downcasts, packages and namespaces) are testbench mechanics: they live with the processes that drive them ([Procedural_Processes_and_IPC](03_Procedural_Processes_and_IPC.md)) and the class/UVM layer that uses them ([OOP_and_Randomization](08_OOP_and_Randomization.md), [UVM_Methodology](10_UVM_Methodology.md)). This page stops at the boundary: **if it models a wire or a bit of state, it is here; if it is a data structure holding transactions, it is there.**
+The one load-bearing fact worth carrying: a **queue** gives `O(1)` push/pop at both ends while a **dynamic array** pays `O(n)` to grow (allocate + copy), which is why UVM scoreboards — transactions arriving and draining one at a time — are built on queues. The APIs themselves (allocation, iteration, `find_index`/`sort`/`reduce`, `$cast` for class downcasts, packages and namespaces) are testbench mechanics: they live with the processes that drive them ([Procedural Processes and IPC](03_Procedural_Processes_and_IPC.md)) and the class/UVM layer that uses them ([OOP and Randomization](08_OOP_and_Randomization.md), [UVM Methodology](10_UVM_Methodology.md)). This page stops at the boundary: **if it models a wire or a bit of state, it is here; if it is a data structure holding transactions, it is there.**
 
 ---
 
-## Numbers to memorize
+## Estimates and design rules
 
 | Fact | Value | Why (section) |
 |---|---|---|
@@ -379,11 +383,15 @@ The one load-bearing fact worth carrying: a **queue** gives `O(1)` push/pop at b
 
 ---
 
+## Design check
+
+The sum is 510, which needs nine bits. Explicitly zero-extend operands and test the most significant result bit.
+
 ## Cross-references
 
-- **Down the stack (the physics these types model):** [CMOS_Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the transmission gate and floating node behind Z, §5.2), [Logic_Building_Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the mux X-propagates through, the latch that X exposes), [CPU PPA and Physical Implementation](../01_Architecture_and_PPA/01_CPU_Architecture/00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (how typed storage becomes banked/ported arrays in a CPU).
-- **Up the stack (what builds on these types):** [RTL_Design_Methodology](01_RTL_Design_Methodology.md) (reset/init discipline that makes the §5.2 X-alarm actionable, latch-free coding), [Procedural_Processes_and_IPC](03_Procedural_Processes_and_IPC.md) (the scheduler that writes variables and the races the one-driver rule of §4 prevents), [Assertions_and_Coverage](09_Assertions_and_Coverage.md) & [Formal_Verification](12_Formal_Verification.md) (X-checking that replaces trusting X-propagation, §3.4), [Gate_Level_Sim_and_Emulation](13_Gate_Level_Sim_and_Emulation.md) (the RTL-vs-gate X-discrepancy of §3.3).
-- **Adjacent / testbench:** [OOP_and_Randomization](08_OOP_and_Randomization.md) (class types and `$cast`), [UVM_Methodology](10_UVM_Methodology.md) (where the §9 container types live), [RTL_Coding_Questions](../interview_prep/08_RTL_Coding_Questions.md) (drills on width/sign and X).
+- **Down the stack (the physics these types model):** [CMOS Fundamentals](../00_Fundamentals/01_CMOS_Fundamentals.md) (the transmission gate and floating node behind Z, §5.2), [Logic Building Blocks](../00_Fundamentals/02_Logic_Building_Blocks.md) (the mux X-propagates through, the latch that X exposes), [CPU PPA and Physical Implementation](../01_Architecture_and_PPA/01_CPU_Architecture/00_Design_Methodology/02_CPU_PPA_and_Physical_Implementation.md) (how typed storage becomes banked/ported arrays in a CPU).
+- **Up the stack (what builds on these types):** [RTL Design Methodology](01_RTL_Design_Methodology.md) (reset/init discipline that makes the §5.2 X-alarm actionable, latch-free coding), [Procedural Processes and IPC](03_Procedural_Processes_and_IPC.md) (the scheduler that writes variables and the races the one-driver rule of §4 prevents), [Assertions and Coverage](09_Assertions_and_Coverage.md) & [Formal Verification](12_Formal_Verification.md) (X-checking that replaces trusting X-propagation, §3.4), [Gate Level Sim and Emulation](13_Gate_Level_Sim_and_Emulation.md) (the RTL-vs-gate X-discrepancy of §3.3).
+- **Adjacent / testbench:** [OOP and Randomization](08_OOP_and_Randomization.md) (class types and `$cast`), [UVM Methodology](10_UVM_Methodology.md) (where the §9 container types live), [RTL Coding Questions](../interview_prep/08_RTL_Coding_Questions.md) (drills on width/sign and X).
 
 ---
 

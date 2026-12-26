@@ -1,0 +1,12 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[scale=1.0]
+  \draw (0,0) to[R=$R_{d}$] (2,0) to[R=$R_{w}$] (4,0) -- (6.1,0);
+  \draw (2,0) to[C=$C_{w}/2$] (2,-1.6) node[ground]{};
+  \draw (4,0) to[C=$C_{w}/2$] (4,-1.6) node[ground]{};
+  \draw (6.1,0) to[C=$C_{in}$] (6.1,-1.6) node[ground]{};
+  \draw (0,0) -- (-1.0,0) node[left]{driver};
+  \draw (6.1,0) -- (7.2,0) node[right]{spare pin};
+\end{circuitikz}
+\end{document}

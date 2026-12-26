@@ -1,5 +1,9 @@
 # 05 — Backend Physical Design: Interview Questions
 
+[Course](../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../Tool_Theory.md)
+
+**What is the first physical clue that a timing failure is dominated by wiring?**
+
 Consolidated interview Q&A and worked problems from every page in `05_Backend_Physical_Design/`, moved here to keep topic pages focused on concepts. Each section links back to its source page for full context.
 
 ---
@@ -343,5 +347,9 @@ SM is checked separately from EM and has its own lifetime models based on stress
 and temperature cycling range.
 
 ---
+
+## Design check
+
+Look at the net-delay fraction and routed path. Check fanout, placement separation and detours before upsizing a logic cell.
 
 ⬅ prev [04](04_Synthesis_Questions.md) · [Section Index](00_Index.md) · [Root Index](../Index.md) · next ➡ [06](06_Signoff_Questions.md)

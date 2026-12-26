@@ -1,17 +1,16 @@
 # Single Instruction, Multiple Threads (SIMT) Scheduling and Occupancy
 
-> **First-time reader orientation:** In SIMT execution, one issued instruction controls a scheduled group of threads called a warp, while each lane keeps its own register values and activity state. Occupancy counts resident warps; eligibility counts warps actually ready to issue. High occupancy helps hide latency only until another execution or memory resource becomes the bottleneck.
+[Course](../../../Start_Here_Learning_Path.md) · [Section](00_Index.md) · [How the tools work](../../../Tool_Theory.md)
 
-> **Abbreviation key — skim now and return as needed:** graphics processing unit (GPU); instruction-level parallelism (ILP); memory-level parallelism (MLP); arithmetic logic unit (ALU); load-store unit (LSU);
-> single instruction, multiple data (SIMD); simultaneous multithreading (SMT); high-bandwidth memory (HBM); level-two cache (L2); program counter (PC);
-> streaming multiprocessor (SM); floating point (FP); kibibyte (KiB).
+**Can a core with every warp slot occupied still issue nothing?**
 
-> **Prerequisites:** [GPU Architecture](01_GPU_Architecture.md) (SIMT/SM overview), [SMT, SIMD, and Vector Execution](../../01_CPU_Architecture/01_Core_Foundations/03_SMT_SIMD_and_Vector_Execution.md), and basic CUDA-like thread/block terminology.
-> **Hands off to:** [GPU Memory System](../02_Memory_System/01_Coalescing_Caches_and_Shared_Memory.md) for memory transactions and [Multi-GPU Interconnect and Execution](../03_Scale_Up/01_Multi_GPU_Interconnect_and_Execution.md) above one device.
+In SIMT execution, one issued instruction controls a scheduled group of threads called a warp, while each lane keeps its own register values and activity state. Occupancy counts resident warps; eligibility counts warps actually ready to issue. High occupancy helps hide latency only until another execution or memory resource becomes the bottleneck.
+
+> **Prerequisites** · [GPU Architecture](01_GPU_Architecture.md) (SIMT/SM overview), [SMT, SIMD, and Vector Execution](../../01_CPU_Architecture/01_Core_Foundations/03_SMT_SIMD_and_Vector_Execution.md), and basic CUDA-like thread/block terminology.
 
 ---
 
-## 0. Why this page exists
+## 0. The design problem
 
 A GPU does not make one warp's long-latency load cheap. It keeps many warps resident and issues from another while the first waits. This works only if the scheduler has eligible work, the register/shared-memory allocation admits enough warps, and independent execution/memory pipelines are balanced.
 
@@ -396,7 +395,13 @@ The corresponding scheduler verification plan should assert:
 
 Random tests should vary dependency latency, bank/collector backpressure, barrier arrival order, block packing, and pipeline availability independently. Directed worst cases—one perpetually eligible warp, all warps targeting one pipe, simultaneous block retirement/admission, and a late completion after slot reuse—exercise bugs that average-throughput workloads rarely expose.
 
-## 12. Numbers to remember
+## How an occupancy calculator finds a limit
+
+For each resource, divide the amount available per compute unit by the allocation per block and round down. Take the minimum across registers, shared memory, threads and hardware block limits. Real allocation granularity can round requests upward.
+
+**Try it.** With 64 Ki registers and 16 Ki registers per block, four blocks fit by registers. With 96 KiB shared and 32 KiB per block, only three fit. Reducing register demand alone cannot admit a fourth. Check active and eligible warps separately.
+
+## 12. Estimates and design rules
 
 - Occupancy is bounded by the minimum of block, warp/thread, register, and shared-memory limits.
 - Allocation granularity creates occupancy cliffs.
@@ -419,6 +424,33 @@ A warp executes 20 instructions with all 32 lanes, then two divergent paths of 1
 ### Problem 3 — resource trade
 
 Reducing registers from 64 to 48 raises residency from 4 to 5 blocks — assuming registers are the binding resource here (unlike Problem 1, where shared memory also caps residency at four) — but adds 20 local-memory operations/thread. The occupancy calculator alone cannot choose. Compare added spill transactions/latency against improved ready-warp and block-tail behavior using counters or simulation.
+
+## Design check
+
+Yes. Every resident warp can be waiting on a dependency or barrier. Count eligible warps each cycle before trying to increase occupancy.
+
+**Read next**
+
+- [GPU Memory System](../02_Memory_System/01_Coalescing_Caches_and_Shared_Memory.md) for memory transactions
+- [Multi-GPU Interconnect and Execution](../03_Scale_Up/01_Multi_GPU_Interconnect_and_Execution.md) above one device
+
+### Abbreviations
+
+| Term | Meaning |
+|---|---|
+| ALU | arithmetic logic unit |
+| FP | floating point |
+| GPU | graphics processing unit |
+| HBM | high-bandwidth memory |
+| ILP | instruction-level parallelism |
+| KiB | kibibyte |
+| L2 | level-two cache |
+| LSU | load-store unit |
+| MLP | memory-level parallelism |
+| PC | program counter |
+| SIMD | single instruction, multiple data |
+| SM | streaming multiprocessor |
+| SMT | simultaneous multithreading |
 
 ## Cross-references
 

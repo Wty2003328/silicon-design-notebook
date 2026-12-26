@@ -1,0 +1,72 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p......."
+    },
+    {
+      "name": "AGU: virtual address ready",
+      "wave": "10......",
+      "node": "a......."
+    },
+    {},
+    [
+      "PIPT serial",
+      {
+        "name": "L1 TLB lookup",
+        "wave": "010.....",
+        "node": ".b......"
+      },
+      {
+        "name": "set decode + array read",
+        "wave": "0.10....",
+        "node": "..c....."
+      },
+      {
+        "name": "tag compare + way mux",
+        "wave": "0..10...",
+        "node": "...d...."
+      },
+      {
+        "name": "data on bypass network",
+        "wave": "0...10..",
+        "node": "....e..."
+      }
+    ],
+    {},
+    [
+      "VIPT parallel",
+      {
+        "name": "L1 TLB lookup",
+        "wave": "010.....",
+        "node": ".f......"
+      },
+      {
+        "name": "set decode + array read",
+        "wave": "010.....",
+        "node": ".g......"
+      },
+      {
+        "name": "tag compare + way mux",
+        "wave": "0.10....",
+        "node": "..h....."
+      },
+      {
+        "name": "data on bypass network",
+        "wave": "0..10...",
+        "node": "...i...."
+      }
+    ]
+  ],
+  "edge": [
+    "b|->c PPN needed before the index exists",
+    "i-e one cycle of load-to-use saved"
+  ],
+  "head": {
+    "text": "L1 hit path at 4 GHz, 250 ps per cycle: cycle 1 is address generation, cycle 2 begins the cache access",
+    "tick": 1
+  },
+  "foot": {
+    "text": "PIPT delivers in cycle 5, VIPT in cycle 4 — the difference is the serial dependence marked by the arrow"
+  }
+}

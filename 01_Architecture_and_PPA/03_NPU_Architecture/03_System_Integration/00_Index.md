@@ -1,6 +1,6 @@
 # Neural Processing Unit (NPU) Architecture › System Integration
 
-> **Abbreviation key — skim now and return as needed:** central processing unit (CPU); input-output memory management unit (IOMMU); direct memory access (DMA).
+[Architecture](../../00_Index.md) · [First chapter](01_Host_Interface_Memory_Visibility_and_Scheduling.md) · [How the tools work](../../../Tool_Theory.md)
 
 **Plain-language purpose:** Make the NPU a safe, schedulable system agent rather than an isolated arithmetic array.
 
@@ -24,3 +24,11 @@
 ---
 
 [NPU Architecture](../00_Index.md) · [Architecture book](../../00_Index.md)
+
+## Abbreviations
+
+| Term | Meaning |
+|---|---|
+| CPU | central processing unit |
+| DMA | direct memory access |
+| IOMMU | input-output memory management unit |
