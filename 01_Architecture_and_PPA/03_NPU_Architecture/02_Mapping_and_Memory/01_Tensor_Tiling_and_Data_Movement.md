@@ -72,7 +72,8 @@ $$
 leaving 16 B for bank-rounding or command metadata. The tile fits, but capacity legality is only the first proof obligation.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     OP["GEMM 4 × 4 × 8"] --> CUT["tile M,N,K as 2,2,4"]
     CUT --> A0["A tile: 2 × 4 × 1 B = 8 B"]
     CUT --> B0["B tile: 4 × 2 × 1 B = 8 B"]

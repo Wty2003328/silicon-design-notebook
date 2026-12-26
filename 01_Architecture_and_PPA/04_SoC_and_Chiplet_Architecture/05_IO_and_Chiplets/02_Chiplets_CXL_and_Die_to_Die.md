@@ -15,7 +15,8 @@ A chiplet is one silicon die intended to compose with others inside a package. C
 A chiplet system moves boundaries that were once internal wires onto standardized or proprietary die-to-die links. The move can improve yield, reuse, reticle scaling, technology specialization, and product composition. It also adds serialization, PHY power, protocol conversion, package dependencies, and new reset/RAS/security domains.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
     CPU["compute chiplet"] --> D2D0["D2D adapter + PHY"]
     GPU["accelerator chiplet"] --> D2D1["D2D adapter + PHY"]
     IO["I/O chiplet"] --> D2D2["D2D adapter + PHY"]
@@ -113,7 +114,8 @@ Universal Chiplet Interconnect Express (UCIe) standardizes die-to-die physical/l
 The layers are peers across the boundary: each die's layer cooperates with the *same* layer on the far die — the protocol layer reconstructs transactions, the adapters exchange retry and flow control between themselves, and the two PHYs train and repair the lanes. The physical link splits into a wide **mainband** (data plus a forwarded clock) and a small always-on **sideband** that trains the link and negotiates parameters before any protocol traffic flows.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     subgraph DIEA["die A"]
         direction TB
         PA["protocol: PCIe / CXL / streaming"] --> AA["D2D adapter: flit, CRC/retry, arb/mux"]
@@ -191,28 +193,29 @@ Take a CPU on compute chiplet A that loads cache line `X`. `X` is absent locally
 **6. Complete exactly once at the requester.** A verifies and accepts each return flit, reconstructs the coherence data response, and uses `T37` to update the original miss entry. Only after all required data beats and coherence conditions arrive may the cache install the line in the granted state, wake the CPU load, and free `T37`. A duplicate link flit is suppressed by link sequence state; a duplicate protocol completion is rejected because `T37` is no longer live. These are complementary defenses at different layers.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 116, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
-    participant CPU as "CPU/cache A"
-    participant AA as "coherence + D2D adapter A"
-    participant AB as "D2D + coherence adapter B"
-    participant H as "home/directory B"
-    participant M as "memory or dirty owner"
-    CPU->>AA: "miss X, allocate T37, ReadShared(X,T37)"
-    Note over AA: "request VC credit--, assign S418, save retry copy, CRC"
-    AA->>AB: "flit S418 containing txn T37"
-    alt "CRC/framing error"
-        AB-->>AA: "NAK/replay from S418, no coherence request created"
-        AA->>AB: "replay identical S418"
+    participant CPU as CPU/cache A
+    participant AA as coherence +<br/>D2D adapter A
+    participant AB as D2D +<br/>coherence<br/>adapter B
+    participant H as Home B
+    participant M as memory or<br/>dirty owner
+    CPU->>AA: miss X, allocate<br/>T37, ReadShared<br/>(X,T37)
+    Note over AA: request VC<br/>credit--,<br/>assign S418, save<br/>retry copy, CRC
+    AA->>AB: flit S418<br/>containing<br/>txn T37
+    opt CRC error
+        AB-->>AA: NAK/replay<br/>from S418,<br/>no coherence<br/>request created
+        AA->>AB: replay<br/>identical S418
     end
-    AB-->>AA: "link ACK S418, credit when receive slot frees"
-    AB->>H: "deliver ReadShared(X,T37) exactly once"
-    H->>M: "directory lookup, memory read or snoop dirty owner"
-    M-->>H: "data + required ownership response"
-    H-->>AB: "Data(X,T37,state,beats)"
-    Note over AB: "response/data VC credit--, new link sequence + retry copy"
-    AB->>AA: "response flits with txn T37"
-    AA-->>AB: "link ACK/credits"
-    AA->>CPU: "match T37, install line, wake load, free T37"
+    AB-->>AA: link ACK S418,<br/>credit when<br/>receive<br/>slot frees
+    AB->>H: deliver<br/>ReadShared<br/>(X,T37)<br/>exactly once
+    H->>M: directory<br/>lookup, memory<br/>read or snoop<br/>dirty owner
+    M-->>H: data + required<br/>ownership<br/>response
+    H-->>AB: Data X, T37,<br/>state, beats
+    Note over AB: spend VC credit<br/>new link ID<br/>keep retry copy
+    AB->>AA: response flits<br/>with txn T37
+    AA-->>AB: link ACK/credits
+    AA->>CPU: match T37,<br/>install line,<br/>wake load,<br/>free T37
 ```
 
 The enabling state can be reviewed as a layered ledger:
@@ -231,14 +234,15 @@ The enabling state can be reviewed as a layered ledger:
 ```mermaid
 stateDiagram-v2
     [*] --> Serving
-    Serving --> LinkReplay: "CRC error, session state intact"
-    LinkReplay --> Serving: "replayed sequence acknowledged"
-    Serving --> Quiescing: "link down / timeout / peer reset"
-    Quiescing --> Training: "stop injection, snapshot or abort in-flight state"
-    Training --> Reconcile: "lanes train/repair, exchange capabilities and epoch"
-    Reconcile --> Serving: "same epoch and replay window safely reconciled"
-    Reconcile --> ProtocolRecovery: "peer epoch changed or transport state lost"
-    ProtocolRecovery --> Serving: "old transactions resolved, credits rebuilt, routes enabled"
+    Serving --> Quiescing: link loss,<br/>timeout or reset
+    Serving --> LinkReplay: CRC<br/>error
+    LinkReplay --> Serving: ACK
+    LinkReplay: LinkReplay<br/>Session intact
+    Quiescing --> Training: stop injection, snapshot or abort in-flight state
+    Training --> Reconcile: lanes train/repair, exchange capabilities and epoch
+    Reconcile --> Serving: same epoch<br/>window reconciled
+    Reconcile --> ProtocolRecovery: peer epoch changed or transport state lost
+    ProtocolRecovery --> Serving: resolve old requests<br/>rebuild credits<br/>enable routes
 ```
 
 During **quiescing**, stop new injection, mark the route unavailable, and retain retry/protocol tables. During **training**, repair or down-width lanes and re-establish electrical/link framing. During **reconciliation**, exchange a session epoch, accepted-sequence/replay-window state, and fresh credit baseline. Replay is safe only if both peers prove the same session and agree which sequences were accepted. If the peer epoch changed, raise a transport abort into the coherence layer: the requester/home tables must resolve each old transaction, roll back or finish transient directory state, and reissue only under a new transaction identity after the old one cannot complete. If an unreachable chiplet may own dirty data, recovery cannot invent a clean copy; policy must preserve the owner through reset, reach it over another route, poison/isolate the affected lines, or declare a fatal containment event.
@@ -291,6 +295,7 @@ CXL earns its place by carrying **three protocols on one physical link**, becaus
 Structurally, the two coherent protocols converge on the slim flit link layer while .io keeps the full PCIe path, and the ARB/MUX chooses per flit onto one shared Flex Bus PHY:
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     IO["CXL.io: enumerate, config, DMA, hot-plug"]
     CACHE["CXL.cache: device caches host memory"]
@@ -315,10 +320,10 @@ flowchart TB
 ```mermaid
 stateDiagram-v2
     [*] --> HostBias
-    HostBias --> DeviceBias: "host flushes page, no host-cached copy remains"
-    DeviceBias --> HostBias: "host needs the page, device relinquishes exclusivity"
-    HostBias --> HostBias: "device access resolves at host home (snoop)"
-    DeviceBias --> DeviceBias: "device access resolves locally, no host snoop"
+    HostBias: Host bias<br/>Device accesses resolve at host home.
+    DeviceBias: Device bias<br/>Device accesses resolve locally.
+    HostBias --> DeviceBias: host flushes page<br/>no cached copies
+    DeviceBias --> HostBias: host needs page<br/>device yields exclusivity
 ```
 
 **Derivation — flip cost versus snoop-per-access.** Let a kernel make $N$ accesses to a device-attached page. Host bias costs $\approx N\,\Delta$, where $\Delta$ is the per-access penalty of routing through host coherence (a snoop/ownership check adds link + home latency and consumes host directory bandwidth even when pipelined). Device bias costs one flip, $L_{flip}$ (the host barrier + flush of the page), then $N\cdot 0$ local accesses. Device bias wins when
@@ -386,22 +391,23 @@ Suppose accelerator A performs a release-qualified fetch-add on a counter in acc
 7. A matches `T90`, completes acquire-side obligations if requested, writes the result register, and retires the operation.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 116, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
-    participant A as "accelerator A"
-    participant EA as "A scale-up endpoint"
-    participant S as "switch fabric"
-    participant EB as "B endpoint"
-    participant H as "B home/atomic unit"
-    A->>EA: "release fetch_add(remote counter), allocate T90"
-    Note over EA: "older release set reaches ordering point"
-    EA->>S: "AtomicAdd(T90, B, address, operand)"
-    S->>EB: "routed packet, hop replay invisible above link layer"
-    EB->>H: "authorize and serialize"
-    H->>H: "old=counter, then counter=old+operand exactly once"
-    H-->>EB: "AtomicResp(T90, old)"
-    EB-->>S: "response"
-    S-->>EA: "response"
-    EA-->>A: "match T90, satisfy acquire if any, return old"
+    participant A as accelerator A
+    participant EA as A scale-up<br/>endpoint
+    participant S as switch fabric
+    participant EB as B endpoint
+    participant H as B home/atomic<br/>unit
+    A->>EA: release<br/>fetch_add(remote<br/>counter),<br/>allocate T90
+    Note over EA: older release<br/>set reaches<br/>ordering point
+    EA->>S: AtomicAdd(T90,<br/>B, address,<br/>operand)
+    S->>EB: routed packet,<br/>hop replay<br/>invisible above<br/>link layer
+    EB->>H: authorize<br/>and serialize
+    H->>H: old=counter,<br/>then<br/>counter=old+operand<br/>exactly once
+    H-->>EB: AtomicResp(T90,<br/>old)
+    EB-->>S: response
+    S-->>EA: response
+    EA-->>A: match T90,<br/>satisfy<br/>acquire if any,<br/>return old
 ```
 
 If a link retries before B accepts the request, the atomic is not performed. If B performed it but the response is lost, A must not blindly resend as a new atomic. End-to-end duplicate identity or a terminal “performed/not performed” recovery protocol is mandatory for non-idempotent operations.

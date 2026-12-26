@@ -2,7 +2,7 @@
   "signal": [
     {
       "name": "clk (domain)",
-      "wave": "p.....0............."
+      "wave": "p.....l............."
     },
     {
       "name": "q_req (to block)",
@@ -52,5 +52,8 @@
   ],
   "head": {
     "text": "power-down: quiesce, drain, stop clock, save, isolate, reset, open switches"
+  },
+  "config": {
+    "stepPx": 32
   }
 }

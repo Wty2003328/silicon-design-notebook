@@ -44,9 +44,13 @@
   ],
   "edge": [
     "a~>b skew +100 ps",
-    "e~>d setup margin"
+    "e~>d 300 ps to capture, 250 ps to setup boundary"
   ],
   "head": {
-    "text": "one grid step = 50 ps; T = 800 ps; launch insertion 450 ps, capture insertion 550 ps"
+    "text": "one grid step = 50 ps; T = 800 ps; launch insertion 450 ps, capture insertion 550 ps",
+    "tick": 0
+  },
+  "config": {
+    "stepPx": 22
   }
 }

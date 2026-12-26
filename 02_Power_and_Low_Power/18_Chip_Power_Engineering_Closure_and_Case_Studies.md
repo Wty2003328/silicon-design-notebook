@@ -13,6 +13,7 @@ A low-power designer can make a clock gate work. A power engineer has to show th
 The common mistake in interviews is to list techniques (clock gating, dynamic voltage and frequency scaling, or DVFS, power gating, threshold-voltage swaps) without saying how the engineer decides which one to implement, validates its benefit, or responds when a later measurement disagrees. The work is a sequence of models calibrated to more concrete evidence:
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TD
     S["Product workloads, throughput/latency, rails, battery/cooling"] --> B["Allocate per-block/per-mode power and current budgets"]
     B --> A["C-model, event counts, analytical/empirical coefficients"]

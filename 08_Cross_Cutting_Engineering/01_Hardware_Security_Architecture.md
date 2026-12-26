@@ -82,7 +82,7 @@ Two structural lessons fall out of the table. First, rows 1, 4, and 6 have floor
 ### 2.2 The chain and its invariant
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     subgraph IMM["Trust boundary: immutable silicon"]
       ROM["Boot ROM<br/>mask-programmed<br/>no patch path"]
@@ -106,8 +106,8 @@ flowchart TD
     S1 -->|"extend"| PCR
     S2 -->|"extend"| PCR
     PCR --> ATT["Attestation report<br/>signed by the enclave<br/>with a derived key"]
-    classDef imm fill:#e8eef7,stroke:#2c4a7c,stroke-width:2px
-    classDef bad fill:#f7e8e8,stroke:#7c2c2c
+    classDef imm fill:#e8eef7,stroke:#2c4a7c,stroke-width:2px,color:#10283d
+    classDef bad fill:#f7e8e8,stroke:#7c2c2c,color:#10283d
     class ROM,OTP,HW imm
     class SAFE bad
 ```
@@ -291,8 +291,8 @@ The bit that matters here is `AxPROT[1]`, and note its polarity: **1 means non-s
 That gives the enforcement point: an **address-space filter** placed in front of each protected slave, holding a table of regions and their required security state, comparing `AxPROT[1]` against the region's setting, and terminating a mismatched transaction with a `DECERR` response (`RRESP` / `BRESP` = `2'b11`) *without forwarding it*. A **peripheral protection controller** does the same job for the APB peripherals behind a bridge, at whole-peripheral granularity, which is enough because a peripheral is the natural ownership unit.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
     CPU["CPU cluster<br/>drives AxPROT bit 1<br/>from its own<br/>security state"] --> IC["Interconnect"]
     DMA["DMA or NIC engine<br/>programmed by<br/>non-secure software<br/>issues its own AxPROT"] --> SMMU["IOMMU<br/>per-StreamID table<br/>translate plus check"]
     SMMU --> IC
@@ -302,7 +302,7 @@ flowchart LR
     IC --> PPC["Peripheral filter<br/>per-slave attribute"]
     PPC --> NSP["Non-secure peripherals<br/>UART, timers, display"]
     PPC --> SP["Secure peripherals<br/>crypto, TRNG, fuse controller"]
-    classDef chk fill:#e8eef7,stroke:#2c4a7c,stroke-width:2px
+    classDef chk fill:#e8eef7,stroke:#2c4a7c,stroke-width:2px,color:#10283d
     class FILT,PPC,SMMU chk
 ```
 

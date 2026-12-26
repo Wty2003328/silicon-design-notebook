@@ -7,7 +7,8 @@ An NPU accelerates neural-network tensor operations by placing many arithmetic u
 > **First-time reader:** Begin with [NPU Workloads, Performance Modeling, and Design-Space Exploration](00_Design_Methodology/01_NPU_Workloads_Performance_and_DSE.md). The compute chapter introduces tensors, processing elements, multiply-accumulate operations, and dataflow before using their abbreviations.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     Graph["neural-network graph"] --> Map["tile / layout / precision / sparsity"]
     Map --> Array["systolic / spatial / vector array"]
     Array --> Local["scratchpads + on-chip movement"]

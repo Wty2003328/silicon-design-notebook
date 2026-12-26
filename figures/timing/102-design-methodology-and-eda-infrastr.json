@@ -2,22 +2,22 @@
   "signal": [
     {
       "name": "developer commits",
-      "wave": "0..........1...............0....",
-      "node": "...........a..................."
+      "wave": "0........1..........0...",
+      "node": ".........a.............."
     },
     {
       "name": "on-commit CI",
-      "wave": "0..........1...............0...."
+      "wave": "0.......1...........0..."
     },
     {
       "name": "nightly regression",
-      "wave": "1..........0...............1....",
-      "node": "...........................b..."
+      "wave": "1.......0...........1...",
+      "node": "....................b..."
     },
     {},
     {
       "name": "sim license usage",
-      "wave": "3..........4...............3....",
+      "wave": "3.......4...........3...",
       "data": [
         "95%",
         "55%",
@@ -26,16 +26,20 @@
     },
     {
       "name": "PD trial backfill",
-      "wave": "0..........5...............0....",
+      "wave": "0.......5...........0...",
       "data": [
         "preemptible"
       ]
     }
   ],
   "edge": [
-    "a~>b work queued during the day is cut into the 20:00 regression"
+    "a~>b The 09:00 commit joins the 20:00 regression."
   ],
   "head": {
-    "text": "one UTC day on a chip-project farm, hour 0 at left, 32 slots of 45 min: nightly owns 20:00-08:00"
+    "text": "One UTC day on a chip-project farm, 24 one-hour slots. Nightly regression runs from 20:00 to 08:00.",
+    "tick": 0
+  },
+  "config": {
+    "stepPx": 28
   }
 }

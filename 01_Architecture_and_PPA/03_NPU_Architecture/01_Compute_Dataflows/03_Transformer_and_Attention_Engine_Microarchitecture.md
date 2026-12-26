@@ -23,7 +23,8 @@ Convolutional-network accelerators could be explained largely as a stream of den
 One peak-TOPS number cannot describe all of them. The chip needs a heterogeneous token pipeline.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
     C["command / token scheduler"] --> D["DMA + KV address generation"]
     D --> S["banked scratchpad"]
     S --> M["matrix / tensor engine"]
@@ -70,6 +71,7 @@ Adding a vector engine fixes the operator-coverage problem only if the score til
 Use a deliberately small example so every state transition is visible: one new token, one attention head with head dimension $d_h=64$, and 256 cached tokens divided into four 64-token KV blocks. The compiler has already tiled the projection weights and assigned scratchpad banks. A command contains a request ID, layer ID, token position, tensor addresses/layouts, precision, four KV block descriptors, and dependency/completion event IDs.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A["1. load activation + projection weights"] --> QKV["2. Q/K/V projection"]
     QKV --> APP["3. stage new K/V at token 256"]
@@ -155,7 +157,8 @@ where $d_h$ is head dimension and $M$ is an optional causal or padding mask. The
 As a hardware datapath, one query tile makes two passes through the matrix array wrapped around a vector/softmax stage — the same operand is handed between the array and the vector unit twice:
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     Q["Q tile"] --> QK["QKᵀ scores<br/>matrix array"]
     K["K tile"] --> QK
     QK --> SC["scale 1/sqrt(d_h)<br/>add mask<br/>vector"]

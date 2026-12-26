@@ -6,7 +6,7 @@
     },
     {
       "name": "send flit on VC",
-      "wave": "11000011000011"
+      "wave": "1.0...1.0...1."
     },
     {
       "name": "credits at sender",
@@ -26,7 +26,7 @@
     },
     {
       "name": "credit returning",
-      "wave": "0.....10....10"
+      "wave": "0.....1.0...1."
     }
   ],
   "head": {

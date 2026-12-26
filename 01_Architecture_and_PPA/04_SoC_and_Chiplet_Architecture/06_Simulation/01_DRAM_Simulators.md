@@ -68,12 +68,15 @@ A single bank *is* one such FSM — the "Bank / row-buffer FSMs" box of the §0 
 
 ```mermaid
 stateDiagram-v2
+    direction LR
     [*] --> Closed
-    Closed --> Opened : ACT, legal tRP after PRE
-    Opened --> Opened : RD or WR, tRCD after ACT then tCCD
-    Opened --> Closed : PRE, tRAS after ACT
-    Closed --> Refreshing : REF every tREFI
-    Refreshing --> Closed : bank free after tRFC
+    Closed: Closed<br/>ACT after tRP
+    Opened: Opened<br/>PRE after tRAS
+    Closed --> Opened : ACT
+    Opened --> Opened : RD or WR<br/>tRCD after ACT<br/>then observe tCCD
+    Opened --> Closed : PRE
+    Closed --> Refreshing : REF<br/>tREFI budget
+    Refreshing --> Closed : after tRFC
     Closed --> PowerDown : CKE low
     PowerDown --> Closed : CKE high
 ```
@@ -245,23 +248,24 @@ A concrete two-request replay shows where every reported number comes from. Assu
 Bank 2 begins closed. The first line is not converted into “latency = 32” at ingestion; it becomes request record `R0={arrival=100, tuple, op, source, bytes, state=queued}`. The engine then creates and consumes events:
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 116, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
-    participant T as "trace frontend"
-    participant Q as "request queue"
-    participant S as "scheduler + timing tables"
-    participant B as "bank/data-bus state"
-    participant M as "metric reducer"
-    T->>Q: "t=100 accept R0, decoded row12"
-    Q->>S: "R0 next command ACT"
-    S->>B: "t=100 ACT b2,row12"
-    Note over S,B: "write RD earliest=114, ACT/FAW/RAS deadlines"
-    T->>Q: "t=102 accept R1, same bank/row"
-    S->>B: "t=114 RD R0, reserve DQ [128,132)"
-    S->>B: "t=118 RD R1 after tCCD, reserve DQ [132,136)"
-    B-->>Q: "t=132 complete R0"
-    Q-->>M: "R0: arrival100, done132, 64 B"
-    B-->>Q: "t=136 complete R1"
-    Q-->>M: "R1: arrival102, done136, 64 B"
+    participant T as trace frontend
+    participant Q as Request<br/>queue
+    participant S as scheduler +<br/>timing tables
+    participant B as Bank and<br/>bus state
+    participant M as metric reducer
+    T->>Q: t=100 accept R0,<br/>decoded row12
+    Q->>S: R0 next<br/>command ACT
+    S->>B: t=100 ACT<br/>b2,row12
+    Note over S,B: write RD<br/>earliest=114,<br/>ACT/FAW/RAS<br/>deadlines
+    T->>Q: t=102 accept R1,<br/>same bank/row
+    S->>B: t=114 RD R0,<br/>reserve DQ<br/>[128,132)
+    S->>B: t=118 RD R1<br/>after tCCD,<br/>reserve DQ<br/>[132,136)
+    B-->>Q: t=132 complete R0
+    Q-->>M: R0: arrival100, done132, 64 B
+    B-->>Q: t=136 complete R1
+    Q-->>M: R1: arrival102, done136, 64 B
 ```
 
 **From request to events.** At cycle 100 the mapper and finite queue accept `R0`. Because the bank is closed, command preparation selects `ACT`; readiness succeeds, so the event mutates `open_row[b2]=12` and writes future deadlines, notably `next_allowed[b2][RD]=114`. `R1` arrives at 102 and waits against the same state. Cycles 101–113 are not assigned arbitrary idle latency: each readiness check fails with the explicit $t_{RCD}$ guard. At 114 the scheduler issues `RD R0`, records a command event, and reserves DQ cycles 128–131. The next same-group column command is legal at 118, so `RD R1` reserves 132–135. Completion is defined here as the edge after the final beat, producing $d_0=132$ and $d_1=136$. A simulator that defines completion at first beat may emit different absolute latencies; that convention must be declared and used consistently.
@@ -535,11 +539,16 @@ DRAMsim3 has no scheduling-policy key: the controller is FR-FCFS (§6) by constr
 
 **Reading the `address_mapping` string.** Exactly twelve characters: six two-character fields from `ch`, `ra`, `bg`, `ba`, `ro`, `co`, **most-significant field first**, with bit positions assigned from the right-hand end upward after shifting off the `shift_bits` byte-select bits. For this configuration `rochrababgco` means:
 
-```text
- bit 33 ................................. 18 17  16 15  14 13  12 ......... 6  5 .. 0
-[            row  (16 bits)                ][ra][ bank  ][bankgrp][ column (7) ][ byte ]
-        ch has zero width here (channels = 1) and occupies no bits
-```
+| Address bits | Width | Field |
+| --- | --- | --- |
+| 33–18 | 16 | Row |
+| 17 | 1 | Rank |
+| 16–15 | 2 | Bank within group |
+| 14–13 | 2 | Bank group |
+| 12–6 | 7 | Burst column |
+| 5–0 | 6 | Byte offset |
+
+One channel needs zero channel-select bits.
 
 The column field is only $\log_2(\text{columns})-\log_2(BL) = 10-3 = 7$ bits, the low three column bits being consumed by the burst. So a 64 B request walks 128 columns — 8 KB, one row — before crossing into the next bank group at bit 13. **Every stride result in §12 follows from that bit table**, which is why writing it out is the first thing to do with a new configuration. DRAMsim3's mapping is a pure bit-slice with no XOR hashing; for §5's `bank ^= row_bits` permutation you must add it, or use a tool that ships one (Ramulator's `MOP4CLXOR`).
 

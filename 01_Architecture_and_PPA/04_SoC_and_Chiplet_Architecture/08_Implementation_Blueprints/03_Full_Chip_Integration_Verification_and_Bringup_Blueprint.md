@@ -146,6 +146,7 @@ Each gate defines instruments, safe limits, expected evidence, timeout, rollback
 An ad hoc bring-up often jumps from “rails are up” to “try to boot Linux.” When it hangs, hundreds of assumptions changed at once: address map, clock/reset, DDR, firewall, interrupts, coherence, firmware, and power management. The repair is a **monotonic evidence ladder**: each stage enables one new dependency, proves it with an independent observation, and preserves a rollback configuration. No later feature is allowed to hide an earlier failure.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     C["freeze contract snapshot<br/>addresses / clocks / resets / power / IDs / errors"] --> G["generate RTL + software + verification<br/>UPF/constraints/docs/tests"]
     G --> S["structural and pre-silicon gates<br/>elaboration / connectivity / CDC-RDC / boot emulation"]

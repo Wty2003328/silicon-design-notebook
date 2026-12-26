@@ -11,7 +11,8 @@ This chapter reconstructs the platform that makes CPU, GPU, NPU, memory, storage
 ## 1. Control-plane components
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
     REG["model/artifact registry"] --> DEP["deployment controller"]
     INV["hardware/topology inventory"] --> PLC["placement solver"]
     POL["tenant/SLO/security policy"] --> PLC

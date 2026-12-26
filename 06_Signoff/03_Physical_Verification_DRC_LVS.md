@@ -112,7 +112,7 @@ A full-chip merged GDSII is $10^{10}$–$10^{12}$ polygons; even the $O(P\log P)
 DRC never asks *what circuit* the polygons form; a rule-clean layout can be the wrong netlist. And the layout is a **fresh artifact**, produced and edited by place-and-route, ECO scripts, analog draftsmen, and last-minute hand-fixes — none of which is *guaranteed* to preserve connectivity. A nudged wire bridges two nets; a dropped via opens one; a flipped device swaps source and drain. No upstream check re-reads the geometry, so the connectivity can **silently diverge** from the netlist that passed every other signoff. LVS is the only step that **reconstructs the circuit from the drawn polygons and compares it to the intended one.** Extraction is the *inverse* of layout, and the comparison is the proof that the inversion round-trips.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     LAY["Drawn polygons<br/>(GDSII)"] --> EXT["Extract devices + nets<br/>from geometry"]
     EXT --> GL["Layout graph<br/>(devices, nets, typed pins)"]
@@ -177,8 +177,8 @@ where $V$ = lifetime volume and $M$ = per-die margin. High-volume parts chase ev
 ## 5. Where PV sits — the last gate before masks
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     RL["Routed full-chip<br/>GDSII"] --> DRC["DRC<br/>manufacturable?"]
     RL --> LVS["LVS<br/>= netlist?"]
     DRC --> DFM["DFM / fill<br/>yield-aware"]

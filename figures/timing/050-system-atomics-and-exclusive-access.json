@@ -9,10 +9,10 @@
       "wave": "010........."
     },
     {
-      "name": "AWATOP",
+      "name": "AWATOP · AtomicLoad",
       "wave": "x2x.........",
       "data": [
-        "AtomicLoad ADD"
+        "ADD"
       ]
     },
     {
@@ -30,7 +30,7 @@
       "name": "WDATA",
       "wave": "x.2x........",
       "data": [
-        "operand = +1"
+        "+1"
       ]
     },
     {
@@ -48,7 +48,7 @@
       "name": "RDATA",
       "wave": "x.....3x....",
       "data": [
-        "original value"
+        "old"
       ]
     },
     {
@@ -65,5 +65,8 @@
   ],
   "head": {
     "text": "AtomicLoad ADD: one write-channel request produces BOTH an R response and a B response, sharing one ID"
+  },
+  "config": {
+    "stepPx": 48
   }
 }

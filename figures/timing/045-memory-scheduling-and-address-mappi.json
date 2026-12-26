@@ -27,5 +27,8 @@
   ],
   "head": {
     "text": "unbatched interleave, one division about 5 tCK: the short gap is the R-to-W guard, the long gap is tWTR plus CL"
+  },
+  "config": {
+    "stepPx": 54
   }
 }

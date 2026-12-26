@@ -30,7 +30,8 @@ Define non-goals. A first design can omit fine-grained preemption, nested parall
 ## 2. SM ownership decomposition
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     DISP["block distributor"] --> ADM["resource admission"]
     ADM --> WS["warp slots: PC + masks + state"]
     WS --> SCH["warp schedulers + scoreboards"]
@@ -94,18 +95,15 @@ A matrix/tensor instruction often spans many lanes and cycles. Specify the logic
 Structurally the pipeline couples an asynchronous operand-staging producer to the multiply-accumulate consumer, gated by a wait on data arrival:
 
 ```mermaid
-flowchart LR
-    subgraph PROD["async producer"]
-      GMEM["global memory"] --> ACE["async copy engine"]
-      ACE --> SMEM["shared memory, double buffered"]
-    end
-    subgraph CONS["multiply-accumulate consumer"]
-      FRAG["fragment staging per lane"] --> DEC["tile decomposition"]
-      DEC --> MAC["multiply-accumulate array"]
-      ACC["accumulator tile"] --> MAC
-      MAC --> ACC
-      ACC --> WB["writeback grouping"]
-    end
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
+    GMEM["Async producer<br/>global memory"] --> ACE["async copy engine"]
+    ACE --> SMEM["shared memory, double buffered"]
+    FRAG["Consumer<br/>fragment staging per lane"] --> DEC["tile decomposition"]
+    DEC --> MAC["multiply-accumulate array"]
+    ACC["accumulator tile"] --> MAC
+    MAC --> ACC
+    ACC --> WB["writeback grouping"]
     SMEM --> WAIT["wait for arrival"]
     WAIT --> FRAG
     REG["registers"] --> FRAG

@@ -276,7 +276,7 @@ where $T$ = true violations present, $F$ = false-positive count, $g(F)$ = per-it
 Static checks run on RTL, before and alongside simulation, and re-run on every change.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     C["RTL change"] --> L["Lint<br/>(synthesizable subset)"] --> CDC["CDC<br/>(clock crossings)"] --> RDC["RDC<br/>(reset crossings)"] --> OK["Clean:<br/>trusted for sim / synth"]
     OK -.->|any unwaived violation blocks hand-off| C

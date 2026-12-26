@@ -68,7 +68,8 @@ The first feature is **grouping**: count tokens per expert, prefix-sum those cou
 | inverse scatter | use stored token IDs and gate weights | logical outputs return to `t0…t7` order |
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     T["tokens t0…t7"] --> R["router + top-1<br/>0,3,0,1,3,3,2,3"]
     R --> H["histogram<br/>2,1,1,4"]
     H --> P["prefix offsets<br/>0,2,3,4,8"]
@@ -274,7 +275,8 @@ The pipeline is:
 Structurally, the router fans each token out to its $k$ experts and a **gate-weighted combine** folds their outputs back into one vector — the step a top-1 trace (§0.1) hides:
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     X["token x"] --> RT["router<br/>score E experts"]
     RT --> TK["top-k select<br/>gates g_a, g_b"]
     TK --> EA["expert a<br/>FFN"]

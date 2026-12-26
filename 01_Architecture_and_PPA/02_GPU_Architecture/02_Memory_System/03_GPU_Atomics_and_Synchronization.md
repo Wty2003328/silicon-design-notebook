@@ -100,7 +100,7 @@ So the design question becomes: what is the *shallowest* level of the GPU memory
 The answer is therefore forced: **shared memory for block scope, L2 for device scope.** Put a small ALU next to each of those arrays and you have GPU atomics.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     W["warp atomic instruction<br/>up to 32 lane addresses<br/>plus 32 operands"] --> AG["address generation<br/>and same-address conflict detection<br/>inside the LSU"]
     AG -->|"shared-memory address"| SMA["shared-memory atomic units<br/>one small ALU per bank<br/>inside the SM, block scope"]
@@ -113,7 +113,7 @@ flowchart TD
     SLk -->|"system scope must not stop here"| IC["NVLink or PCIe<br/>to peer GPU L2<br/>or to host memory"]
     SMA -->|"old value, atom only"| RB["lane destination registers"]
     SLk -->|"old value, atom only"| RB
-    classDef pt fill:#eef,stroke:#446,stroke-width:1px
+    classDef pt fill:#eef,stroke:#446,stroke-width:1px,color:#10283d
     class SL0,SLk,SLn,SMA pt
 ```
 
@@ -170,7 +170,7 @@ So the LSU carries a comparison network that partitions the active lanes into sa
 ### 3.2 The replay loop and its cost model
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A["pending mask equals the active lanes"] --> B{"pending mask empty"}
     B -->|"yes"| Z["instruction retires"]
@@ -593,8 +593,8 @@ Now trace `bad`:
 5. The warp will pop lane 5's entry and let it run only when the 31-lane path retires — which happens only when the loop exits — which happens only when the mutex becomes 0 — which happens only when lane 5 executes `unlock`, which is past the reconvergence point.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     L5["lane 5 won the CAS<br/>and is masked off<br/>at the reconvergence point"] --> R["the warp cannot reconverge<br/>until the loop path retires"]
     R --> S["the 31 spinning lanes stay in the loop<br/>because the mutex is still 1"]
     S --> M["the mutex stays 1 because unlock<br/>lies past the reconvergence point"]
@@ -762,8 +762,8 @@ The memory ordering here is fine. The problem is scheduling, and it is fatal.
 **A CUDA grid is not gang-scheduled.** Blocks are dispatched to SMs as slots free up, in no guaranteed order, and — in the general model — a block that has begun executing is not preempted off its SM until it finishes. There is no forward-progress guarantee *between* blocks. So:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     A["1728 resident blocks spin<br/>waiting for arrived to reach 10000"] --> B["no resident block ever exits<br/>the barrier"]
     B --> C["no SM block slot is ever released"]
     C --> D["blocks 1728 through 9999<br/>are never dispatched"]

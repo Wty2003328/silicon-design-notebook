@@ -40,7 +40,7 @@
     },
     {
       "name": "mismatch",
-      "wave": "0....1.0..",
+      "wave": "0....10...",
       "node": ".....b...."
     },
     {
@@ -53,5 +53,8 @@
   ],
   "head": {
     "text": "Delayed lockstep: the checker runs 2 cycles behind, so a disturbance cannot corrupt both channels identically"
+  },
+  "config": {
+    "stepPx": 48
   }
 }

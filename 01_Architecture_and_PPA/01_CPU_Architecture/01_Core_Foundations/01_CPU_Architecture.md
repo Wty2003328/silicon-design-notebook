@@ -21,7 +21,7 @@ First draw the two instructions on a cycle grid. Then ask what changes if the pr
 CPU features are easiest to remember as a sequence of failed machines. Start with a machine that completes one instruction before beginning the next. It is simple because only one instruction owns the datapath, but most hardware is idle most of the time. Pipelining fixes that utilization problem by overlapping instructions; the overlap then creates hazards that did not exist before. Each later feature is therefore both an optimization **and a new correctness obligation**:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A["One instruction at a time<br/>correct, long cycle, low utilization"]
     B["Pipeline<br/>stage registers + valid bits"]
@@ -63,14 +63,14 @@ A non-pipelined core drives one instruction through fetch → decode → execute
 
 Pipelining cuts the datapath into $N$ stages separated by registers and lets $N$ instructions occupy different stages at once. The clock now only has to cover the *slowest single stage*, and in steady state **one instruction completes every cycle** even though each still takes $N$ cycles end to end. The labels below are instruction fetch (IF), instruction decode (ID), execute (EX), memory access (MEM), and writeback (WB):
 
-```text
-cycle:   1    2    3    4    5    6    7    8
-I1:     IF   ID   EX   MEM  WB
-I2:          IF   ID   EX   MEM  WB
-I3:               IF   ID   EX   MEM  WB
-I4:                    IF   ID   EX   MEM  WB
-                          └── steady state: one WB per cycle ──┘
-```
+| Cycle | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| I1 | IF | ID | EX | MEM | **WB** | — | — | — |
+| I2 | — | IF | ID | EX | MEM | **WB** | — | — |
+| I3 | — | — | IF | ID | EX | MEM | **WB** | — |
+| I4 | — | — | — | IF | ID | EX | MEM | **WB** |
+
+Read one row for instruction latency. Read cycles 5–8 vertically to count one writeback per cycle.
 
 The trade is explicit: per-instruction **latency** is unchanged (slightly worse, because of register overhead), but **throughput** rises by up to $N\times$. This is the whole game — latency for throughput — and it is why the *iron law* separates cleanly into three independent knobs:
 
@@ -116,8 +116,8 @@ Because up to $N$ instructions now coexist, two obligations follow directly and 
 The following is the minimal **implementation structure**, not just the five stage names. The wide arrows carry instruction data and decoded control. The dashed arrows are the control paths that make overlap safe.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 42, "rankSpacing": 58, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
     PC["PC register"] --> IF["IF: instruction memory"]
     IF --> IFID["IF/ID register<br/>PC, instruction, valid"]
     IFID --> ID["ID: decode + register read"]
@@ -253,25 +253,18 @@ That is the whole idea. The signal-level realization (one comparator per source 
 
 **The same two cases as a picture** — line up each producer's compute stage against its consumer one slot behind, and read off *when* the datum exists against *when* it is wanted. A forward is legal only when its arrow points **rightward in time** (produced no later than needed); the load-use case is the one arrow that would point left. These are the two shapes §3.1 then traces in full:
 
-```text
-Producer/consumer timing — when the value EXISTS vs. when it is WANTED
-( * = value produced here,  + = value used here,  ## = injected bubble )
+Compare two independent runs. Both start counting at cycle 1. Bold stages produce or consume the forwarded value.
 
-CASE 1 — producer is an ALU op  ->  bypass succeeds, 0 bubbles
-cycle:  1    2    3    4    5
-I0 ADD: IF   ID   EX*  MEM  WB
-I1 SUB:      IF   ID   EX+  MEM
-   x5 produced at END of cyc 3 (latched into EX/MEM); used at START of cyc 4.
-   EX/MEM->EX: end-3 precedes start-4  =>  in time, 0 bubbles.
+| Instruction | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| I0 ADD | IF | ID | **EX** | MEM | WB | — | — |
+| I1 SUB | — | IF | ID | **EX** | MEM | WB | — |
+| I2 LW | IF | ID | EX | **MEM** | WB | — | — |
+| I3 ADD | — | IF | ID | Hold ID | **EX** | MEM | WB |
 
-CASE 2 — producer is a LOAD  ->  bypass impossible, 1 bubble
-cycle:  1    2    3    4    5    6
-I2 LW:  IF   ID   EX   MEM* WB
-I3 ADD:      IF   ID   ##   EX+  MEM
-   x7 returns only at END of cyc 4. Unstalled, EX+ would sit at cyc 4 and
-   need MEM->EX to run end-4 -> start-4 = BACKWARD in time => impossible.
-   So stall 1 cyc; EX+ slides to cyc 5, then MEM/WB->EX forwards normally.
-```
+**I0 → I1.** x5 is available at the end of cycle 3. EX/MEM forwards to EX in cycle 4 with no bubble.
+
+**I2 → I3.** The load produces x7 at the end of cycle 4. Without a stall, the ADD would need it at the start of that same cycle. Hold the consumer in ID for one cycle, insert a bubble in EX, then forward from MEM/WB to EX in cycle 5.
 
 *Worked number — what forwarding buys.* Suppose 40% of instructions consume the immediately-preceding result. Without forwarding, an ALU→ALU RAW waits until the producer reaches WB — 2 bubbles — so the data-hazard tax is $0.40 \times 2 = 0.80$ CPI, nearly doubling a base-1 CPI. Forwarding zeroes every ALU-producer case; only the subset whose producer is a *load* survives, at 1 bubble each. With loads ≈ 25% of those producers, the residue is $0.40 \times 0.25 \times 1 = 0.10$ CPI — exactly the $f_{\text{load-dep}}$ of §2. Forwarding turns an 0.80-CPI tax into 0.10, an **8× cut**, and what remains is precisely the causality-limited load-use case the compiler must schedule around.
 
@@ -509,31 +502,20 @@ The diagram makes the two tables one picture. Processor-initiated triggers are n
 
 ```mermaid
 stateDiagram-v2
-    direction LR
-    I: Invalid
-    S: Shared
-    E: Exclusive
-    M: Modified
-    I --> E: PrRd / BusRd (no sharer)
-    I --> S: PrRd / BusRd (sharer)
+    I: I · Invalid
+    S: S · Shared<br/>Read hit or snooped BusRd<br/>leaves the line shared
+    E: E · Exclusive<br/>Read hit stays E
+    M: M · Modified<br/>Read or write hit stays M
+    I --> E: PrRd / BusRd<br/>no sharer
+    I --> S: PrRd / BusRd<br/>sharer
     I --> M: PrWr / BusRdX
     S --> M: PrWr / BusUpgr
-    E --> M: PrWr / silent, no bus
-    E --> S: snoop BusRd / assert shared
-    M --> S: snoop BusRd / Flush (WB + supply)
-    S --> I: evict (silent), or snoop BusRdX/BusUpgr (inval)
-    E --> I: evict (silent), or snoop BusRdX (inval)
-    M --> I: evict / BusWB, or snoop BusRdX / Flush + inval
-    S --> S: PrRd hit; snoop BusRd (assert shared)
-    E --> E: PrRd hit
-    M --> M: PrRd / PrWr hit
-    note left of E
-      Pr* = this core (processor-initiated).
-      snoop / Bus* = a remote core's request.
-      After the slash is the bus action;
-      'silent' = no bus transaction.
-      The silent E to M is MESI's reason to exist.
-    end note
+    E --> M: PrWr / silent
+    E --> S: snoop BusRd<br/>assert shared
+    M --> S: snoop BusRd<br/>flush + supply
+    S --> I: evict or snoop<br/>BusRdX or BusUpgr
+    E --> I: evict or snoop<br/>BusRdX
+    M --> I: evict / BusWB<br/>or snoop BusRdX<br/>flush then invalidate
 ```
 
 **Why a real controller has more than four states — the transient limbo.** The tables above assume an *atomic bus*: a request, all snoops, and the data transfer appear to happen in one indivisible step, so a line is only ever in one of the four stable states. Real interconnects are **split-transaction** — a coherence operation is a *chain* of messages (request → arbitration → snoops → responses → data → completion) spread over many cycles and, on a mesh, many hops. Between issuing a BusRdX and receiving the last acknowledgement, the line is neither cleanly I nor cleanly M: it sits *in flight*, and a second core may race a conflicting request to it in that window. The controller must therefore hold it in a **transient state** — conventionally named for the pending transition (e.g. an "I heading to M, awaiting data and acks" state) — in which it stalls or NACKs conflicting snoops until the chain closes. This is why a production coherence FSM has not 4 but **dozens** of states: the four stable states plus a transient state for each multi-message transition. We do not enumerate them — the *count* is an implementation detail — but the *reason* is fundamental, and the agent that makes the sprawling chain *appear* atomic (the ordering point that admits one transaction per line at a time) is derived at the interconnect level in [ACE_and_CHI §1.1 and §4.1](../06_Coherence_and_Consistency/03_ACE_and_CHI.md). The canonical race lives exactly here: two S-holders both issuing BusUpgr for the same line resolve at the serialization point, which orders one first; the loser observes the winner's invalidate, drops S→I, and its own BusUpgr **fails and is reissued as a BusRdX** (it no longer has valid data) — a transition the atomic-bus table cannot express but the transient states must.

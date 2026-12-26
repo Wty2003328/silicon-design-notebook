@@ -2,34 +2,34 @@
   "signal": [
     {
       "name": "CK_t at this device",
-      "wave": "0.1.0.1.0.1.0.1.0."
+      "wave": "0....1....0...."
     },
     {},
     {
       "name": "DQS, delay code k-1",
-      "wave": "0.1.0............."
+      "wave": "0.1.0.........."
     },
     {
       "name": "DQ returned",
-      "wave": "0................."
+      "wave": "x....0........."
     },
     {},
     {
       "name": "DQS, delay code k",
-      "wave": "0..1.0............"
+      "wave": "0...1.0........"
     },
     {
       "name": "DQ returned",
-      "wave": "0................."
+      "wave": "x......0......."
     },
     {},
     {
       "name": "DQS, delay code k+1",
-      "wave": "0...1.0..........."
+      "wave": "0.....1.0......"
     },
     {
       "name": "DQ returned",
-      "wave": "0.1..............."
+      "wave": "x........1....."
     }
   ],
   "head": {

@@ -2,37 +2,38 @@
   "signal": [
     {
       "name": "CMD",
-      "wave": "=..=...=..=.........",
+      "wave": "=..=...=..=...",
       "data": [
         "ACT",
         "RD",
         "PRE",
         "ACT"
       ],
-      "node": "a..b...c..d........."
+      "node": "a..b...c..d..."
     },
     {
       "name": "WL",
-      "wave": "01.....0............"
+      "wave": "01.....0...1.."
     },
     {
       "name": "BL pair",
-      "wave": "=.=..=.=..=.........",
+      "wave": "=.=..=.=..=.=.",
       "data": [
         "VDD/2",
-        "charge share",
-        "latch and restore",
+        "share",
+        "restore",
         "equalize",
-        "VDD/2"
+        "VDD/2",
+        "share"
       ]
     },
     {
       "name": "SAE",
-      "wave": "0.1....0............"
+      "wave": "0.1....0....1."
     },
     {
       "name": "DQ",
-      "wave": "x....=..x...........",
+      "wave": "x....=..x.....",
       "data": [
         "burst"
       ]

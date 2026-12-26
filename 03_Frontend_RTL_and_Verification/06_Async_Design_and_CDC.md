@@ -146,8 +146,8 @@ if (req_sync) begin data_out <= data_hold; ack <= 1'b1; end // dst: capture, ack
 A dual-clock FIFO overlaps transfers. The writer stores each accepted word in a dual-port memory and advances its local pointer. The reader consumes in order using its own clock. Each side synchronizes the other side’s registered Gray pointer and computes a conservative status flag. Check reset sequencing and pointer timing in both directions.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     subgraph WR["Write domain (wr_clk)"]
         WP["wr_ptr (bin)"] --> WG["→ Gray"]
         WF["full logic"]

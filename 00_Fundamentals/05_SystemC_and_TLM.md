@@ -76,21 +76,23 @@ The core of the kernel is a loop over **delta cycles**. A delta cycle is a step 
 When no process is runnable after a delta cycle, the kernel enters the **timed** phase: it advances `sc_time` to the earliest pending timed notification (`notify(t)`, $t>0$), makes the corresponding processes runnable, and resumes at evaluate. When nothing is left, simulation ends.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":44,"rankSpacing":50,"wrappingWidth":178,"padding":12}}}%%
 flowchart TD
-    INIT([elaboration done → start_of_simulation<br/>all processes made runnable<br/>except dont_initialize / SC_CTHREAD]):::se --> EVAL
-    EVAL["EVALUATE<br/>run each runnable process to wait()/return, any order<br/>reads see OLD channel values<br/>signal write() calls request_update()"]
-    EVAL -->|"immediate notify() — adds to the CURRENT runnable set<br/>(order-dependent → discouraged)"| EVAL
-    EVAL --> UPD["UPDATE<br/>execute pending update() requests<br/>sc_signal new values commit HERE"]
-    UPD --> DN["DELTA-NOTIFY<br/>process notify(SC_ZERO_TIME) + update-triggered events<br/>build next runnable set"]
-    DN -->|"runnable set non-empty<br/>DELTA CYCLE — same simulated time"| EVAL
-    DN -->|"runnable set empty"| TIMED["TIMED-NOTIFY<br/>advance sc_time to earliest pending notify(t>0)"]
-    TIMED -->|"a timed event is due — TIME ADVANCES"| EVAL
-    TIMED -->|"no events remain"| DONE([simulation ends]):::se
+    INIT(["Start simulation<br/>Schedule eligible initial processes"]):::se --> EVAL
+    EVAL["Evaluate<br/>Run processes to wait or return.<br/>Signal writes request updates."]
+    EVAL -->|"Immediate notify"| NEXT["Add sensitive processes<br/>to this runnable set"]
+    NEXT --> EVAL
+    EVAL -->|"No runnable process"| UPD["Update<br/>Commit pending channel changes"]
+    UPD --> DN["Delta notification<br/>Deliver zero-time and update events"]
+    DN -->|"Work ready at the same time"| EVAL
+    DN -->|"No runnable process"| TIMED{"Timed event pending?"}
+    TIMED -->|Yes| ADV["Advance time and notify"]
+    ADV --> EVAL
+    TIMED -->|No| DONE(["Quiescent"]):::se
     classDef se fill:#fbcfe8,stroke:#9d174d,color:#000
 ```
 
-This is **exactly** the SystemVerilog region model of [Procedural Processes and IPC](../03_Frontend_RTL_and_Verification/03_Procedural_Processes_and_IPC.md): SystemC's *evaluate* = SV's *Active* region (blocking reads/writes, RHS evaluation), SystemC's *update* = SV's *NBA* region (non-blocking `<=` commit), and the delta-cycle loop is SV's "iterate zero-delay updates to a fixed point within the time slot." An `sc_signal` write *is* a non-blocking assignment; a plain C++ member write *is* a blocking assignment. If you already know why RTL puts `<=` in the clocked block, you already know why `sc_signal` uses request-update — it is the same theorem.
+**Read the loop at one timestamp.** An immediate notification can wake another process during evaluation. An `sc_signal` write requests an update, so another process reading the signal during the same evaluation phase still sees its previous value. A value change can trigger a further delta cycle. Only when that work has settled can simulated time advance. This deferred visibility is a useful analogy for [SystemVerilog nonblocking assignments](../03_Frontend_RTL_and_Verification/03_Procedural_Processes_and_IPC.md). The two schedulers have different event regions and notification rules.
 
 The smallest concrete trace is two processes, `producer` and `consumer`, joined by `sc_signal<int> x`. At time 10 ns and delta 0, `producer` reads old `x=0` and requests `x.write(1)`. The write does **not** mutate the readable value. At the update boundary the channel commits `x=1`; `value_changed_event()` then makes `consumer` runnable in delta 1 at the same 10 ns. The consumer can now read 1. No target clock tick occurred between the write and observation:
 
@@ -271,14 +273,11 @@ A plain port carries one direction; a transaction needs *two* (an initiator driv
 - **`tlm_target_socket`** = the mirror: a forward export (it *implements* the forward interface) plus a backward port (to call back into the initiator).
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     GP[["tlm_generic_payload<br/>cmd, addr, ptr, len, resp"]]
-    subgraph INIT["Initiator (CPU / DMA)"]
-      IS["tlm_initiator_socket<br/>fwd port + bwd export"]
-    end
-    subgraph TARG["Target (memory / slave)"]
-      TS["tlm_target_socket<br/>fwd export + bwd port"]
-    end
+    IS["Initiator · CPU or DMA<br/>tlm_initiator_socket<br/>fwd port + bwd export"]
+    TS["Target · memory<br/>tlm_target_socket<br/>fwd export + bwd port"]
     IS -->|"FORWARD: b_transport / nb_transport_fw<br/>payload by reference"| TS
     TS -->|"BACKWARD: nb_transport_bw / invalidate_dmi"| IS
     GP -.->|"one object, filled by initiator"| IS
@@ -354,15 +353,15 @@ The **base protocol** defines four phases in order — **`BEGIN_REQ → END_REQ 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant I as Initiator (e.g. CPU / DMA)
-    participant T as Target (e.g. memory / slave)
-    Note over I,T: one ref-counted payload passed by reference, every call carries an sc_time delay
+    participant I as Initiator<br/>CPU or DMA
+    participant T as Target<br/>memory
+    Note over I,T: One shared payload by reference.<br/>Each call carries an sc_time delay.
     I->>T: nb_transport_fw(trans, BEGIN_REQ, delay)
     T-->>I: TLM_ACCEPTED
     T->>I: nb_transport_bw(trans, END_REQ, delay)
     I-->>T: TLM_ACCEPTED
-    Note over I,T: request phase closed → initiator may issue the NEXT BEGIN_REQ (pipelining)
-    Note over T: target models access latency, adds it to delay
+    Note over I,T: Request phase ends.<br/>The next BEGIN_REQ is now legal.
+    Note over T: Add access latency<br/>to the delay.
     T->>I: nb_transport_bw(trans, BEGIN_RESP, delay)
     I-->>T: TLM_ACCEPTED
     I->>T: nb_transport_fw(trans, END_RESP, delay)

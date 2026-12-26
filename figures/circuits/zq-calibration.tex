@@ -2,24 +2,16 @@
 \usepackage{circuitikz}
 \begin{document}
 \begin{circuitikz}[american,thick,scale=1.0]
-  \draw (0,3.2) node[above]{$V_{DDQ}$} -- (0,2.6);
-  \draw (0,2.6) to[vR=$R_{ON}$] (0,1.0);
-  \draw (0,1.0) -- (0,0.4);
-  \node[right] at (0.15,0.75) {\small ZQ pad};
-  \draw (0,0.4) to[R,l_={$R_{ZQ}=240\,\Omega$}] (0,-1.2);
-  \draw (0,-1.2) node[ground]{};
-  \draw (0,1.0) -- (1.7,1.0);
-  \node[draw,minimum width=1.4cm,minimum height=1.4cm] (C) at (2.6,0.4) {\small cmp};
-  \draw (1.7,1.0) -- (C.north west);
-  \draw (6.0,3.2) node[above]{$V_{DDQ}$} -- (6.0,2.6);
-  \draw (6.0,2.6) to[R=$R$] (6.0,1.0);
-  \draw (6.0,1.0) to[R=$R$] (6.0,-0.6);
-  \draw (6.0,-0.6) node[ground]{};
-  \draw (6.0,1.0) -- (4.4,1.0) -- (4.4,-0.2) -- (C.south east);
-  \node[above] at (5.2,1.05) {\small $V_{DDQ}/2$};
-  \node[draw,minimum width=2.6cm,minimum height=0.9cm] (N) at (2.6,-2.2) {\small up/down counter};
-  \draw (C.south) -- (2.6,-1.75);
-  \draw[->] (N.west) -- (-3.6,-2.2) -- (-3.6,1.8) -- (-0.25,1.8);
-  \node[left] at (-3.65,0.2) {\small leg code};
+\draw (0,3.6) node[above]{$V_{DDQ}$} to[vR=$R_{ON}$] (0,1.15)
+    node[circ]{} to[R,l_={$R_{ZQ}=240\,\Omega$}] (0,-1.3) node[ground]{};
+  \draw (6.8,3.6) node[above]{$V_{DDQ}$} to[R=$R$] (6.8,1.15)
+    node[circ]{} to[R=$R$] (6.8,-1.3) node[ground]{};
+  \node[draw,minimum width=1.9cm,minimum height=1.0cm] (C) at (3.4,1.15) {\small compare};
+  \draw (0,1.15) -- (C.west) node[midway,below]{\small ZQ pad};
+  \draw (6.8,1.15) -- (C.east) node[midway,below]{\small $V_{DDQ}/2$};
+  \node[draw,minimum width=2.8cm,minimum height=0.9cm] (N) at (3.4,-2.35) {\small up/down counter};
+  \draw[->] (C.south) -- (N.north);
+  \draw[->] (N.west) -- (-3.4,-2.35) -- (-3.4,2.375) -- (-0.45,2.375);
+  \node[left] at (-3.4,0.15) {\small leg code};
 \end{circuitikz}
 \end{document}

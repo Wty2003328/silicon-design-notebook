@@ -35,8 +35,8 @@ Start from the requirement and let the structure fall out: *make a fast on-die o
 | make the output a *multiple* of the reference, not a copy | scale the output down before comparing | **Feedback divider $\div N$** (§1.4) |
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     REF["f_ref"] --> RDIV["ref div M"] --> PFD["PFD<br/>measure phase error"]
     PFD --> CP["Charge pump<br/>+ loop filter<br/>integrate to V_ctrl"]
     CP --> VCO["VCO<br/>voltage -> frequency"]
@@ -209,7 +209,7 @@ The lever tying it together is **$K_{vco}$**. A high $K_{vco}$ (ring) buys a wid
 The DLL answers a narrower question — *align a clock's phase to a reference* — and answers it by deleting the one block that causes the PLL all its trouble. Replace the VCO with a **voltage-controlled delay line (VCDL)**: instead of turning voltage into frequency, it imposes a controlled *delay* on edges that already exist.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     REF["f_ref"] --> PFD["PFD"]
     REF -->|"clock in: edges to be delayed"| VCDL["VCDL<br/>delay line (not oscillator)"]

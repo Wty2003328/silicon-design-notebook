@@ -112,7 +112,7 @@ The one non-negotiable rule underneath the table: **never silently split an arch
 Exactly one thing must be true of an atomic: conflicting operations on the granule must be totally ordered at *one* place. There are two places to put it, and the entire performance argument of this page is about which one.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     ISSUE["LSU atomic entry<br/>address, operand, op,<br/>ordering, ROB age"] --> XLAT["Translate and check<br/>read plus write permission,<br/>alignment, size"]
     XLAT --> NONSPEC["Wait for the<br/>non-speculative point"]
@@ -123,8 +123,8 @@ flowchart TD
     FAR --> RESP
     RESP --> ORD["Satisfy release-before and<br/>acquire-after obligations"]
     ORD --> ROB["Write destination register,<br/>retire precisely"]
-    classDef near fill:#dff0d8,stroke:#3c763d
-    classDef far fill:#d9edf7,stroke:#31708f
+    classDef near fill:#dff0d8,stroke:#3c763d,color:#10283d
+    classDef far fill:#d9edf7,stroke:#31708f,color:#10283d
     class NEAR near
     class FAR far
 ```
@@ -511,10 +511,6 @@ Three properties of this module are the design, and the rest is plumbing. **Clea
 
 LR arms at cycle 2, a remote invalidate lands at cycle 5, the monitor clears at 6, the SC at 7 fails
 
-- `a~>b` window of exposure
-- `b->c` clear beats everything
-- `c~>d` SC probes a dead reservation
-
 **Contract.** `resv_valid` is armed by a retiring LR and cleared by the first qualifying event; `sc_hit` is the combinational AND of validity, tag match, and context match, sampled when `sc_probe` asserts. The SC's architectural result is `0` if and only if `sc_hit` was true at the probe *and* the subsequent ownership acquisition committed.
 
 **Concrete trace.** Cycle 1: `lr.w a0` executes. Cycle 2: the monitor registers `tag(a)` and asserts `resv_valid`. Cycles 3–4: `addi` computes the new value — no memory traffic, per the constrained-sequence rule. Cycle 5: a remote core's store to another word in the same 64-byte granule causes the home to send an invalidate; `snoop_inval` asserts. Cycle 6: `clear_by_snoop` fires and `resv_valid` drops. Cycle 7: `sc.w` probes; `sc_hit` is low; no ownership request is issued at all. Cycle 8: `t1 = 1`. Cycle 9: `bnez` takes the branch back to `retry`.
@@ -624,7 +620,7 @@ Three different eras, three different constraints, and — importantly — none 
 An atomic is simultaneously a load (it returns a value to a register, so it needs a destination tag and must participate in load ordering) and a store (it writes memory, so it needs an address in the store queue and its write must be tracked against younger loads). Implementations do one of two things: allocate an entry in *both* the load queue and the store queue and link them, or allocate one unified LSQ entry with an "atomic" flag and two completion conditions. The unified entry is more common in new designs because the two halves can never separate, and keeping them in two structures means every ordering check has to remember to look in both.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     REN["Rename and dispatch<br/>allocate ROB entry plus<br/>a linked LQ and SQ entry"] --> AGEN["Address generation"]
     AGEN --> TLB["TLB lookup<br/>check read AND write permission,<br/>alignment, size, dirty bit"]
@@ -637,8 +633,8 @@ flowchart TD
     SER --> RESP["Response: old value,<br/>success flag"]
     RESP --> ACQ["Acquire obligations:<br/>validate younger loads,<br/>replay any that were snooped"]
     ACQ --> RET["Write destination register,<br/>retire"]
-    classDef safe fill:#dff0d8,stroke:#3c763d
-    classDef danger fill:#f2dede,stroke:#a94442
+    classDef safe fill:#dff0d8,stroke:#3c763d,color:#10283d
+    classDef danger fill:#f2dede,stroke:#a94442,color:#10283d
     class PFO safe
     class SER danger
 ```
@@ -776,9 +772,6 @@ $$
 
 Three atomics to one address, schematic: near-core serializes on line transfer, the home serializes on its own RMW pipeline
 
-- `a~>b` transfer sits inside the service time
-- `d~>e` only the array turnaround sits inside it
-
 **Contract.** Both rows show the same three atomics from cores C0, C1, C2 to one address. The `op done` rows mark the instants at which each operation becomes globally performed; the spacing between marks *is* the service time $S$.
 
 **Concrete trace.** Near: C0 owns the line and completes at cycle 3; the line must then migrate to C1, which completes at cycle 8; migrate again to C2, completing at 13. Five cycles between completions, all of it transfer. Far: C0's request occupies the home pipeline from cycle 0 and is performed at cycle 2; C1's from 3, performed at 5; C2's from 6, performed at 8. Three cycles between completions, all of it array turnaround, while C1's and C2's requests were *in flight across the network at the same time as C0's was executing*.
@@ -861,14 +854,14 @@ A transaction is the retirement discipline of [Retirement, Recovery, and Precise
 ```mermaid
 stateDiagram-v2
     [*] --> Idle
-    Idle --> Active: begin, checkpoint regs and arm sets
-    Active --> Active: buffer stores, mark reads
-    Active --> Commit: end with no conflict, within capacity
-    Active --> Abort: conflicting snoop, capacity, or illegal op
-    Commit --> Idle: flip write set visible in one instant
-    Abort --> Active: retry if budget remains
+    Active: Active<br/>Buffer stores and track reads
+    Idle --> Active: begin / checkpoint<br/>and arm sets
+    Active --> Commit: end within capacity<br/>without conflict
+    Active --> Abort: conflict, overflow<br/>or illegal operation
+    Commit --> Idle: publish writes<br/>atomically
+    Abort --> Active: retry allowed
     Abort --> Fallback: retry budget exhausted
-    Fallback --> Idle: take real lock, run non-transactionally
+    Fallback --> Idle: take lock and run<br/>outside transaction
 ```
 
 **Contract.** `Active` is the only state in which speculative state exists; `Commit` and `Abort` are instantaneous transitions that either publish all of it or discard all of it. The `Fallback` path is not an optimization — it is the only reason the machine is guaranteed to make progress at all.
@@ -972,7 +965,7 @@ An average atomic latency is close to useless: one hot lock dominates the tail w
 ### 13.3 The diagnostic sequence
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart TD
     A["Low IPC, scaling stops<br/>or reverses with thread count"] --> B{"Locked or exclusive<br/>op rate high?"}
     B -->|"no"| Z["Not an atomics problem.<br/>Look elsewhere."]

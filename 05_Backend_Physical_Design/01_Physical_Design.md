@@ -58,7 +58,7 @@ Each stage makes one more thing about $\tau_{wire}$ real, and none can run befor
 5. Because step $n$ changes the geometry step $n{-}1$ assumed, slack moves under you at every stage → **timing closure iterates** (§6).
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     IN["Netlist + SDC + LEF/tech + libs<br/>(pure connectivity, timing = fiction)"] --> FP
     FP["Floorplan<br/>die size, macros, power grid, I/O<br/>(fixes the frame; least reversible)"]

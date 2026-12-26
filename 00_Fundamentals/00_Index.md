@@ -7,6 +7,7 @@ Follow a charge into a logic gate, then a register. Build arithmetic and memory 
 Read §§2–4 of the first chapter, then §4 of Logic Building Blocks. The table below gives the longer construction sequence.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     MOS["MOS transistor controls a conducting path"] --> CMOS["complementary CMOS restores logic levels"]
     CMOS --> GATE["gates compose Boolean functions"]

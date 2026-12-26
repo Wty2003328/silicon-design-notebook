@@ -36,7 +36,7 @@ The LSU is simultaneously an address pipeline, an associative dependency checker
 The simplest correct processor executes memory operations in program order and waits for each to finish. It needs almost no disambiguation logic, but one cache miss stops every later memory operation. The modern load-store unit (LSU) emerges by relaxing that serialization one constraint at a time:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 42, "rankSpacing": 56, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A["Blocking in-order memory<br/>one operation completes before the next"]
     B["Committed store buffer<br/>retire before cache drain"]
@@ -113,28 +113,19 @@ A store-queue (SQ) entry tracks:
 The two ledgers feed two associative (content-addressable) searches that run in opposite directions: a load searches the store queue for older writers; a resolving store searches the load queue for younger early readers.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 38, "rankSpacing": 52, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart TB
     AGU["AGU + DTLB<br/>address, byte mask, age"]
-
-    subgraph SQ["Store queue (age-ordered)"]
-        SQe["per store: age, addr, mask<br/>data, data-valid, drained"]
-    end
-    subgraph LQ["Load queue (age-ordered)"]
-        LQe["per load: age, addr, mask<br/>dest reg, executed, replay"]
-    end
-
+    SQe["Store queue by age<br/>per store: age, addr, mask<br/>data, data-valid, drained"]
+    LQe["Load queue by age<br/>per load: age, addr, mask<br/>dest reg, executed, replay"]
     AGU -->|"load path"| FSRCH["load scans SQ<br/>youngest older overlap"]
     AGU -->|"store path"| DSRCH["store scans LQ<br/>younger executed overlap"]
-
     FSRCH --> SQe
     DSRCH --> LQe
-
     SQe -->|"hit + data valid"| FMUX["forward mux<br/>youngest older per byte"]
     SQe -.->|"hit + data late"| STALL["stall or replay load"]
     L1["L1 D-cache"] -->|"bytes no store covers"| FMUX
     FMUX --> RES["load value to dest reg"]
-
     LQe --> VIO{"younger load<br/>read too early?"}
     VIO -->|"overlap"| RPL["replay load + dependents<br/>train predictor"]
     VIO -->|"none"| OK["no action"]
@@ -221,7 +212,8 @@ Before translation completes, two virtual addresses with the same 12-bit page of
 Suppose an older 4-byte store `S0` writes addresses `A+0..A+3`, a younger 2-byte store `S1` overwrites `A+1..A+2`, and then load `L` reads four bytes from `A+0`. Program order is `S0 < S1 < L`. The correct source is selected independently for every load byte:
 
 ```mermaid
-flowchart TB
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart LR
     L["L requests A+0, A+1, A+2, A+3"]
     S1["S1 — youngest older match<br/>valid bytes: A+1, A+2"]
     S0["S0 — next older match<br/>valid bytes: A+0..A+3"]
@@ -285,27 +277,28 @@ Coherence probes create another validation point. If a speculative load read a l
 Take an older store `S` whose address operand is delayed and a younger load `L` whose address is already known. The predictor says independent, so `L` reads the cache and wakes dependent instructions. Later `S` computes the same address. Merely reissuing `L` is not enough: every consumer that used the stale value must also be prevented from committing.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 16, "width": 106, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
-    participant SQ as Store queue: older S
-    participant LQ as Load queue: younger L
-    participant DC as L1 data cache
-    participant WB as Result broadcast / dependents
-    participant RP as Replay controller
-    participant ROB as ROB / retirement
+    participant SQ as Store queue:<br/>older S
+    participant LQ as Load queue:<br/>younger L
+    participant DC as L1 data<br/>cache
+    participant WB as Broadcast<br/>to users
+    participant RP as Replay<br/>controller
+    participant ROB as ROB /<br/>retirement
 
-    LQ->>LQ: predictor permits issue past unresolved S
+    LQ->>LQ: issue L past<br/>unresolved S
     LQ->>DC: read address A
-    DC-->>LQ: return old value V0
-    LQ->>WB: write V0, wake dependent slice
-    SQ->>SQ: S address resolves to A, data is V1
-    SQ->>LQ: compare against younger executed loads
-    LQ-->>RP: violation: L observed before older overlapping S
-    RP->>ROB: mark L and affected younger results noncommittable
-    RP->>WB: poison/squash dependent results and pending requests
-    RP->>LQ: reset L completion, wait for or forward from S
-    RP->>RP: train load/store PCs into one dependency set
-    LQ->>WB: replay L with V1, then re-execute dependents
-    ROB->>ROB: retire only after replayed chain is valid
+    DC-->>LQ: return old<br/>value V0
+    LQ->>WB: write V0, wake<br/>dependent slice
+    SQ->>SQ: S address<br/>resolves to A,<br/>data is V1
+    SQ->>LQ: compare<br/>against<br/>younger<br/>executed loads
+    LQ-->>RP: violation: L observed<br/>before older overlapping S
+    RP->>ROB: block L<br/>and younger<br/>commits
+    RP->>WB: kill dependent<br/>results<br/>and requests
+    RP->>LQ: reset L completion,<br/>wait for or forward from S
+    RP->>RP: train<br/>load/store<br/>PCs into one<br/>dependency set
+    LQ->>WB: replay L with V1, then<br/>re-execute dependents
+    ROB->>ROB: retire only<br/>after replayed<br/>chain is valid
 ```
 
 There are three recovery granularities:

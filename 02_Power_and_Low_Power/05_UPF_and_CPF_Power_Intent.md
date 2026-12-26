@@ -40,7 +40,7 @@ Underneath all four sits the grouping construct — the **power domain** and its
 The organizing principle is that this file is the **single golden source of power truth**, and every tool reads the same one:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart": {"nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
 flowchart TD
     RTL["RTL<br/>(function only)"]
     UPF["UPF power intent<br/>(domains, supplies,<br/>ISO / LS / RET, PST)"]
@@ -147,21 +147,15 @@ where $E_{reinit}$ = energy to rebuild the dropped state on wake, $T_{wake}$ = a
 **Where the three cells physically sit (one crossing).** §3–§5 each defined one boundary cell in isolation; here is how they occupy a *single* power-domain crossing together. The gated domain (`PD_CPU`) runs on a **switched rail** fed by a power switch; the receiver lives in an **always-on domain** (`PD_AON`). On the crossing itself sit the always-on cells: the isolation cell clamps the gated output — powered by AON so it still works while the source is dark — and, *only if the two sides differ in voltage*, a level shifter follows it (when a boundary is both gated and cross-voltage, one combined iso+LS cell does both jobs). Retention flops stay *inside* the gated domain but keep their shadow latch on the always-on rail. The cost the picture makes visible: every control signal — `sleep`, `iso_en`, `save`/`restore` — originates in the always-on PMU and must reach its target through **always-on buffers**, because ordinary buffers in the gated region die the instant it powers off.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     PMU["PMU controller<br/>sleep / iso / save / restore"]
     PS["Power switch (header)<br/>VDD_CPU_IN to VDD_CPU_SW<br/>opened by sleep"]
-    subgraph CPU["Gated domain PD_CPU — switched rail VDD_CPU_SW"]
-        LOGIC["ordinary flops<br/>corrupt to X when off"]
-        RET["retention flops<br/>shadow latch on AON rail"]
-    end
-    subgraph BND["The crossing — always-on cells"]
-        ISO["isolation cell<br/>clamp 0 / 1 / hold"]
-        LS["level shifter<br/>VDDL to VDDH"]
-    end
-    subgraph AON["Always-on domain PD_AON — VDD_AON"]
-        RCV["receiver logic"]
-    end
+    LOGIC["PD_CPU<br/>ordinary flops<br/>corrupt to X when off"]
+    RET["PD_CPU<br/>retention flops<br/>shadow latch on AON rail"]
+    ISO["Always on<br/>isolation cell<br/>clamp 0 / 1 / hold"]
+    LS["Always on<br/>level shifter<br/>VDDL to VDDH"]
+    RCV["PD_AON · VDD_AON<br/>receiver logic"]
     LOGIC --> ISO --> LS --> RCV
     PS -->|"switched rail"| LOGIC
     PS -->|"switched rail"| RET
@@ -279,7 +273,7 @@ Two independently edited “golden” files drift because intent changes are sem
 ### 9.1 The flow and its stage gates
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 42, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A["Architecture contract<br/>PD/VD/CD map, legal states,<br/>boundary matrix, sequences"]
     P["Abstract power intent<br/>IP scopes, supply handles, states"]
@@ -1006,7 +1000,7 @@ The physical consequence is a real constraint on place-and-route: an always-on b
 ### 10.14 What the file describes, drawn
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart TD
     P1["VDD_AON port<br/>0.80 V"]
     P2["VDD_CPU port<br/>0.80 V"]
@@ -1171,10 +1165,6 @@ The practical consequence: **do not rely on a test failing to detect a missing c
 ![PD_ACC power-down and power-up: corruption, clamping, retention](../figures/timing/076-upf-and-cpf-power-intent.svg)
 
 PD_ACC power-down and power-up: corruption, clamping, retention
-
-- `c~>d` save copies state into the always-on shadow
-- `a~>b` without a clamp the X escapes here
-- `e~>f` restore returns the saved state after power_good
 
 **Contract.** The figure must show that no X ever reaches an always-on receiver, and that the accelerator resumes in the state it left.
 

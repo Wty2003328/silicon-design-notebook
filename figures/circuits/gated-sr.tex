@@ -2,16 +2,15 @@
 \usepackage{circuitikz}
 \begin{document}
 \begin{circuitikz}[american,thick,scale=0.9,transform shape,font=\small]
-  \node[and port] (AS) at (2.6,1.2) {};
-  \node[and port] (AR) at (2.6,-1.2) {};
-  \node[not port] (INV) at (-0.3,-1.2) {};
-  \node[draw,rounded corners,minimum width=2.3cm,minimum height=2.5cm,align=center] (SR) at (6.1,0) {cross-coupled\\SR\\latch};
-  \draw (-2.9,1.35) node[left]{$D$} -- (-1.6,1.35) coordinate(jd) node[circ]{} -- (AS.in 1);
+\node[and port] (AS) at (3.4,1.25) {};
+  \node[and port] (AR) at (3.4,-1.25) {};
+  \node[not port,anchor=out] (INV) at (0.35,0 |- AR.in 2) {};
+  \node[draw,rounded corners,minimum width=2.45cm,minimum height=3.15cm,align=center] (SR) at (7.0,0) {cross-coupled\\SR\\latch};
+  \draw (-2.9,0 |- AS.in 1) node[left]{$D$} -- (-2.0,0 |- AS.in 1) coordinate(jd) node[circ]{} -- (AS.in 1);
   \draw (jd) |- (INV.in);
-  \draw (INV.out) -- (AR.in 1) node[pos=0.2,above]{$\overline{D}$};
-  \draw (1.2,-2.7) node[below]{$E$} -- (1.2,1.05);
-  \draw (1.2,1.05) -- (AS.in 2);
-  \draw (1.2,-1.35) node[circ]{} -- (AR.in 2);
+  \draw (INV.out) -- (AR.in 2) node[midway,above]{$\overline{D}$};
+  \draw (-1.35,0) node[left]{$E$} -- (1.5,0) coordinate (en) node[circ]{};
+  \draw (en) |- (AS.in 2) (en) |- (AR.in 1);
   \draw (AS.out) -- node[above]{$S_g$} (SR.west |- AS.out);
   \draw (AR.out) -- node[below]{$R_g$} (SR.west |- AR.out);
   \draw (SR.east) -- ++(1.0,0) node[right]{$Q$};

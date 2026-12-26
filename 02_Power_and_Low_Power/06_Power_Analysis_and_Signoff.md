@@ -162,7 +162,7 @@ where $m$ = 20 % covers DC set-point tolerance, current-sense error, aging, and 
 Everything in §5–§8 is one idea seen at different frequencies. **The PDN (power-delivery network) is an impedance $Z(f)$ sitting between a voltage source — the VRM (voltage regulator module) — and the transistor.** Any current the chip draws, $i(t)$, develops a voltage error across that impedance, and the transistor sees $V_{DD}$ minus that error. Signoff's integrity job is to keep the error inside a budget at *every* frequency the chip can excite. The model below draws the VRM as ideal, which is a useful lie for one section only; §4.3 removes it.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     VRM["VRM / regulator<br/>(ideal source)"]
     PCB["PCB plane + bulk decap<br/>R,L,C  — slow band (kHz–MHz)"]
@@ -790,8 +790,6 @@ Test mode has two power numbers, they fail through completely different mechanis
 
 shift: thousands of moderate cycles at a slow clock. capture: one at-speed edge at 2-3x functional activity.
 
-- `a-|b` mode switch
-
 The waveform is the whole section in one picture. During shift, `scan_enable` is high and data ripples through the chains for as many cycles as the longest chain is deep — thousands of cycles of moderate, uniform current at a deliberately slow clock. Then `scan_enable` drops, one or two cycles are pulsed at *functional* speed to launch and capture, and the chip draws a single enormous edge. Left of the boundary often stresses sustained energy and temperature; right can stress short-window voltage and timing. Both require applicable electrical and thermal checks. The failure the figure illustrates is that a design optimized only for the left half — slow shift clock, modest average — can still be destroyed by the one cycle on the right.
 
 ### 12.1 Shift power: an energy problem that cooks the part in the socket
@@ -859,7 +857,7 @@ Under this illustrative uniform-voltage delay model, the delay is about 34% grea
 The signoff flow is the same machinery as §6 pointed at a different vector set:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A["ATPG pattern set<br/>plus per-pattern toggle report"] --> B["Rank by weighted switching activity<br/>keep the top 10 to 50 patterns"]
     B --> C["Dynamic IR analysis of section 6<br/>with the capture cycle as the vector"]
@@ -871,7 +869,7 @@ flowchart TD
     H --> I["Add decap<br/>silicon area spent only for test"]
     I --> J["Raise tester VDD<br/>risks masking a marginal path"]
     J --> C
-    classDef bad fill:#f7d9d9,stroke:#b05a5a
+    classDef bad fill:#f7d9d9,stroke:#b05a5a,color:#10283d
     class J bad
 ```
 

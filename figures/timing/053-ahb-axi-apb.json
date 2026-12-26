@@ -41,5 +41,8 @@
   ],
   "head": {
     "text": "SETUP is followed by one ACCESS cycle; completion is PSEL & PENABLE & PREADY"
+  },
+  "config": {
+    "stepPx": 55
   }
 }

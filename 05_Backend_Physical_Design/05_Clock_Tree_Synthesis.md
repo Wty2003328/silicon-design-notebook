@@ -17,7 +17,7 @@ Every timing number the flow has produced so far rests on a fiction: the **clock
 Treating CTS as "run the tool, check the skew number" ships three defects downstream: an over-deep tree costing every path 20–40 ps of on-chip-variation pessimism; tens of thousands of hold violations arriving at routing as an area and congestion problem; and a clock burning 45 % of block dynamic power — ten points past the top of the normal 20–35 % band of §11 — because the gating sits at the leaves instead of the trunk. This page owns the *implementation*. Topology selection is derived in [PLL DLL and Clock Distribution](../03_Frontend_RTL_and_Verification/05_PLL_DLL_and_Clock_Distribution.md) §7, the zero-skew merge geometry in [Physical Design](01_Physical_Design.md) §4.2, the slack algebra and CPPR in [STA](../06_Signoff/01_STA.md) §3–§4.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     IN["Placed, legalized netlist<br/>ideal clock<br/>hold slack is meaningless"] --> SPEC["CTS specification<br/>skew, insertion delay, transition<br/>cell list, NDR, layers"]
     SPEC --> GRP["Skew groups and exceptions<br/>ignore / exclude / through pins<br/>generated-clock handling"]
@@ -28,7 +28,7 @@ flowchart TD
     RTE --> PROP["set_propagated_clock<br/>skew becomes explicit per path"]
     PROP --> OPT["Post-CTS optimization<br/>clock DRV, setup recovery, hold fix"]
     OPT --> OUT["Hand off: signal routing<br/>and propagated-clock STA"]
-    classDef hot fill:#ffe8cc,stroke:#c8791a
+    classDef hot fill:#ffe8cc,stroke:#c8791a,color:#10283d
     class PROP hot
 ```
 
@@ -109,7 +109,7 @@ The contract: the driver's output resistance sits in series with the wire's dist
 | Local clock buffers, 8–32 flops | < 10 ps in cluster | n/a (leaf) | +2–5 % | low | the leaf level of *any* of the above |
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     PLL["PLL output<br/>single source"] --> HT["Balanced H-tree<br/>root to 4 drive points<br/>matched by geometry"]
     HT --> D1["Mesh driver 1"]
@@ -126,7 +126,7 @@ flowchart TD
     LT1 --> S1["approx 3k flops"]
     LT2 --> S2["approx 3k flops"]
     LT3 --> S3["approx 3k flops"]
-    classDef m fill:#dbeafe,stroke:#2563eb
+    classDef m fill:#dbeafe,stroke:#2563eb,color:#10283d
     class MESH m
 ```
 
@@ -361,10 +361,12 @@ The level count and common-path fraction are diagnostic clues. A violation requi
 
 one grid step = 50 ps; T = 800 ps; launch insertion 450 ps, capture insertion 550 ps
 
-- `a~>b` skew +100 ps
-- `e~>d` setup margin
+**Count the grid steps.** Each step is 50 ps. The launch clock arrives at 9 and the capture clock at 11. The capture branch is later by 100 ps. The next capture edge arrives at 27.
 
-The contract: `clk_root` is the reference the SDC declares, while `clk_launch` and `clk_capture` are what the *built tree* delivers to two flop clock pins — every gap between those rows is skew. Trace the long path: the launch edge fires at grid 9 (450 ps), data settles at grid 21 (1050 ps), and its capture edge is `clk_capture`'s second rise at grid 27 with the aperture opening one step earlier, leaving 250 ps of setup margin — 100 ps of which exists *only because* the capture clock is 100 ps later. Now the short path: the same launch edge drives a path with almost no logic whose new value appears at grid 11, but `clk_capture`'s *first* rise is also at grid 11 and its hold window extends past it, so the new value lands inside the window of the edge meant to capture the *previous* value. Aligned clocks would have put that edge at grid 9, giving two steps of margin. The trade-off: sliding `clk_capture` right buys setup on the long path and spends hold on the short path, one picosecond for one, and §7's feasible interval is exactly where both rows stay legal.
+- **Setup.** Long-path data settles at 21. There are 300 ps to the edge at 27. The setup boundary is at 26, leaving 250 ps of slack.
+- **Hold.** Short-path data changes at 11, inside the first capture edge’s hold window. With a one-step hold requirement, the earliest legal change is at 12. Hold slack is −50 ps.
+
+The later capture clock helps setup and hurts hold. Compare the feasible skew interval in §7.
 
 ---
 

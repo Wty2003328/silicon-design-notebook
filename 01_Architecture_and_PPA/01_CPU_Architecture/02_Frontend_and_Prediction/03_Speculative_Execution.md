@@ -23,7 +23,8 @@ Branch prediction is one form of speculation, but it is not the whole subject. A
 These guesses share one engineering pattern. Each needs a prediction, a place to keep recoverable state, a validation event, and a rule for which effects may escape. Studying them as one pattern prevents a common misunderstanding: **speculation is not “executing randomly and hoping.” It is a controlled transaction with an undo boundary.**
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     P["Predict<br/>choose an assumption"] --> A["Allocate recovery state<br/>ROB / checkpoint / queue entry"]
     A --> E["Execute early<br/>tag all dependent work"]
     E --> V{"Validate"}
@@ -97,17 +98,18 @@ A control-speculation lifetime is:
 Concretely, that lifetime is a cross-unit checkpoint protocol: rename snapshots the recovery state the moment the speculative path begins, and the branch unit later either drops the snapshot (correct) or rolls back to it and squashes younger work (wrong).
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 136, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant BPU as BPU
     participant RN as Rename/RAT
     participant ROB as ROB
     participant BRU as Branch unit
     BPU->>RN: predicted next PC
-    Note over RN: snapshot RAT, history, free-list ptr
-    RN->>ROB: allocate speculative ops
-    ROB->>BRU: branch executes, compare outcome
+    Note over RN: snapshot RAT,<br/>history and<br/>free-list pointer
+    RN->>ROB: allocate<br/>speculative ops
+    ROB->>BRU: branch executes,<br/>compare outcome
     alt prediction correct
-        BRU-->>ROB: resolve and drop snapshot
+        BRU-->>ROB: resolve and<br/>drop snapshot
     else prediction wrong
         BRU-->>ROB: squash younger ops
         BRU-->>RN: restore snapshot

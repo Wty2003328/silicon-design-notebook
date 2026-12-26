@@ -15,7 +15,8 @@ Routing chooses a path; flow control ensures the next buffer has space; arbitrat
 A NoC can pass every zero-load latency test and still fail permanently under one unlucky combination of requests. Correctness requires proving that packet dependencies cannot form an unbreakable cycle and that mandatory responses can eventually obtain buffers, credits, routes, and arbitration.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     In["input flits"] --> RC["route compute"]
     RC --> VA["VC allocation"]
     VA --> SA["switch allocation"]
@@ -91,7 +92,8 @@ Create one node per channel resource (often direction × link × VC class). Add 
 Deterministic dimension-order routing in a 2D mesh orders X channels before Y channels. Since a route never returns from Y to X, the dependency graph is acyclic across dimensions.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     Xp["X channels"] --> Yp["Y channels"]
     Xn["other X direction class"] --> Yp
     Yp -. "no legal dependency back to X" .-> Stop["acyclic order"]
@@ -146,7 +148,8 @@ Nonminimal routing (for example, Valiant-style intermediate routing) balances ad
 - P1 holds $c_S$ and requests $c_W$; P2 holds $c_W$ and requests $c_N$; P3 holds $c_N$ and requests $c_E$.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     CE["cE: NW→NE<br/>held by P0"] -->|"P0 requests"| CS["cS: NE→SE<br/>held by P1"]
     CS -->|"P1 requests"| CW["cW: SE→SW<br/>held by P2"]
     CW -->|"P2 requests"| CN["cN: SW→NW<br/>held by P3"]

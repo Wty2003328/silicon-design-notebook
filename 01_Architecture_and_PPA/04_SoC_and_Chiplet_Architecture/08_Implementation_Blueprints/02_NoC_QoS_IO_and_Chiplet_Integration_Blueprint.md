@@ -5,7 +5,8 @@
 **How would you isolate starvation in a fabric that crosses a die boundary?**
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     E["Protocol endpoint"] --> NI["Packetization, ordering, and credit admission"]
     NI --> VC["Virtual network and VC selection"]
     VC --> R["Route, switch allocation, and router pipeline"]
@@ -24,6 +25,7 @@ A network on chip (NoC) transports transactions among endpoints while chiplet an
 The sections below detail one mechanism each; they compose into a single integrated interconnect. The map below shows how: network interfaces admit and shape endpoint traffic, a router fabric transports and arbitrates it, I/O bridges attach external devices through translation, and die-to-die links extend the fabric to another chiplet—while QoS regulates admission and arbitration throughout. The top-of-page diagram traces one packet's path through these blocks; this one shows how the blocks are wired together.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TB
     subgraph D0["Die 0 chiplet"]
         CPU["CPU cluster"] --> NIa["NI: admit and shape"]
@@ -129,7 +131,8 @@ A wormhole/virtual-channel router has five conceptual stages:
 5. **crossbar/link transmit (ST/LT):** move the flit and account for the downstream slot.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     LI["Input link + CRC/ECC"] --> BUF["Input buffers<br/>port × VC × depth"]
     BUF --> RC["Route computation<br/>head flit only"]
     RC --> VA["VC allocator<br/>reserve downstream VC"]
@@ -340,21 +343,18 @@ These are not interchangeable bandwidth pipes. UCIe standardizes a chiplet link 
 ### 7.2 Complete endpoint stack
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TD
-    subgraph A["Source chip"]
-        MA["CPU/GPU/DMA memory agent"] --> NA["On-die NoC interface<br/>IDs, order, home route"]
-        NA --> PA["Inter-chip protocol mapper<br/>read/write/atomic/message"]
-        PA --> QA["Traffic-class and VC queues"]
-        QA --> LA["Link layer<br/>sequence, CRC, replay, credits"]
-        LA --> PHA["PHY<br/>lanes, deskew, equalization, FEC"]
-    end
+    MA["Source chip<br/>CPU/GPU/DMA memory agent"] --> NA["On-die NoC interface<br/>IDs, order, home route"]
+    NA --> PA["Inter-chip protocol mapper<br/>read/write/atomic/message"]
+    PA --> QA["Traffic-class and VC queues"]
+    QA --> LA["Link layer<br/>sequence, CRC, replay, credits"]
+    LA --> PHA["PHY<br/>lanes, deskew, equalization, FEC"]
     PHA <--> MED["Package traces, cable,<br/>retimer, or switch fabric"]
-    subgraph B["Destination chip"]
-        PHB["PHY"] --> LB["Link layer<br/>duplicate suppression"]
-        LB --> PB["Protocol reconstruction<br/>translation + protection"]
-        PB --> NB["Destination NoC interface"]
-        NB --> HB["Home/L2/memory/DMA target"]
-    end
+    PHB["Destination chip<br/>PHY"] --> LB["Link layer<br/>duplicate suppression"]
+    LB --> PB["Protocol reconstruction<br/>translation + protection"]
+    PB --> NB["Destination NoC interface"]
+    NB --> HB["Home/L2/memory/DMA target"]
     MED <--> PHB
     ACK["Completion returns through an<br/>independent response path"] -.-> HB
     ACK -.-> MA
@@ -453,16 +453,16 @@ where the product notation means every efficiency factor multiplies the raw lane
 ```mermaid
 stateDiagram-v2
     [*] --> Detect
-    Detect --> Sideband: "power/reset and peer present"
-    Sideband --> Train: "exchange version, profile, width/rate"
-    Train --> Deskew: "CDR/forwarded clock locked"
-    Deskew --> LinkInit: "lanes mapped/repaired, FEC framed"
-    LinkInit --> ProtocolInit: "sequence/credits/epoch synchronized"
-    ProtocolInit --> Active: "routes and traffic classes enabled"
-    Active --> Retrain: "margin degradation or lane fault"
-    Retrain --> Active: "same session safely restored"
-    Active --> Quiesce: "power change, reset, fatal timeout"
-    Quiesce --> Detect: "old transactions resolved"
+    Detect --> Sideband: power/reset and peer present
+    Sideband --> Train: exchange version, profile, width/rate
+    Train --> Deskew: CDR/forwarded clock locked
+    Deskew --> LinkInit: lanes mapped/repaired, FEC framed
+    LinkInit --> ProtocolInit: sequence/credits/epoch synchronized
+    ProtocolInit --> Active: routes and traffic classes enabled
+    Active --> Retrain: poor margin<br/>or lane fault
+    Retrain --> Active: session restored
+    Active --> Quiesce: power, reset<br/>or timeout
+    Quiesce --> Detect: resolve old traffic
 ```
 
 Do not initialize transmitter credits until the receiver confirms its buffers and epoch are ready. Rate/width fallback changes serialization, credit round trip, and QoS; performance models and timeout values must update with the negotiated state.
@@ -485,7 +485,8 @@ Remote atomics require a serialization point at the destination memory/home. The
 A direct mesh gives predictable one-hop peers but consumes many endpoint ports. A switched fabric shares ports and can provide larger reach:
 
 ```mermaid
-flowchart TB
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart LR
     A0["Accelerator 0"] --> L0["Leaf switch 0"]
     A1["Accelerator 1"] --> L0
     A2["Accelerator 2"] --> L1["Leaf switch 1"]

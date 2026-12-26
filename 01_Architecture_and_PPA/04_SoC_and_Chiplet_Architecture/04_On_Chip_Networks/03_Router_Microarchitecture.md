@@ -63,29 +63,24 @@ There is **no ready signal**. This is the single most common surprise for reader
 ### 1.3 Block diagram
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 60, "htmlLabels": false}}}%%
-flowchart LR
-    LIN["link in, port i<br/>flit_valid, flit"]:::wire --> IU["input unit i<br/>V flit FIFOs<br/>route unit<br/>per-VC state FSM"]:::dp
-    IU -->|"selected flit"| XB["crossbar<br/>P inputs x P outputs<br/>w bits wide"]:::dp
-    XB --> OU["output unit o<br/>output register<br/>V credit counters"]:::dp
-    OU --> LOUT["link out, port o<br/>flit_valid, flit"]:::wire
-    IU -->|"credit_valid, credit_vc"| CRO["credit out<br/>to upstream router"]:::wire
-    CRI["credit in<br/>from downstream router"]:::wire --> OU
-
-    IU -.->|"VA request<br/>head + legal VC mask"| VA["VC allocator<br/>PV requesters<br/>PV output VCs"]:::ctl
-    IU -.->|"SA request<br/>flit ready + has credit"| SA["switch allocator<br/>stage 1 per input<br/>stage 2 per output"]:::ctl
-    OU -.->|"has_credit per output VC"| SA
-    VA -.->|"granted output VC"| IU
-    SA -.->|"grant"| IU
-    SA -.->|"select per output"| XB
-    VA -.->|"VC free / busy"| VA
-
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
+flowchart TD
+    L["Link in · flit and valid"]:::wire --> I["Input unit<br/>V FIFOs, routing and VC state"]:::dp
+    I -->|"Selected flit"| X["P × P crossbar<br/>w bits per port"]:::dp
+    X --> O["Output register<br/>V credit counters"]:::dp
+    O --> P["Link out · flit and valid"]:::wire
+    I --> A["Return credit to upstream"]:::wire
+    B["Downstream credit"]:::wire --> O
+    I <-.->|"Head request and VC grant"| V["VC allocator<br/>PV inputs and output VCs"]:::ctl
+    I <-.->|"Ready flit and grant"| S["Switch allocator<br/>Input then output"]:::ctl
+    O -.->|"Has credit"| S
+    S -.->|"Select"| X
     classDef dp fill:#bbf7d0,stroke:#15803d,color:#000
     classDef ctl fill:#fde68a,stroke:#b45309,color:#000
     classDef wire fill:#e0f2fe,stroke:#0369a1,color:#000
 ```
 
-**Contract of the figure.** Solid arrows carry flit data — the *datapath*. Dashed arrows carry single-bit requests and grants — the *control plane*. The datapath is wide ($w$ = 128 to 512 bits) and shallow: a flit's entire journey through a router is buffer write, buffer read, one $P{:}1$ mux, one output register. The control plane is narrow (a few bits per VC) and deep: it contains all the arbitration, all the state machines, and all the deadlock rules.
+**Follow one flit.** The solid path runs through the input buffer, crossbar and output register. The other solid links exchange credits with neighboring routers. Dashed links carry local allocation requests, grants, availability and crossbar selection. A ready flit still needs an eligible downstream channel, credit and a switch grant.
 
 **One concrete trace.** A head flit arrives on the West input carrying destination $(3,1)$ while this router is at $(1,1)$. The input unit writes it into the FIFO for its VC. The route unit reads the destination and produces "East." The per-VC state machine moves from IDLE to WAIT-VC and raises a VA request for East with a legal-VC mask. The VC allocator finds East VC 2 free, grants it, and the state machine moves to ACTIVE. From the next cycle the input unit raises an SA request for East, qualified by `East VC 2 has credit`. The switch allocator's first stage picks this VC over the other three at this input; its second stage picks this input over the other four contending for East; the grant drives the crossbar select for the East output. The flit crosses the mux, lands in the East output register, and goes out on the wire. The input slot is now free, so the input unit returns a credit to the router to its West.
 
@@ -134,8 +129,6 @@ The NoC page derives *why* the stages exist from the router's three logical jobs
 ![One 4-flit packet through a 3-stage router: head pays RC and VA once, every flit pays SA, ST, LT](../../../figures/timing/063-router-microarchitecture.svg)
 
 One 4-flit packet through a 3-stage router: head pays RC and VA once, every flit pays SA, ST, LT
-
-- `a~>b` credit round trip = 6 cycles
 
 **Contract of the figure.** Each row is a pipeline stage; a coloured box means "this flit occupies this stage during this cycle." The credit rows show the same router's *upstream* neighbour, so you can see the loop close.
 
@@ -503,8 +496,8 @@ So an output VC turns over one to two orders of magnitude more slowly than a cro
 - **Pass 2 — per output VC, choose among its suitors.** Output VC $(o,u)$ may have been selected by up to $PV$ requesters. A $PV$-input arbiter picks one. There are $PV = 20$ such arbiters, each 20 wide.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     RQ["input VC i,v<br/>state = WAIT-VC<br/>out_port = o"]:::req --> MASK["legal-VC mask<br/>from the route unit<br/>escape / dateline / VN rule"]:::rule
     MASK --> A1["pass 1 arbiter<br/>V-wide, one per input VC<br/>pick a free output VC on port o"]:::arb
     FREE["output-VC free vector<br/>V bits per output port"]:::state --> A1
@@ -583,12 +576,11 @@ Everything above is coordinated by a three-state machine per input VC. It is sma
 ```mermaid
 stateDiagram-v2
     [*] --> IDLE
-    IDLE --> WAITVC : head flit written into this VC
-    WAITVC --> WAITVC : VA request not granted
-    WAITVC --> ACTIVE : VA grant, record out_port and out_vc
-    ACTIVE --> ACTIVE : body flit wins SA and departs
-    ACTIVE --> IDLE : tail flit wins SA and departs, release output VC
-    ACTIVE --> ACTIVE : no credit or lost SA, hold
+    IDLE --> WAITVC: head flit enters VC
+    WAITVC: WAITVC<br/>Keep requesting until granted
+    WAITVC --> ACTIVE: VA grant<br/>record out_port and out_vc
+    ACTIVE: ACTIVE<br/>A winning body flit departs.<br/>Hold on lost SA or no credit.
+    ACTIVE --> IDLE: tail wins SA and departs<br/>release output VC
 ```
 
 Three rules make it correct, and each maps to an assertion in §14:
@@ -639,17 +631,19 @@ Every cycle, SA must match input VCs holding a flit to output ports. The differe
 **The mechanism.** Arrange requests in a $P \times P$ array; cell $(i,o)$ holds "input $i$ requests output $o$." Each cell receives two tokens: `row_free[i]` from its left neighbour and `col_free[o]` from its neighbour above. A cell grants if `req && row_free && col_free`, and if it grants it consumes both tokens (passing `0` onward). Priority enters as a **diagonal**: the wave starts at a chosen diagonal of cells, which see both tokens free, and propagates outward. Rotating the starting diagonal every cycle gives round-robin fairness across all $P$ inputs and outputs simultaneously.
 
 ```text
-      out0  out1  out2  out3  out4      priority diagonal starts at (0,2)
-in0  [ . ]--[ . ]--[*W*]--[ . ]--[ . ]   tokens flow right and down,
-       |     |      |      |      |       wrapping around the array
-in1  [ . ]--[ . ]--[ . ]--[*W*]--[ . ]
-       |     |      |      |      |      a cell grants only if BOTH its
-in2  [ . ]--[ . ]--[ . ]--[ . ]--[*W*]   row and column tokens are free
-       |     |      |      |      |
-in3  [*W*]--[ . ]--[ . ]--[ . ]--[ . ]   longest token chain = 2P-1 cells
-       |     |      |      |      |
-in4  [ . ]--[*W*]--[ . ]--[ . ]--[ . ]
+        out0    out1    out2    out3    out4
+ in0    [ . ]---[ . ]---[ W ]---[ . ]---[ . ]
+          |       |       |       |       |
+ in1    [ . ]---[ . ]---[ . ]---[ W ]---[ . ]
+          |       |       |       |       |
+ in2    [ . ]---[ . ]---[ . ]---[ . ]---[ W ]
+          |       |       |       |       |
+ in3    [ W ]---[ . ]---[ . ]---[ . ]---[ . ]
+          |       |       |       |       |
+ in4    [ . ]---[ W ]---[ . ]---[ . ]---[ . ]
 ```
+
+W marks the starting diagonal, beginning at (0, 2) and wrapping at the right edge. Tokens move right and down. A grant requires both tokens to be free. The longest path spans 2P − 1 cells.
 
 **Why it is fair.** Every cycle the diagonal advances by one, so every (input, output) pair takes its turn at highest priority within $P$ cycles. No requester can be starved, and unlike round-robin the fairness is joint across both dimensions rather than applied twice independently.
 
@@ -1119,7 +1113,7 @@ One detail that bites on wide fabrics: the credit return path must be able to ca
 The routers speak flits; the SoC speaks transactions. The **network interface unit** is the translator, and it is where three things live that no router contains: packetization, reassembly and reordering, and the endpoint half of the protocol-deadlock proof. It is also, in area terms, frequently *larger than the router it attaches to* — a fact that surprises people who budget a fabric by counting routers.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     AXI["AXI or CHI port<br/>of the tile IP"]:::proto --> ADM["admission control<br/>outstanding limit<br/>response slot reserved"]:::ctl
     ADM --> MAP["address map and hash<br/>destination node ID<br/>VN and QoS class"]:::ctl
@@ -1375,8 +1369,8 @@ Note what is *not* on the list: reducing $V$ or $D$ for power. Those reduce the 
 ### 13.1 Module hierarchy
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 45, "htmlLabels": false}}}%%
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart LR
     TOP["noc_router<br/>P ports, V VCs, D deep, W bits"] --> IU["noc_input_unit x P<br/>section 13.3"]
     TOP --> VAL["noc_vc_alloc<br/>section 5.3, VC-select form"]
     TOP --> SAL["noc_switch_alloc<br/>section 6.9"]

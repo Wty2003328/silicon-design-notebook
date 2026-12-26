@@ -30,7 +30,7 @@ The model must preserve causality: protocol messages create traffic, traffic del
 ### 0.1 The model evolves only when the simpler abstraction changes the answer
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 42, "rankSpacing": 56, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A["Fixed miss latency<br/>one delay per cache outcome"]
     B["Protocol-event model<br/>requests, transients, acks, finite TBEs"]
@@ -44,7 +44,7 @@ flowchart TD
     D -->|"open-loop injection ignores core slowdown"| E
 ```
 
-Start with the leftmost model that can distinguish the proposed designs. A fixed-latency cache is appropriate when only core scheduling changes and the memory system is held constant. Protocol events become necessary when alternatives change invalidations, forwarding, ownership, or finite transaction-buffer pressure. Packet detail is necessary when data/control size and routes differ. Flit/credit detail is necessary when virtual channels (VCs), buffer depth, arbitration, serialization, or deadlock are the research question. Execution-driven coupling is necessary when those delays fill miss status holding registers (MSHRs), stall the core, alter synchronization, or change prefetch timeliness.
+Start with the simplest model that can distinguish the proposed designs. A fixed-latency cache is appropriate when only core scheduling changes and the memory system is held constant. Protocol events become necessary when alternatives change invalidations, forwarding, ownership, or finite transaction-buffer pressure. Packet detail is necessary when data/control size and routes differ. Flit/credit detail is necessary when virtual channels (VCs), buffer depth, arbitration, serialization, or deadlock are the research question. Execution-driven coupling is necessary when those delays fill miss status holding registers (MSHRs), stall the core, alter synchronization, or change prefetch timeliness.
 
 Every step adds state and calibration burden. Greater detail can lose by running too slowly to sample workload phases or by introducing uncalibrated parameters. Fidelity is useful only when it changes a design ranking or closes a correctness proof; otherwise it is simulation noise with a larger confidence interval.
 
@@ -172,19 +172,7 @@ where $t_{hop}$ is one router stage plus one link stage and $t_{flit}=L_{flit}/b
 
 **Worked example on the mesh below.** Reuse the §7.1 fabric: $t_{hop}=2$ cycles, 16-byte flits, one flit per cycle, and the 3-hop dimension-order route drawn here.
 
-```text
-        x=0        x=1        x=2
-         |          |          |
-  y=2   R02 ------ R12 ------ R22
-         |          |          |
-  y=1   R01 ------ R11 ------ R21   <-- home (destination)
-         |          |          |
-  y=0   R00 ------ R10 ------ R20   <-- source
-
-  XY (dimension-order) route, 3 hops:
-     R00 --E--> R10 --E--> R20 --N--> R21
-     each hop = 1 router stage + 1 link stage = 2 cycles
-```
+![The packet starts at R00, travels east through R10 and R20, then turns north to R21. Each hop takes two cycles.](../../../figures/illustrations/xy-route.svg)
 
 A 72-byte data response is $\lceil 72/16\rceil=5$ flits. On an empty network,
 
@@ -274,28 +262,28 @@ This trace is deliberately small enough to reproduce by hand. It follows one loa
 **Declared model parameters and cycle convention.** A state change scheduled for cycle `c` occurs at the start of `c`; a component with latency `d` schedules its dependent event for `c+d`. The L1 tag lookup is 1 cycle. Network flits are 16 bytes. A `GetS` (get shared/read permission) request is an 8-byte one-flit packet. A data response is an 8-byte header plus a 64-byte line, hence `ceil(72/16)=5` flits. Source and home are three links apart. Each hop costs one router stage plus one link stage, or 2 cycles; wormhole flow control lets successive flits pipeline through the route. Home-directory lookup is 2 cycles, memory service is 20 cycles, destination reassembly is 1 cycle, fill arbitration/array install is 2 cycles, and result broadcast/wakeup is 1 cycle.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 16, "width": 88, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant L as Load / L1D
-    participant MSHR as MSHR + coherence controller
-    participant SNI as Source NI / credits
-    participant N as 3-hop routers and links
-    participant H as Home / directory
-    participant MEM as Memory
-    participant DNI as Destination NI / fill path
-
-    L->>MSHR: c101 miss X, allocate M0 in IS, attach load destination+epoch
-    MSHR->>SNI: c102 enqueue one-flit GetS(X, txn=M0:g)
-    Note over SNI: c103-c104 no output credit, request remains queued
-    SNI->>N: c105 inject request flit, consume one downstream credit
-    N->>H: c112 complete ejection after 3 router+link hops
-    H->>H: c112-c114 directory lookup: no sharer/owner
-    H->>MEM: c114 issue memory read X, mark home transaction pending
-    MEM-->>H: c134 return 64-byte line
-    H->>N: c135-c139 inject header/body/tail (5 flits)
-    N->>DNI: header c141, tail c145, reassembly complete c146
-    DNI->>MSHR: c146-c148 arbitrate fill port, install data/tag/S state
-    MSHR-->>L: c148-c149 select requested bytes, write result, wake dependent
-    Note over L: dependent may issue at c149, load-to-use = 149-100 = 49 cycles
+    participant M as MSHR M0
+    participant S as Source NI
+    participant N as 3-hop NoC
+    participant H as Home
+    participant D as DRAM
+    participant F as Fill NI
+    L->>M: c101 miss X<br/>reserve IS
+    M->>S: c102 queue<br/>GetS(X,M0:g)
+    Note over M,N: c103–104 no free credit
+    S->>N: c105 inject<br/>spend credit
+    N->>H: c112 eject
+    H->>H: c112–114<br/>no sharer
+    H->>D: c114 read X
+    D-->>H: c134 line<br/>64 bytes
+    H->>N: c135–139<br/>five flits
+    N->>F: header c141, tail c145,<br/>reassemble c146
+    F->>M: c146–148 install data,<br/>tag and S state
+    M-->>L: c148–149<br/>write result
+    Note over L,S: Consumer can issue at c149.<br/>Cost = 149 −<br/>100 = 49 cycles.
 ```
 
 The exact event ledger is:

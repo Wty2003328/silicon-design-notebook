@@ -61,7 +61,8 @@ State which layer owns each failure. A TLB hit with denied permission is a trans
 ## 2. End-to-end load and store path
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     AGU["address generation"] --> LSQ["load/store queue"]
     LSQ --> TLB["D-TLB + permissions"]
     TLB -->|hit| L1["L1 tag/data + coherence state"]

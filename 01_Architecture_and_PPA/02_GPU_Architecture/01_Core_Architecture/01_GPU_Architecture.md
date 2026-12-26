@@ -112,57 +112,22 @@ So the "**block slots**", "**blocks**", and "**warps/block**" that appear in the
 The previous figure follows *work*. A complete GPU also needs the structures that move, translate, cache, route, protect, and store data. The following is a representative NVIDIA-style compute GPU; GPC/TPC/SM counts and the internal partitioning vary by product.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 34, "rankSpacing": 42, "htmlLabels": false}}}%%
-flowchart TB
-    HOST["host CPU + system memory"] -->|"commands, arguments, DMA descriptors"| HOSTIF["PCIe / coherent C2C / NVLink host interface"]
-
-    subgraph GPU["GPU device / package"]
-      direction TB
-      FE["front end<br/>doorbells, command processor,<br/>contexts, streams, launch descriptors"]
-      WD["work distributor<br/>grid / cluster / CTA allocation"]
-      CE["copy / DMA engines"]
-      GMMU["GMMU, TLB hierarchy, page walkers<br/>translation, protection, fault/replay"]
-      PEER["NVLink / peer-fabric engines"]
-
-      subgraph CA["compute array"]
-        direction LR
-        subgraph G0["GPC 0"]
-          T0["TPC(s)"]
-          S00["SM"]
-          S01["SM"]
-          CI0["cluster/SM interconnect"]
-          T0 --- S00
-          T0 --- S01
-          S00 --- CI0
-          S01 --- CI0
-        end
-        GN["GPC 1 ... GPC N<br/>TPCs + SMs + local distribution"]
-      end
-
-      NOC["partitioned crossbar / NoC<br/>address routing, arbitration,<br/>return routing, atomics"]
-
-      subgraph MP["memory partitions, repeated"]
-        direction LR
-        L2S["L2 slice<br/>tags, data, MSHRs"]
-        CMP["compression / atomic /<br/>format logic as implemented"]
-        MC["HBM controller<br/>queues, channel scheduler,<br/>refresh, ECC/RAS"]
-        L2S --> CMP --> MC
-      end
-
-      PWR["clock, power, thermal, reset,<br/>telemetry and RAS control"]
-    end
-
-    HOSTIF --> FE
-    FE --> WD
-    WD --> CA
-    CE <--> HOSTIF
-    CE <--> NOC
-    GMMU <--> NOC
-    PEER <--> NOC
-    CA <--> NOC
-    NOC <--> MP
-    MC <--> HBM["HBM stacks<br/>channels + pseudo-channels"]
-    PEER <--> REM["peer GPUs / NVSwitch"]
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
+    HOST["Host CPU and memory<br/>Commands, arguments, DMA descriptors"] --> I["Host interface<br/>PCIe, coherent C2C or NVLink"]
+    I --> FE["Command processor<br/>Streams, contexts and launches"]
+    FE --> WD["Work distributor<br/>Grid, cluster and CTA allocation"]
+    WD --> G["GPC 0 … N<br/>TPCs, SMs and local interconnect"]
+    G <--> N["Crossbar or NoC<br/>Address routing and arbitration"]
+    I <--> CE["Copy engines"]
+    CE <--> N
+    GMMU["Translation and protection<br/>TLBs, walkers, fault replay"] <--> N
+    N <--> PEER["Peer link engines"]
+    PEER <--> REM["Peer GPUs or NVSwitch"]
+    N <--> L2["Repeated L2 slices<br/>Tags, data and MSHRs"]
+    L2 <--> CMP["Compression, atomics and format logic"]
+    CMP <--> MC["HBM controllers<br/>Queues, refresh and ECC"]
+    MC <--> HBM["HBM stacks<br/>Channels and pseudo-channels"]
 ```
 
 Read it in three planes:
@@ -218,7 +183,8 @@ From "one instruction drives 32 lanes," derive what the hardware must hold for e
 That third item is the expensive one and the reason the register file dominates the SM. Everything in §4–§5 follows from it.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     F["one fetched warp instruction"] --> D["decode once"]
     D --> P["warp PC + control"]
     P --> M["32-bit active mask"]
@@ -296,27 +262,19 @@ The SM (AMD: Compute Unit) is the GPU's core — one throughput engine. Do not m
 Modern SMs partition items 2–4 into **processing sub-partitions** (typically 4), each with its own scheduler, RF slice, and execution lanes, so scheduling and operand delivery stay local and scale by replication rather than by ever-wider shared structures. Conceptually:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
 flowchart TB
     L1I["L1 I-cache + per-warp instruction buffers"]:::ic
-    subgraph SM["Streaming Multiprocessor — one throughput core"]
-      direction TB
-      subgraph SP["Processing sub-partition (x4)"]
-        direction TB
-        SCHED["Warp scheduler + scoreboard<br/>(choose a READY warp; no OoO window)"]:::sched
-        RF["Register-file slice<br/>(banked SRAM — holds ALL resident warps' state)"]:::rf
-        OC["Operand collector<br/>(bank arbiter feeds 3-operand FMA)"]:::oc
-        EU["Execution units<br/>FP32/INT lanes | SFU | Tensor Core | LSU(+coalescer)"]:::eu
-      end
-      SMEM["Shared memory / L1 data<br/>(banked scratchpad + cache)"]:::mem
-    end
+    SCHED["SM sub-partition ×4<br/>Warp scheduler + scoreboard<br/>(choose a READY warp; no OoO window)"]:::sched
+    RF["Register-file slice<br/>(banked SRAM — holds ALL resident warps' state)"]:::rf
+    OC["Operand collector<br/>(bank arbiter feeds 3-operand FMA)"]:::oc
+    EU["Execution units<br/>FP32/INT lanes | SFU | Tensor Core | LSU(+coalescer)"]:::eu
+    SMEM["Shared memory / L1 data<br/>(banked scratchpad + cache)"]:::mem
     HBM["L2 shared and sliced, then HBM"]:::mem
     LEG["Legend: thin solid border is control and issue;<br/>dashed border is storage;<br/>thick border is arithmetic"]:::leg
     L1I --> SCHED --> OC
     RF <--> OC --> EU
     EU <--> SMEM
     SMEM <--> HBM
-
     classDef ctrl fill:#fde68a,stroke:#b45309,color:#000,stroke-width:1px
     classDef mem fill:#bae6fd,stroke:#0369a1,color:#000,stroke-width:2px,stroke-dasharray:6 3
     classDef exec fill:#bbf7d0,stroke:#15803d,color:#000,stroke-width:4px
@@ -458,7 +416,7 @@ A GPU's hierarchy is shaped, like everything else, by throughput. From the lane 
 These levels **nest spatially, and the nesting *is* the sharing domain**: each level is shared by — and contended by the traffic of — more lanes than the one it contains, which is exactly why it is larger and slower. A **graphics processing cluster (GPC)** groups several SMs under the chip-wide L2; inside an SM the ~4 sub-partitions each own a register-file slice and 32 lanes. Reading a lane's operand *outward* walks this ladder, each rung wider-scoped and costlier than the last, the final rung off-chip to HBM being the **bandwidth cliff** the whole hierarchy exists to avoid:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 40, "htmlLabels": false}}}%%
+%%{init: {"flowchart": {"nodeSpacing": 40, "rankSpacing": 40, "htmlLabels": false}}}%%
 flowchart TB
     subgraph CHIP["GPU die"]
       direction TB
@@ -482,7 +440,6 @@ flowchart TB
     RF -->|"per-SM reuse"| SMEM
     SMEM -->|"cross-SM via NoC"| L2
     L2 -->|"bandwidth cliff"| HBM
-
 ```
 
 Read the nested boxes as *scope* (who shares this level) and the downward arrows as the *access ladder* (registers cheapest, HBM dearest). The scope is why the occupancy formula below is a per-SM budget — registers and shared memory are carved up *within one SM*, while every SM competes for the *one* L2 and the *one* HBM pool.
@@ -533,7 +490,8 @@ Two figures follow, because these mechanisms live on two different planes and dr
 **Command and completion plane.** Nothing here moves payload bytes:
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
     API["CUDA runtime<br/>memcpy, prefetch, kernel launch"] -->|"enqueue"| SQ["Per-stream command queues<br/>dependencies and events"]
     SQ -->|"doorbell"| CP["Front-end command processor<br/>queue fetch, dependency scoreboard"]
     CP -->|"copy descriptor"| CE["System copy engines, SDMA"]
@@ -549,6 +507,7 @@ flowchart LR
 **Data-movement plane.** The two independent copy paths, and who is bus master on each:
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TB
     PIN["Pinned host pages<br/>or pageable staging"] ==> CE["System copy engines, SDMA<br/>descriptor, AGU, split, tags"]
     PEER["Peer GPU over NVLink"] ==> CE

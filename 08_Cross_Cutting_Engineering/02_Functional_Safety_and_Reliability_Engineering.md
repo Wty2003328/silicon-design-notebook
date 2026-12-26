@@ -34,7 +34,7 @@ The standards are pedantic about words because the arithmetic depends on them. T
 Each arrow in that chain is a probability less than one, and every one of those probabilities is a *derating factor* you are allowed to claim in your budget (§3.4). That is not bookkeeping pedantry: it is the difference between a chip that reports 300 FIT of soft errors and the same chip reporting 4 FIT.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     P["Physical cause<br/>alpha particle · neutron · metal void<br/>oxide breakdown · threshold drift"]
     F["FAULT<br/>a bit is wrong · a node is stuck<br/>dormant until something reads it"]
@@ -57,10 +57,10 @@ flowchart TD
     M3 -.->|"flags within FDTI"| E
     M4 -.->|"blocks"| H
 
-    classDef sm fill:#e6f7ec,stroke:#1f7a45
+    classDef sm fill:#e6f7ec,stroke:#1f7a45,color:#10283d
 ```
 
-**Contract of the figure.** Every safety mechanism attaches to exactly one arrow, and which arrow it attaches to determines what it can and cannot do. Trace one event: a neutron strikes an SRAM cell in a data cache at $t_0$ (physical cause), inverting the cell (fault). If the scrubber sweeps that address at $t_0 + 20$ ms and the CPU does not read it until $t_0 + 30$ ms, the fault is removed before activation and *nothing else in the chain happens* — the scrubber intercepted at the leftmost arrow, which is why it is worth its bandwidth. If instead the CPU loads that word at $t_0 + 1\,\mu$s, an error exists; SEC-DED (single-error-correcting, double-error-detecting) ECC masks it and again nothing propagates. Remove the ECC and the error propagates to a torque command (failure); only then does the FTTI budget of §1.5 and the safe-state logic decide whether it becomes a hazard.
+**Contract of the figure.** Every safety mechanism attaches to exactly one arrow, and which arrow it attaches to determines what it can and cannot do. Trace one event: a neutron strikes an SRAM cell in a data cache at $t_0$ (physical cause), inverting the cell (fault). If the scrubber sweeps that address at $t_0 + 20$ ms and the CPU does not read it until $t_0 + 30$ ms, the fault is removed before activation and *nothing else in the chain happens* — the scrubber intercepted the fault at the first transition, which is why it is worth its bandwidth. If instead the CPU loads that word at $t_0 + 1\,\mu$s, an error exists; SEC-DED (single-error-correcting, double-error-detecting) ECC masks it and again nothing propagates. Remove the ECC and the error propagates to a torque command (failure); only then does the FTTI budget of §1.5 and the safe-state logic decide whether it becomes a hazard.
 
 **The trade-off it illustrates.** Mechanisms on the left arrows are cheap and slow (a scrubber costs a fraction of a percent of memory bandwidth but takes milliseconds); mechanisms on the right are expensive and fast (lockstep costs 100% of the core area and flags in one to three cycles). You need both, because the left-hand ones cannot meet a millisecond FTTI and the right-hand ones cannot find a fault that nothing has read yet — which is exactly the *latent* fault problem of §1.4.
 
@@ -112,10 +112,6 @@ where **FDTI** is the fault detection time interval (fault occurrence to error f
 ![FTTI budget: the fault lands just after a diagnostic tick, so detection costs a full test interval](../figures/timing/100-functional-safety-and-reliability-e.svg)
 
 FTTI budget: the fault lands just after a diagnostic tick, so detection costs a full test interval
-
-- `a~>c` FDTI
-- `c~>d` FRTI
-- `a~>e` FTTI
 
 **Contract of the figure.** The diagnostic runs on a fixed period. The fault is drawn arriving immediately *after* a tick, which is the worst case and therefore the case you must budget. Trace it with real numbers: FTTI = 100 ms for a steering safety goal; reaching the safe state means disabling the inverter gate drivers, which takes FRTI = 10 ms including the software handler and the gate-driver discharge. That leaves FDTI ≤ 90 ms. A windowed watchdog with a 25 ms window that trips on two consecutive misses gives FDTI ≤ 50 ms — it fits. A software self-test library scheduled once per second gives FDTI ≈ 1000 ms — it does not fit, no matter how high its diagnostic coverage is. **A mechanism's coverage is worthless if its latency exceeds FDTI**, and this is the check most often missed by engineers who treat the FMEDA as a spreadsheet exercise.
 
@@ -400,7 +396,7 @@ The **FMEDA (failure modes, effects, and diagnostic analysis)** is a spreadsheet
 The essential move is that **diagnostic coverage is not a property of a mechanism; it is a property of a mechanism against a specific failure-mode distribution.** A single parity bit has near-100% coverage of single-bit soft errors and roughly 50% coverage of arbitrary multi-bit errors. Quoting "parity = 60% DC" without saying against what is meaningless. Every DC number in a defensible FMEDA traces to either a published standard table (IEC 61508-2 Annex A, ISO 26262-5 Annex D give indicative values of low ≈ 60%, medium ≈ 90%, high ≈ 99%) or, far better, to a measured fault-injection campaign (§9.3).
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart TD
     S["A fault in an element,<br/>rate lambda"] --> Q1{"Can it violate the<br/>safety goal at all?"}
     Q1 -->|"no: unreachable, benign,<br/>or not safety-related"| SAFE["SAFE FAULT<br/>lambda_S"]:::ok
@@ -419,9 +415,9 @@ flowchart TD
     RF --> M1
     LAT --> M2["LFM numerator"]
 
-    classDef ok fill:#e6f7ec,stroke:#1f7a45
-    classDef bad fill:#ffd9d9,stroke:#8b1f1f
-    classDef warn fill:#fff4e5,stroke:#b06d0a
+    classDef ok fill:#e6f7ec,stroke:#1f7a45,color:#10283d
+    classDef bad fill:#ffd9d9,stroke:#8b1f1f,color:#10283d
+    classDef warn fill:#fff4e5,stroke:#b06d0a,color:#10283d
 ```
 
 **Contract of the figure.** Every fault takes exactly one path from top to bottom; the classes partition the failure rate with no overlap and no gap, so the row arithmetic must satisfy $\lambda = \lambda_S + \lambda_{\text{SPF}} + \lambda_{\text{RF}} + \lambda_{\text{MPF,d}} + \lambda_{\text{MPF,latent}}$. Trace a fault in the ECC decoder of §1.4: it cannot violate the safety goal alone (the memory returns correct data), so it takes the right branch into Q4; if a key-on error-injection self-test exercises the decoder, it lands in MPF-detected, otherwise it lands in latent and hurts LFM. Now trace a stuck-at fault on a bit of the PWM duty register: it *can* violate the goal alone, a dual-channel compare is claimed, so it lands in MPF-detected with probability $\text{DC}_{\text{SPF}}$ and in residual with probability $1 - \text{DC}_{\text{SPF}}$.
@@ -558,8 +554,6 @@ Encoding does not naturally survive arithmetic — you cannot ECC the output of 
 ![Delayed lockstep: the checker runs 2 cycles behind, so a disturbance cannot corrupt both channels identically](../figures/timing/101-functional-safety-and-reliability-e.svg)
 
 Delayed lockstep: the checker runs 2 cycles behind, so a disturbance cannot corrupt both channels identically
-
-- `a~>b` two-cycle skew plus compare latency
 
 **Contract of the figure.** Core A is the master and its results are used by the system; core B is the checker, running two cycles behind on delayed inputs, and its results go only to the comparator. Trace the fault: a particle flips a flop in core A during the cycle producing `d2`, so A emits `BAD` at slot 3. That value is *already committed to the system* — DCLS does not prevent the error, it detects it. Two cycles later the delayed A stream presents `BAD` to the comparator while B presents the correct `d2`, the mismatch fires at slot 5, and the sticky error output asserts at slot 6.
 
@@ -733,8 +727,8 @@ Three conclusions fall straight out. **(1) ASIL D essentially forces DC ≥ 98%*
 You have an ASIL-D safety island and a QM applications processor on one die, sharing DRAM, an interconnect, a clock generator, a power delivery network, and a package. The safety metrics of §5 assumed the safety island's elements fail independently and that the QM logic's failures are *safe*. Both assumptions are claims about interference, and neither is free.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart LR
     QM["QM element<br/>applications CPU · GPU<br/>infotainment stack"]
     SR["ASIL-D element<br/>safety island<br/>lockstep core plus ECC SRAM"]
 
@@ -754,7 +748,7 @@ flowchart TD
     QM --> C6 --> SR
     QM --> C7 --> SR
 
-    classDef ch fill:#fff4e5,stroke:#b06d0a
+    classDef ch fill:#fff4e5,stroke:#b06d0a,color:#10283d
 ```
 
 **Contract of the figure.** Each middle node is a **coupling channel** — a physical or logical resource through which a fault in the left element can produce a failure in the right one. DFA is the systematic enumeration of these channels for every relevant element pair, and it is *qualitative*: the deliverable is an argument plus a countermeasure, not a number. Trace one: the GPU begins a large texture fetch, its di/dt collapses the shared rail by 8%, the safety island's critical path misses setup, and the lockstep comparator fires — a *detected* failure, but one whose rate is not in any FMEDA because the FMEDA modeled random faults, not interference. If instead the droop is smaller and hits a path that is marginal but not compared, it becomes a silent corruption in the safety domain, caused entirely by QM logic.

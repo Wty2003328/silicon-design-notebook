@@ -43,30 +43,31 @@ A command queue improves throughput by allowing several operations in flight, bu
 Use one concrete command to derive the required blocks. Context 7 submits command 42 to compute an output tile from input virtual address `I`, weight virtual address `W`, and output virtual address `O`. The descriptor also contains shapes/strides, precision, dependencies, an address for the completion record, and an error policy. The queue is a ring in memory; the host owns entries before publication and the device owns them afterward.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 16, "width": 106, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant H as Host CPU
     participant Q as Queue memory
-    participant CP as Command processor
-    participant T as IOMMU / IOTLB
-    participant E as DMA + compute engines
-    participant M as System memory
+    participant CP as Command<br/>processor
+    participant T as IOMMU<br/>/ IOTLB
+    participant E as DMA +<br/>compute<br/>engines
+    participant M as System<br/>memory
     H->>M: write input and weight data
-    H->>Q: write descriptor 42 fields
-    H->>H: release barrier
-    H->>Q: publish producer tail
+    H->>Q: write<br/>descriptor<br/>42 fields
+    H->>H: release<br/>barrier
+    H->>Q: publish<br/>producer tail
     H->>CP: ring doorbell
-    CP->>Q: fetch descriptor 42
-    CP->>CP: validate, tag context 7 / epoch e
-    CP->>T: translate and authorize I, W, O
-    T-->>CP: translations + permissions
-    CP->>E: issue tagged DMA and compute work
+    CP->>Q: fetch<br/>descriptor 42
+    CP->>CP: validate,<br/>tag context<br/>7 / epoch e
+    CP->>T: translate<br/>and authorize<br/>I, W, O
+    T-->>CP: translations<br/>+ permissions
+    CP->>E: issue tagged DMA<br/>and compute work
     E->>M: read I and W
-    E->>E: execute and retire arithmetic
+    E->>E: execute<br/>and retire<br/>arithmetic
     E->>M: write O
-    M-->>E: visibility / completion response
+    M-->>E: visibility<br/>/ completion<br/>response
     E->>Q: write completion 42 = success
     E->>H: interrupt or signal event
-    H->>H: acquire barrier
+    H->>H: acquire<br/>barrier
     H->>M: read O
 ```
 
@@ -97,15 +98,15 @@ Now let translation of the second input page miss because the page is not reside
 stateDiagram-v2
     [*] --> Fetched: descriptor 42 validated
     Fetched --> Running: resources reserved
-    Running --> FaultPending: IOMMU reports page-not-present
-    FaultPending --> PageRequest: enqueue context/address/access type
-    PageRequest --> ReplayReady: host maps page + invalidation acknowledged
-    ReplayReady --> Running: reissue saved access with same command epoch
-    Running --> Draining: arithmetic done / writes outstanding
+    Running --> FaultPending: IOMMU page<br/>not present
+    FaultPending --> PageRequest: queue context, address<br/>and access type
+    PageRequest --> ReplayReady: map page and wait<br/>for invalidation ACK
+    ReplayReady --> Running: reissue access<br/>in same epoch
+    Running --> Draining: writes pending
     Draining --> Success: output visible
-    FaultPending --> Aborting: permission fault or policy says no replay
+    FaultPending --> Aborting: permission fault<br/>or no replay
     PageRequest --> Aborting: timeout, cancellation, or context teardown
-    Aborting --> Error: cancel/drain responses, publish terminal record
+    Aborting --> Error: cancel or drain<br/>then publish status
     Success --> [*]
     Error --> [*]
 ```
@@ -423,7 +424,8 @@ $$
 A narrow side datapath carries the mod-$m$ residues of the operands, combines them with the same multiply/add structure as the full-width multiply–accumulate (MAC), and compares the reduced result against the residue of the computed accumulator; a mismatch flags a fault. Choosing $m=3$ needs only 2-bit residues and catches **every single-bit error**: a flip at bit $k$ changes a value by $\pm2^{k}$, and $2^{k}\bmod3$ alternates $1,2,1,2,\dots$ — never $0$ — so any single flipped bit perturbs the residue. Arbitrary-magnitude errors escape only when the error is $\equiv0\bmod3$, so coverage of random corruption is about $2/3$.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
   A["a"] --> MUL["multiply"]
   B["b"] --> MUL
   MUL --> ADD["add"] --> ACC["acc"]

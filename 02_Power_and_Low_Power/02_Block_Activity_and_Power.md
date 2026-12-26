@@ -22,7 +22,7 @@ Everything below is either a point on that vectored↔vectorless axis or a reaso
 This page owns *how $\alpha$ is obtained and turned into watts* — including glitch **measurement** and the annotation mechanics. The physics of the $CV^2$ per transition lives in [CMOS_Fundamentals §4](../00_Fundamentals/01_CMOS_Fundamentals.md); the chip-level budget these watts feed lives in [Power Fundamentals](01_Power_Fundamentals.md); everything you *do* about a bad number — clock gating, operand isolation, path balancing — lives in [Power Reduction Techniques](04_Power_Reduction_Techniques.md).
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     WL["workload plus operating mode"] --> SIM["RTL or gate simulation, <br/> or emulation"]
     SIM --> ACT["toggle counts and <br/> signal probabilities"]
@@ -33,7 +33,7 @@ flowchart TD
     CALC --> SPLIT["split: dynamic / internal / <br/> clock / memory / leakage"]
     SPLIT --> HOT["block and time-window <br/> hot spots"]
     HOT --> FIX["architecture, RTL, or <br/> physical optimization"]
-    classDef gate fill:#fde8e8,stroke:#c0392b;
+    classDef gate fill:#fde8e8,stroke:#c0392b,color:#10283d
     class COV gate;
 ```
 
@@ -139,8 +139,8 @@ where $p_a,p_b$ = input signal probabilities, $p_y$ = output. One topological pa
 **Worked example — one pass through a 2-level cone.** Take $y=(a\wedge b)\vee c$ with independent inputs $p_a=0.5,\ p_b=0.4,\ p_c=0.3$. Sweep in topological order: the AND gives $p_n=p_a p_b=0.20$; the OR gives $p_y=1-(1-p_n)(1-p_c)=1-(0.80)(0.70)=0.44$; and $\alpha_y=p_y(1-p_y)=0.246$, a hair under the $0.25$ random-data ceiling. Because $n$ (built from $a,b$) and $c$ never reconverge, the product rule is *exact* here — the instant two inputs share a source, §4 applies.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     A["a<br/>p=0.5"] --> G1{"AND"}
     B["b<br/>p=0.4"] --> G1
     G1 -->|"p=0.20"| G2{"OR"}
@@ -188,8 +188,8 @@ $$
 where $D$ = transitions per cycle (so each input is a fair coin flipped afresh every cycle: $p=0.5 \Rightarrow D=2p(1-p)=0.5$). The signal $b$ **reconverges**: it reaches $y$ through the AND and again through the OR.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     A["a<br/>p=0.5, D=0.5"] --> G1{"AND"}
     B["b<br/>p=0.5, D=0.5"] --> G1
     B --> G2{"OR"}
@@ -197,7 +197,7 @@ flowchart LR
     G1 -->|"n1: p=0.25, D=0.5"| G3{"XOR"}
     G2 -->|"n2: p=0.75, D=0.5"| G3
     G3 --> Y["y<br/>naive p=0.625, D=1.00<br/>true p=0.500, settled D=0.50"]
-    classDef bad fill:#fde8e8,stroke:#c0392b;
+    classDef bad fill:#fde8e8,stroke:#c0392b,color:#10283d
     class B bad;
 ```
 
@@ -325,9 +325,6 @@ A gate whose inputs derive from a common source receives them with a time spread
 
 one XOR, two skews: the inertial-delay threshold decides whether a glitch is paid in full one character = 20 ps; cell inertial delay tau = 30 ps
 
-- `p<->q` 80 ps full-swing glitch
-- `r<->s` 20 ps, below tau, attenuated
-
 **The contract of this figure.** Both halves show the identical gate driven by the identical logical change — $a$ and $b$ both rise, so $y$ must end where it started — and differ only in the *arrival skew*. In the top half the 80 ps skew is far wider than $\tau=30$ ps, the output reaches the rail, and the supply delivers a full charge and then throws it away. In the bottom half the 20 ps skew is below $\tau$, and this is the part that is usually stated wrongly: **the pulse is not free, it is discounted.** Charging a node from 0 to some peak $V_x$ and letting it fall back draws $Q = C V_x$ from the supply at potential $V_{DD}$, so the energy is
 
 $$E_{glitch} = C\,V_x\,V_{DD} \;=\; \left(\tfrac{V_x}{V_{DD}}\right) C\,V_{DD}^{2}$$
@@ -363,10 +360,6 @@ Take a 4-bit ripple-carry adder with a carry-stage delay of 40 ps and a 2-input 
 ![4-bit ripple carry, 0000+0000 to 1111+0001: carry stage 40 ps, XOR 25 ps](../figures/timing/073-block-activity-and-power.svg)
 
 4-bit ripple carry, 0000+0000 to 1111+0001: carry stage 40 ps, XOR 25 ps one character = 20 ps; s1, s2, s3 each rise and fall and end where they started
-
-- `a<->b` 40 ps
-- `c<->d` 80 ps
-- `e<->f` 120 ps
 
 **The contract of this figure.** Every waveform is the real value of a real net; nothing is idealized except that the operand bits are drawn as arriving together. Trace $s_1$. Its operands are $a_1 = 1$, $b_1 = 0$, so $a_1 \oplus b_1$ becomes 1 at 25 ps and $s_1$ rises — correctly, given what $s_1$ knows so far, because the carry into it is still the *previous cycle's* 0. At 40 ps the real carry $c_1$ arrives as a 1, and 25 ps later $s_1$ falls back to 0, which is its correct final value. $s_1$ made two transitions and moved nowhere. $s_2$ and $s_3$ do the same thing with progressively later corrections, because their carries arrive at 80 ps and 120 ps.
 
@@ -474,7 +467,7 @@ The ladder describes increasing available evidence, not guaranteed accuracy. Mat
 The ladder runs *both* directions, and that is the whole point: you **descend** it as the design firms up — more structure, more real activity, more runtime per data point — while each rung is **calibrated upward** by the one below it.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TB
     ARCH["Architectural — McPAT / Wattch<br/>fast, parameterized model<br/>activity: performance-sim event counts, section 8"]
     RTLV["RTL vectorless — Joules / PrimePower<br/>early estimation<br/>activity: default input statistics, section 3"]
@@ -492,7 +485,7 @@ flowchart TB
     RTLA -.->|"calibrates coefficients"| ARCH
     SIL -.->|"re-anchors everything"| ARCH
     SIGN --> SIL
-    classDef sil fill:#e8f4fd,stroke:#2471a3;
+    classDef sil fill:#e8f4fd,stroke:#2471a3,color:#10283d
     class SIL sil;
 ```
 
@@ -679,18 +672,18 @@ The `IG` field corroborates it directly: 61 of the 184 transitions were classifi
 The word "annotation" covers two flows that run in opposite directions and do completely different jobs.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     PT["power tool<br/>reads netlist plus library"] -->|"forward SAIF:<br/>which pins to watch,<br/>name map, state and path arcs"| SIM["simulator or emulator<br/>runs the workload"]
     SIM -->|"backward SAIF:<br/>measured T0 T1 TC IG"| PT2["power tool<br/>computes watts"]
     SIM -->|"VCD or FSDB:<br/>full timeline"| PK["peak power and<br/>dynamic IR drop"]
     PT2 --> RPT["power report plus<br/>annotation coverage"]
     RPT -->|"coverage too low"| SIM
-    classDef warn fill:#fdf3e0,stroke:#b9770e;
+    classDef warn fill:#fdf3e0,stroke:#b9770e,color:#10283d
     class RPT warn;
 ```
 
-**The contract of this figure.** The loop runs left to right and then back. Trace a single net: the power tool emits a forward SAIF naming `u_alu/sum[0]` and the flip-flop pins whose *state* it needs; the simulator monitors exactly those and nothing else, which is what makes a millisecond-long emulation dump affordable; the backward SAIF returns that net's `T0/T1/TC/IG`; the tool computes its watts and reports whether it — and every other net — was actually covered. The orange node is a gate, not an output: a coverage number below the threshold sends you back around the loop with a different or longer stimulus, and shipping a power number without going back is the failure this whole section exists to prevent.
+**The contract of this figure.** Follow the activity forward and trace the measurement back to its source. Trace a single net: the power tool emits a forward SAIF naming `u_alu/sum[0]` and the flip-flop pins whose *state* it needs; the simulator monitors exactly those and nothing else, which is what makes a millisecond-long emulation dump affordable; the backward SAIF returns that net's `T0/T1/TC/IG`; the tool computes its watts and reports whether it — and every other net — was actually covered. The orange node is a gate, not an output: a coverage number below the threshold sends you back around the loop with a different or longer stimulus, and shipping a power number without going back is the failure this whole section exists to prevent.
 
 **Backward annotation** is the one everyone means: the simulator has run, the SAIF contains measured statistics, and the power tool reads them onto the netlist. `DIRECTION` is `backward`.
 

@@ -33,7 +33,8 @@ $$
 That overlap is not free. The architecture needs descriptors, queues, address generators, scratchpad allocation, events, barriers, error handling, and backpressure.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     H["host / compiler command stream"] --> C["command processor"]
     C --> L["load DMA queue"]
     C --> M["matrix queue"]
@@ -56,6 +57,7 @@ Before the full machinery, it helps to see the overlap in its smallest form: **d
 Analogy: a short-order line where one runner keeps two trays stocked from the pantry and the cook only ever cooks from the full tray. As long as the runner refills the spare tray before the cook empties the current one, the cook never waits on the pantry.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart LR
     subgraph s1["slot 1"]
       a1["load fills A"]
@@ -119,7 +121,8 @@ The compiler/runtime emits three command types per tile. A compact executable st
 `IB0:g5` means input-bank group 0, generation 5. Reuse for tile 2 increments the generation to 6, so a late response naming generation 5 cannot corrupt tile 2.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     L0["L0: fill IB0:g5"] --> C0["C0: compute to OB0:g2"] --> S0["S0: drain O0"]
     L1["L1: fill IB1:g8"] --> C1["C1: compute to OB1:g4"] --> S1["S1: drain O1"]
     L2["L2: fill IB0:g6"] --> C2["C2: compute to OB0:g3"] --> S2["S2: drain O2"]

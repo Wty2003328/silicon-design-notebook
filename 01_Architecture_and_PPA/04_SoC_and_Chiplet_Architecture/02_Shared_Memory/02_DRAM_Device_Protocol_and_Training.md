@@ -21,7 +21,7 @@ There is also a conceptual payoff. Three of the most confusing facts about moder
 After this page you should be able to: read a JEDEC command truth table and hand-decode a bus trace; write the mode-register programming sequence for a given speed bin, including the CAS-latency encoding; write or review an initialization state machine with the correct waits; explain each training step's measurement, adjustment, and failure signature; size the timing budget that proves training is mandatory; specify the DFI signals and timing parameters between a controller and a PHY; and take a lab symptom on a failing memory interface to a short list of causes.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     subgraph OWN["This page owns the wire-level protocol"]
       P1["Pins and what each one does"]
@@ -36,7 +36,7 @@ flowchart TB
     CELL["Memory Circuits page section 10<br/>1T1C cell, destructive read,<br/>where each timing number comes from"] -->|"forces the command primitives"| OWN
     OWN -->|"programs the delay lines and drivers of"| PHYPG["High-Speed IO page section 8<br/>memory PHY, pads, SerDes"]
     OWN -->|"becomes the command trace consumed by"| SIMPG["DRAM Simulators page"]
-    classDef own fill:#e8f0fe,stroke:#3367d6;
+    classDef own fill:#e8f0fe,stroke:#3367d6,color:#10283d
     class P1,P2,P3,P4,P5,P6,P7 own;
 ```
 
@@ -75,47 +75,22 @@ Signals are named as in DDR4 (JESD79-4); DDR5 differences are called out in the 
 ### 1.2 The pin groups as a picture
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
-flowchart LR
-    subgraph CTRLSIDE["Controller and PHY"]
-      TX["command driver"]
-      DQIO["DQ transceiver + delay lines"]
-      MON["ALERT capture + retry"]
-    end
-    subgraph WIRES["The bus"]
-      CKW["CK_t / CK_c"]
-      CSW["CS_n per rank"]
-      CAW["CA field: ACT_n, RAS_n/A16,<br/>CAS_n/A15, WE_n/A14, A, BG, BA"]
-      PARW["PAR"]
-      DQW["DQ + DQS pairs + DM/DBI"]
-      ODTW["ODT"]
-      ALW["ALERT_n open drain"]
-      RSTW["RESET_n and CKE"]
-      ZQW["ZQ to 240 ohm"]
-    end
-    subgraph DEV["DRAM device"]
-      DEC["command decoder<br/>+ parity check"]
-      MRB["mode register bank"]
-      ARR["bank array + sense amps"]
-      SER["prefetch serializer + driver"]
-      ZQC["ZQ calibration engine"]
-    end
-    TX --> CKW --> DEC
-    TX --> CSW --> DEC
-    TX --> CAW --> DEC
-    TX --> PARW --> DEC
-    DEC --> MRB
-    DEC --> ARR
-    ARR <--> SER
-    SER <--> DQW
-    DQW <--> DQIO
-    TX --> ODTW --> SER
-    TX --> RSTW --> DEC
-    DEC --> ALW --> MON
-    ZQW --> ZQC --> SER
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
+flowchart TD
+    TX["Controller and PHY<br/>Command driver"] --> CM["Clock, rank and control<br/>CK pair, CS_n, CKE, RESET_n"]
+    TX --> CA["Command and address<br/>ACT_n, RAS_n/A16, CAS_n/A15,<br/>WE_n/A14, A, BG, BA, PAR"]
+    CM --> D["DRAM decoder<br/>Parity check"]
+    CA --> D
+    D --> R["Mode registers"]
+    D --> A["Bank array and sense amplifiers"]
+    D -->|"ALERT_n · open drain"| M["Controller<br/>Error capture and retry"]
+    TX -->|"ODT"| S["Serializer and I/O driver"]
+    A <--> S
+    Z["240 Ω reference"] --> ZQ["ZQ calibration"] --> S
+    S <-->|"DQ, DQS pairs, DM / DBI"| IO["PHY transceiver and delay lines"]
 ```
 
-The contract: everything on the left of the wires is yours to design, everything on the right is a JEDEC-specified black box, and the wires carry no negotiation — there is no handshake, no acknowledgment, no flow control anywhere in this picture except the single-bit `ALERT_n` error path. Trace one read: the driver presents a command pattern, the decoder accepts it if `CS_n` is low and parity checks, the array activates, the serializer drives DQ some fixed number of clocks later, and your delay lines had better already be positioned to catch it. The trade-off this illustrates is the entire reason the page exists: a protocol with no handshake is cheap (no return path, no buffering, no latency for acknowledgments) and it buys that cheapness by demanding that *both sides already agree on every timing number*, which is what mode registers (§5), initialization (§6), and training (§7) establish.
+**Trace one read.** The controller selects a rank and issues the command. The DRAM decoder interprets the command and address pins. With the row open, a READ schedules the data burst. The receiver uses DQS to sample DQ at the trained delay. There is no ready signal to stretch a late transfer. The mode registers (§5), initialization (§6) and training (§7) establish the timing in advance. The separate `ALERT_n` path reports errors.
 
 ### 1.3 How DDR4's dedicated control pins became DDR5's multiplexed CA bus
 
@@ -139,28 +114,23 @@ The contract: everything on the left of the wires is yours to design, everything
 
 A command is the state of five signals at one rising edge of `CK_t`, plus the address and bank fields those signals qualify. `H` = high, `L` = low, `V` = valid but don't-care, `X` = don't care. `CKE` is shown as (previous cycle / this cycle) because power-state commands are defined by a *transition*, not a level.
 
-```text
-                        CKE     CS_n  ACT_n  RAS_n  CAS_n   WE_n   BG    BA   A17..A14   A13..A11  A10/AP  A9..A0
- command                n-1/n                 /A16   /A15   /A14
- ---------------------------------------------------------------------------------------------------------------
- DESELECT       DES      H/H     H     X      X      X       X      X     X    X          X         X       X
- NO OPERATION   NOP      H/H     L     H      H      H       H      V     V    V          V         V       V
- ACTIVATE       ACT      H/H     L     L      RA16   RA15    RA14   BG    BA   RA17..RA14 RA13..11  RA10    RA9..0
- READ           RD       H/H     L     H      H      L       H      BG    BA   V   V   V  V  V  V   L       CA9..0
- READ + AP      RDA      H/H     L     H      H      L       H      BG    BA   V   V   V  V  V  V   H       CA9..0
- WRITE          WR       H/H     L     H      H      L       L      BG    BA   V   V   V  V  V  V   L       CA9..0
- WRITE + AP     WRA      H/H     L     H      H      L       L      BG    BA   V   V   V  V  V  V   H       CA9..0
- PRECHARGE      PRE      H/H     L     H      L      H       L      BG    BA   V   V   V  V  V  V   L       V
- PRECHARGE ALL  PREA     H/H     L     H      L      H       L      V     V    V   V   V  V  V  V   H       V
- REFRESH        REF      H/H     L     H      L      L       H      V     V    V   V   V  V  V  V   V       V
- MODE REG SET   MRS      H/H     L     H      L      L       L      MR[2] MR[1:0]  <---------- opcode ----------->
- ZQ CAL SHORT   ZQCS     H/H     L     H      H      H       L      V     V    V   V   V  V  V  V   L       V
- ZQ CAL LONG    ZQCL     H/H     L     H      H      H       L      V     V    V   V   V  V  V  V   H       V
- SELF-REF ENTRY SRE      H/L     L     H      L      L       H      V     V    V   V   V  V  V  V   V       V
- SELF-REF EXIT  SRX      L/H     H     X      X      X       X      X     X    X          X         X       X
- POWER-DOWN ENT PDE      H/L     H     X      X      X       X      X     X    X          X         X       X
- POWER-DOWN EXT PDX      L/H     H     X      X      X       X      X     X    X          X         X       X
-```
+| Command | CKE | CS_n | ACT_n | RAS_n CAS_n WE_n | Address meaning |
+| --- | --- | --- | --- | --- | --- |
+| DES | H/H | H | X | X X X | Deselect |
+| NOP | H/H | L | H | H H H | No operation |
+| ACT | H/H | L | L | A16 A15 A14 | Bank and row. The three command pins carry row bits. |
+| RD / RDA | H/H | L | H | H L H | Bank and column. A10 low / high selects normal / auto-precharge. |
+| WR / WRA | H/H | L | H | H L L | Bank and column. A10 low / high selects normal / auto-precharge. |
+| PRE / PREA | H/H | L | H | L H L | A10 low selects the addressed bank, high selects all banks. |
+| REF | H/H | L | H | L L H | Refresh |
+| MRS | H/H | L | H | L L L | BG0, BA1 and BA0 select the register. The address carries the value. |
+| ZQCS / ZQCL | H/H | L | H | H H L | A10 low selects short calibration, high selects long. |
+| SRE | H/L | L | H | L L H | Enter self-refresh |
+| SRX | L/H | H | X | X X X | Exit self-refresh |
+| PDE | H/L | H | X | X X X | Enter power-down |
+| PDX | L/H | H | X | X X X | Exit power-down |
+
+This is a decode guide. Check the device truth table for valid levels on unused pins, burst-chop selection and density-specific address bits. The current power state distinguishes SRX from PDX.
 
 Read the table as three nested decisions and it stops being a table to memorize.
 
@@ -196,10 +166,6 @@ Here is `ACT` → `RD` → `PRE` to one bank, as it appears on a DDR4 x8's pins.
 
 DDR4 x8 at the pins: ACT, then RD, then PRE, with the guards between them
 
-- `a-|>b` tRCD
-- `b-|>c` tRTP
-- `a-|>c` tRAS
-
 **Contract.** Every gap in this trace is a JEDEC minimum, not idle time the controller chose. `a→b` must be at least $t_{RCD}$; `b→c` at least $t_{RTP}$ (read-to-precharge, so the column path drains before the sense amps are reset); `a→c` at least $t_{RAS}$, the restore deadline. The [controller page §3](01_DDR_Controller.md) derives what physical event each one protects; here they are simply the spacing rules the command encoder must obey.
 
 **Trace.** Note three things the waveform makes concrete that a timing table does not. First, `DQS_t` is high-impedance before and after the burst and only toggles during it, preceded by a **preamble** (one or two clocks of a defined low level) and followed by a **postamble**. The preamble exists so the receiver has a clean edge to start from after the line has been floating — and finding *when* that preamble arrives is exactly what read-gate training solves (§7.4). Second, the eight data beats occupy four clock cycles, because DDR transfers on both edges: BL8 = 4 $t_{CK}$. Third, `A10` is low on the READ, meaning no auto-precharge, which is why an explicit `PRE` command is needed at all; setting `A10` high on the READ would have issued RDA and saved that command slot at the cost of committing to close the row.
@@ -222,16 +188,18 @@ Check it: $16 \times 65536 \times 1024 \times 8 = 8.59\times10^9$ bits = 8 Gb. O
 
 The 16 banks are organized as **4 bank groups × 4 banks**, addressed by `BG[1:0]` and `BA[1:0]`. A column command carries a 10-bit column address, but the low three bits are consumed by the burst: a BL8 burst delivers 8 consecutive column locations, so `CA[2:0]` selects the *starting* location within the burst and the device generates the rest in sequential or interleaved order (mode-register selectable). Effectively the controller chooses `CA[9:3]` and the burst covers the rest.
 
-```text
-physical address from the controller (one common DDR4 mapping, 1 rank, 8 KB row)
-  63                        33 32   30 29        14 13  12 11        6 5     3 2   0
-  +----------------------------+-------+-----------+-----+------------+-------+-----+
-  |          unused            |  row  |    row    | BG  |    column  |  BG   | byte|
-  |                            | high  |           | high|   CA[9:3]  | low   |  in |
-  +----------------------------+-------+-----------+-----+------------+-------+-----+
-                                                                  ^
-   the placement of the BG bits is the single highest-leverage address-map decision
-```
+**Example controller map.** Use one x64 rank of eight 8 Gb x8 devices and count byte offsets from the rank base.
+
+| Address bits | Width | Field |
+| --- | --- | --- |
+| 32–17 | 16 | Row |
+| 16–15 | 2 | Bank within group, BA[1:0] |
+| 14–13 | 2 | Bank group, BG[1:0] |
+| 12–6 | 7 | Burst column, CA[9:3] |
+| 5–3 | 3 | Transfer within the BL8 burst |
+| 2–0 | 3 | Byte lane of a 64-bit transfer |
+
+The 33 bits cover 8 GiB. Here the bank group changes every 8 KiB. Moving BG to lower address bits interleaves groups sooner.
 
 ### 3.2 The protocol consequence: $t_{CCD\_S}$ versus $t_{CCD\_L}$
 
@@ -381,16 +349,18 @@ Look at the middle column: 18, 20, 22, 24, then **23, 17, 19, 21**. That is not 
 
 **Program CL = 22 on a DDR4-3200 device.** From the table, the code is `{A12,A6,A5,A4,A2} = {0,1,0,1,0}`. Suppose we also want BL8 fixed (`A[1:0]` = `2'b00`), sequential burst type (`A3` = 0), write recovery WR = 24 with read-to-precharge RTP = 12 (`A[13,11:9]` per the WR/RTP table), no test mode (`A7` = 0), and DLL reset asserted (`A8` = 1, self-clearing, used once at initialization).
 
-```text
-MRS to MR0:  {BG0,BA1,BA0} = 000
+Select MR0 with `{BG0, BA1, BA0} = 000`. Keep BG1 at zero.
 
- bit   A13  A12  A11 A10 A9   A8    A7   A6   A5   A4   A3   A2   A1   A0
- field WR/  CL    <-- WR/RTP -->  DLL  test  CL   CL   CL  burst CL   <- BL ->
-       RTP  msb                   rst  mode                    type
- value  0    0     0   1   1    1     0    1    0    1    0    0    0    0
-                   \_______/                                    \_______/
-                   WR/RTP code                                  burst length
-```
+| MR0 function | Address bits, in order | Value | Effect |
+| --- | --- | --- | --- |
+| Write recovery and read-to-precharge | A13, A11, A10, A9 | `0110` | 24 and 12 clocks |
+| CAS latency | A12, A6, A5, A4, A2 | `01010` | 22 clocks |
+| DLL reset | A8 | `1` | Reset at initialization |
+| Test mode | A7 | `0` | Normal operation |
+| Burst type | A3 | `0` | Sequential |
+| Burst length | A1, A0 | `00` | Fixed BL8 |
+
+Collect the bits from A13 down through A0. The resulting pattern is `00_1101_0101_0000`, or `0x0D50`. See the [Micron 8 Gb DDR4 MR0 definition](https://www.mouser.com/datasheet/2/671/8gb_ddr4_sdram-1545746.pdf#page=46).
 
 Two properties of this encoding are worth internalizing. First, **the fields interleave**, so a controller's MR0 register in RTL is not a simple concatenation of software-visible fields — there is a bit-scatter function between the architectural register and the wire. Register-automation tooling ([IP reuse and register automation](../../../08_Cross_Cutting_Engineering/04_IP_Reuse_Integration_and_Register_Automation.md)) exists partly to generate that function from a spec rather than hand-code it. Second, **`A8` (DLL reset) is why MR0 is programmed last** in the initialization order (§6.3): resetting the DLL is the act that commits the device to the new clock configuration, so everything else must already be in place.
 
@@ -485,17 +455,18 @@ Notice where the time goes: ~700 µs of mandated waits, ~0.5 µs of mode-registe
 stateDiagram-v2
     [*] --> Ramp: RESET_n low, CKE low
     Ramp --> ResetHold: VPP then VDD then VDDQ, CK started
-    ResetHold --> ResetRelease: hold 200 us
-    ResetRelease --> CkeHigh: RESET_n high, wait 500 us
+    ResetHold --> ResetRelease: hold 200 µs
+    ResetRelease --> CkeHigh: RESET_n high, wait 500 µs
     CkeHigh --> MrsChain: CKE high, wait tXPR
     MrsChain --> DllLock: MR3 MR6 MR5 MR4 MR2 MR1 MR0 with DLL reset
     DllLock --> ZqCal: wait tDLLK 512 tCK
     ZqCal --> Training: ZQCL, wait 1024 tCK
     Training --> Idle: write leveling, gate, deskew, VREF
-    Idle --> Active: ACTIVATE now legal
-    Active --> Idle: PRECHARGE
-    Idle --> SelfRefresh: CKE low with REF opcode
-    SelfRefresh --> Idle: CKE high, wait tXS and tXSDLL
+    Idle --> Active: ACT
+    Active --> Idle: PRE
+    SelfRefresh: SelfRefresh<br/>On exit, observe tXS and tXSDLL<br/>as required by the next command.
+    Idle --> SelfRefresh: REF<br/>CKE=0
+    SelfRefresh --> Idle: CKE=1
 ```
 
 **Contract.** Every transition is gated by a wait, and none of the waits is observable from outside — there is no "ready" pin. Trace a failure: a firmware author shortens the 500 µs wait to 100 µs because "it seems to work on the bench." The device's internal initialization has not finished, so the first MRS lands on a register file that is still being reset to defaults. The result is a device with, say, the correct CL but a default `RTT_PARK`, which works fine at room temperature on a lightly loaded board and fails on a two-DIMM system at temperature. The trade-off this illustrates: a protocol with no handshakes is cheap in pins and latency, and it pays for that by making every timing constant a correctness requirement that you cannot verify at runtime.
@@ -548,7 +519,7 @@ Thin, but closable — and the arithmetic tells you three things immediately. Fi
 ### 7.2 The order is forced, not conventional
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     CA["1. CA training<br/>command bus timing"] --> CS["2. CS training<br/>DDR5 only"]
     CS --> MR["3. Mode registers programmable<br/>device is now controllable"]
@@ -796,7 +767,7 @@ DDR5 adds **read CRC** as well. The asymmetry in DDR4 was deliberate: a corrupte
 `ALERT_n` is a single open-drain wire shared by every device on a rank, and it carries two distinguishable events.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 42, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A["ALERT_n observed low"] --> B{"pulse width and<br/>MR5 status bits"}
     B -->|"MR5 CA-parity bit set"| P1["CA parity error"]
@@ -1070,10 +1041,6 @@ The compensating benefit: the controller gets four DRAM clocks of settling time 
 ![A read crossing DFI: the controller enables the path, the PHY returns data with a valid strobe](../../../figures/timing/044-dram-device-protocol-and-training.svg)
 
 A read crossing DFI: the controller enables the path, the PHY returns data with a valid strobe
-
-- `a-|>b` trddata_en
-- `a-|>c` tctrl_delay + CL
-- `b-|>d` tphy_rdlat
 
 **Contract.** The controller presents a command and, `trddata_en` cycles later, asserts `dfi_rddata_en` to tell the PHY "open the read path now." The PHY translates the command to pins after `tctrl_delay`, the DRAM responds after CL, and the PHY deserializes and returns the burst on `dfi_rddata` with `dfi_rddata_valid` no later than `tphy_rdlat` after the enable. Note the **width change**: on the DFI side, an entire BL16 burst of a 32-bit subchannel arrives as one 512-bit word in one or two DFI cycles, because the PHY has already deserialized it. The DFI bus is wide and slow; the pins are narrow and fast. That transformation is the PHY's central job.
 

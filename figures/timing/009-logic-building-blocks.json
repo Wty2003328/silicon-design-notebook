@@ -2,26 +2,35 @@
   "signal": [
     {
       "name": "save",
-      "wave": "010........."
+      "wave": "010............"
     },
     {
       "name": "main_power",
-      "wave": "1..0....1..."
+      "wave": "1...0....1....."
     },
     {
       "name": "isolation",
-      "wave": "0.1......0.."
+      "wave": "0..1.........0."
     },
     {
       "name": "restore",
-      "wave": "0........10."
+      "wave": "0.........10..."
     },
     {
-      "name": "Q visible",
-      "wave": "3..x......3.",
+      "name": "internal Q",
+      "wave": "3...x......3...",
       "data": [
         "A",
         "A restored"
+      ]
+    },
+    {
+      "name": "visible Q",
+      "wave": "3..4.........3.",
+      "data": [
+        "A",
+        "clamped",
+        "A"
       ]
     }
   ],

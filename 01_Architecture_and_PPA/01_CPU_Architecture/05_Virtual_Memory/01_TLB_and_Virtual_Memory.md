@@ -23,7 +23,7 @@ We derive each structure from the problem it solves rather than tabulating its f
 Address translation evolves from a correct but unusably serial baseline:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 42, "rankSpacing": 56, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A["Flat physical addressing<br/>fast hardware; no per-process isolation"]
     B["Page table lookup per access<br/>isolation/relocation; serial memory reads"]
@@ -132,7 +132,7 @@ $$
 zero while the footprint fits ($S_{WS}\le R_{TLB}$) and climbing toward 1 as it outgrows the reach. (Strict cyclic LRU is the pathological worst case — *every* access misses once $W_p>N_{entries}$; pure streaming with no reuse takes one compulsory miss per page. The uniform estimate sits between them and is the right first-order number.) *Worked number:* a 64-entry, 4 KB DTLB reaches $R_{TLB}=256\text{ KB}$; against a $S_{WS}=1\text{ GB}$ working set the coverage is $R_{TLB}/S_{WS}=2^{18}/2^{30}=1/4096$, so $m_{TLB}\approx1-1/4096\approx99.98\%$ — translation walks on essentially every access, and no entry-count increase the critical path allows can close a 4096× gap. Only *page size* can: at 2 MB the same 64 entries reach 128 MB ($R/S_{WS}=1/8$, $m\approx88\%$ — better, still thrashing), while a 1024-entry STLB at 2 MB reaches 2 GB $>$ 1 GB and the capacity-miss term drops to ~0. This is the §7 reach lever quantified: for large footprints the deciding knob is $S_{page}$, not $N_{entries}$. The fix for the second factor is a second level, and because it is consulted *only on an L1 miss* it is off the load-use path and may trade latency for capacity: the **L2 shared TLB (STLB)** is 256–2048 entries, 4–8-way set-associative, 2–5-cycle hit. Set-associativity is the enabling trade — it caps the comparator count at the way-count instead of $N$, letting the array scale to thousands of entries at the price of occasional conflict misses and a replacement policy (PLRU). This is the same fully-associative-versus-set-associative split as the cache hierarchy, made for the same reason.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     VA["Virtual address<br/>(from AGU)"]
     VA --> L1I["L1 ITLB<br/>16-64 entries, FA, 1 cyc"]
@@ -191,7 +191,7 @@ The leaf ends the chase: **`PA = (leaf PPN : offset) = (0xABCD × 0x1000) | 0x2A
 Seen whole, the walk is a strict pointer-chase — each PTE read hands back the base address the *next* read needs, so the three reads cannot overlap, and the leaf PPN concatenated with the untouched offset is the physical address:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 46, "rankSpacing": 52, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     SATP["satp.PPN = 0x01000<br/>root base = 0x0100_0000"]
     R2["Level 2: read PTE at<br/>0x0100_0000 + VPN[2]×8 = 0x0100_0010"]
@@ -268,42 +268,43 @@ the two forms identical since $(D_g+1)(D_h+1)-1=(D_g+1)D_h+(D_g+1)-1=(D_g+1)D_h+
 Follow load `L` from address generation using the worked virtual address `0x80A102A0`, address-space identifier `ASID=7`, and access type “user read.” The first lookup is the level-one data translation lookaside buffer (**L1 DTLB**); the larger second level is the shared/secondary TLB (**STLB**). The load-store unit retains `L`'s age, destination physical register, byte mask, and recovery epoch while translation is unresolved.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 16, "width": 106, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant L as Load / LSU
     participant T1 as L1 DTLB
     participant T2 as L2 STLB
-    participant W as Page walker + PWC
-    participant C as Cache / memory for PTEs
-    participant O as OS / shootdown coordinator
+    participant W as Page walker<br/>+ PWC
+    participant C as PTE memory
+    participant O as OS<br/>shootdown
 
-    L->>T1: lookup(ASID=7, VPN, user-read)
+    L->>T1: lookup(ASID=7,<br/>VPN,<br/>user-read)
     alt L1 DTLB hit
-        T1-->>L: PPN + R/W/X/U permissions, continue VIPT tag check
+        T1-->>L: PPN, access<br/>bits, VIPT<br/>tag check
     else L1 miss
-        T1->>T2: lookup(ASID=7, VPN, page-size candidates)
+        T1->>T2: lookup(ASID=7,<br/>VPN, page-size<br/>candidates)
         alt STLB hit
-            T2-->>T1: refill L1 entry
-            T1-->>L: translated PA + permission result
+            T2-->>T1: refill<br/>L1 entry
+            T1-->>L: translated PA<br/>+ permission<br/>result
         else STLB miss
-            T2->>W: allocate walk slot with VPN, ASID, access type, epoch
-            W->>C: read upper PTE (or hit PWC)
+            T2->>W: walk VPN,<br/>ASID,<br/>access, epoch
+            W->>C: read upper PTE<br/>(or hit PWC)
             C-->>W: pointer PTE
-            W->>C: read next PTE(s), strictly dependent
-            C-->>W: leaf or invalid/reserved PTE
+            W->>C: read next<br/>PTE(s),<br/>strictly<br/>dependent
+            C-->>W: leaf or<br/>invalid/reserved<br/>PTE
             alt valid permitted leaf
-                W-->>T2: fill translation if walk generation is live
+                W-->>T2: fill if epoch<br/>is live
                 T2-->>T1: refill L1
-                T1-->>L: PA, resume cache access
+                T1-->>L: PA, resume<br/>cache access
             else invalid, misaligned, or permission failure
-                W-->>L: record precise page-fault cause, do not fill TLB
-                L-->>O: trap only when L reaches architectural fault boundary
+                W-->>L: record precise page-fault<br/>cause, do not fill TLB
+                L-->>O: trap only when L reaches<br/>architectural fault boundary
             end
         end
     end
-    O->>O: later edit this PTE, publish new mapping/permission
-    O->>T1: invalidate VPN+ASID locally/remotely, advance generation
-    T1-->>O: acknowledgement after old entry and matching walk are unusable
-    O->>O: only now reuse old frame or expose weaker permission
+    O->>O: later publish<br/>new PTE
+    O->>T1: invalidate VPN+ASID<br/>locally/remotely,<br/>advance generation
+    T1-->>O: acknowledgement after old entry<br/>and matching walk are unusable
+    O->>O: safe to<br/>reuse frame
 ```
 
 **The hit path.** The key is not VPN alone: `(VPN, ASID, page size/global)` must match, `valid` must be set, and cached permissions must authorize this access in the current privilege mode. The PPN is concatenated with the unchanged page offset. In a VIPT L1, virtual offset bits have already selected and read the candidate set, but data release waits for this physical tag and permission result. A permission failure on a TLB hit is a fault, not a TLB miss.
@@ -329,7 +330,7 @@ sequenceDiagram
 The resolution is a single observation: **the page offset is identical in the virtual and physical address** — translation never touches it. So index the cache with *only* offset bits and tag it with the physical bits translation produces. Now the TLB translation and the cache set-index-and-read proceed in parallel, and the physical tag lands just in time to compare against the tags read from the ways. This is **virtually-indexed, physically-tagged (VIPT)**: virtually indexed because the offset bits are available pre-translation, physically tagged because correctness still rests on the physical tag.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     VA["Virtual address"]
     VA -->|high bits: page number| TLB["TLB translate<br/>(rewrites high bits)"]
@@ -533,7 +534,7 @@ so a 32-entry superpage array delivers **256× the reach of the 64-entry base ar
 **What products do.** L1 takes solution B — latency-bound, small, so a fully-associative side array is affordable. STLB takes A or C — capacity-bound, so dynamic sharing is worth a hash or a second probe cycle that its latency budget can absorb.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     VA["Virtual address VA[38:0]<br/>page size not yet known"]
     VA --> S4["4 KB split<br/>index = VA[16:12]<br/>tag = VA[38:17]"]
@@ -829,7 +830,7 @@ out_active:
 ```
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TD
     SW["context switch to process P"]
     SW --> Q{"P stamp generation<br/>equals the live generation?"}
@@ -884,8 +885,8 @@ That is exactly the superpage PPN-splice of §9.5, applied at a finer granularit
 This is the scheme from the CoLT line of work, and its reach multiplier is bounded by the line: **×8 for one 64 B line of PTEs**, more only if the walker fetches additional lines. Arbitrary, unaligned runs require the general form — a 27-bit subtractor and magnitude compare replacing a 27-bit equality compare (about 5–6 FO4 instead of 2, so **+3–4 FO4 on a 13 FO4 array access, a 25–30% latency increase**) plus an adder on the output. That is why the general form does not ship at L1 and does appear in STLBs, where the budget absorbs it.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     L["one 64 B PTE line<br/>eight leaf PTEs<br/>already fetched by the walk"]
     L --> C{"are the neighbors contiguous?<br/>next PPN is previous plus one<br/>and permissions identical"}
     C -->|"no"| E1["fill one 4 KB entry<br/>reach 4 KB"]
@@ -979,9 +980,6 @@ The unmap has been undone by a bit that exists purely as an optimization. The op
 ![hardware accessed/dirty update as an atomic read-modify-write: a concurrent unmap makes it fail, and no stale entry is filled](../../../figures/timing/029-tlb-and-virtual-memory.svg)
 
 hardware accessed/dirty update as an atomic read-modify-write: a concurrent unmap makes it fail, and no stale entry is filled
-
-- `a~>b` the unmap lands between read and update
-- `c~>d` compare-and-swap observes the changed PTE
 
 **Contract of the waveform.** The walker may modify a page-table entry only through an operation that observes any intervening write and refuses to complete over it. **Trace:** the leaf read at cycle 1 returns valid = 1 with the accessed bit clear. At cycle 3 a remote core's unmap writes the same line. At cycle 5 the walker issues its compare-and-swap with the *original* value as the comparand; at cycle 6 it fails, at cycle 7 the walk restarts, and `tlb_fill` never asserts. **The failure it illustrates** is the non-atomic version: replace the compare-and-swap with a plain store and `tlb_fill` would assert with a mapping the operating system had already revoked, resurrecting a freed frame. **The trade-off it illustrates** is that atomicity costs a coherent read-for-ownership on every first touch of a page and a restart path in the walker's state machine, in exchange for making the optimization safe.
 

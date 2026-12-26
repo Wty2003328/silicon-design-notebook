@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="453" viewBox="0 0 800 453" font-family="Segoe UI, Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title id="title">Output-stationary array · 2 × 2</title>
+<desc id="desc">Two activation rows arrive from the left and two weight columns from above. The second row and column each start one cycle later. The four processing elements keep C00, C01, C10 and C11.</desc>
+<rect width="800" height="453" fill="white"/>
+<text x="23" y="35" text-anchor="start" font-size="23" font-weight="700" fill="#142e46">Output-stationary array · 2 × 2</text>
+<text x="24" y="62" text-anchor="start" font-size="17" font-weight="400" fill="#48627a">Numbers inside the array show the cycles when each PE performs a MAC.</text>
+<text x="318" y="96" text-anchor="middle" font-size="18" font-weight="700" fill="#19599c">B column 0</text>
+<text x="318" y="117" text-anchor="middle" font-size="15" font-weight="400" fill="#19599c">starts at cycle 0</text>
+<path d="M318 125 L318.00 142.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M318 150 L313.32 141.00 L322.68 141.00 Z" fill="#19599c"/>
+<path d="M318 236 L318.00 266.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M318 274 L313.32 265.00 L322.68 265.00 Z" fill="#19599c"/>
+<path d="M318 360 L318.00 385.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M318 393 L313.32 384.00 L322.68 384.00 Z" fill="#19599c"/>
+<text x="318" y="415" text-anchor="middle" font-size="17" font-weight="600" fill="#19599c">Forward B</text>
+<text x="544" y="96" text-anchor="middle" font-size="18" font-weight="700" fill="#19599c">B column 1</text>
+<text x="544" y="117" text-anchor="middle" font-size="15" font-weight="400" fill="#19599c">starts at cycle 1</text>
+<path d="M544 125 L544.00 142.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M544 150 L539.32 141.00 L548.68 141.00 Z" fill="#19599c"/>
+<path d="M544 236 L544.00 266.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M544 274 L539.32 265.00 L548.68 265.00 Z" fill="#19599c"/>
+<path d="M544 360 L544.00 385.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M544 393 L539.32 384.00 L548.68 384.00 Z" fill="#19599c"/>
+<text x="544" y="415" text-anchor="middle" font-size="17" font-weight="600" fill="#19599c">Forward B</text>
+<text x="166" y="188" text-anchor="end" font-size="18" font-weight="700" fill="#006b66">A row 0</text>
+<text x="166" y="210" text-anchor="end" font-size="15" font-weight="400" fill="#006b66">starts at cycle 0</text>
+<path d="M180 193 L228.00 193.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M236 193 L227.00 197.68 L227.00 188.32 Z" fill="#006b66"/>
+<path d="M400 193 L454.00 193.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M462 193 L453.00 197.68 L453.00 188.32 Z" fill="#006b66"/>
+<path d="M626 193 L658.00 193.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M666 193 L657.00 197.68 L657.00 188.32 Z" fill="#006b66"/>
+<text x="678" y="199" text-anchor="start" font-size="17" font-weight="600" fill="#006b66">Forward A</text>
+<rect x="237" y="151" width="162" height="84" rx="7" fill="#fff1de" stroke="#9c480b" stroke-width="1.6"/>
+<text x="318" y="176" text-anchor="middle" font-size="16" font-weight="600" fill="#48627a">PE00</text>
+<text x="318" y="200" text-anchor="middle" font-size="19" font-weight="700" fill="#9c480b">Hold C00</text>
+<text x="318" y="222" text-anchor="middle" font-size="16" font-weight="400" fill="#142e46">Cycles 0 and 1</text>
+<rect x="463" y="151" width="162" height="84" rx="7" fill="#fff1de" stroke="#9c480b" stroke-width="1.6"/>
+<text x="544" y="176" text-anchor="middle" font-size="16" font-weight="600" fill="#48627a">PE01</text>
+<text x="544" y="200" text-anchor="middle" font-size="19" font-weight="700" fill="#9c480b">Hold C01</text>
+<text x="544" y="222" text-anchor="middle" font-size="16" font-weight="400" fill="#142e46">Cycles 1 and 2</text>
+<text x="166" y="312" text-anchor="end" font-size="18" font-weight="700" fill="#006b66">A row 1</text>
+<text x="166" y="334" text-anchor="end" font-size="15" font-weight="400" fill="#006b66">starts at cycle 1</text>
+<path d="M180 317 L228.00 317.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M236 317 L227.00 321.68 L227.00 312.32 Z" fill="#006b66"/>
+<path d="M400 317 L454.00 317.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M462 317 L453.00 321.68 L453.00 312.32 Z" fill="#006b66"/>
+<path d="M626 317 L658.00 317.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M666 317 L657.00 321.68 L657.00 312.32 Z" fill="#006b66"/>
+<text x="678" y="323" text-anchor="start" font-size="17" font-weight="600" fill="#006b66">Forward A</text>
+<rect x="237" y="275" width="162" height="84" rx="7" fill="#fff1de" stroke="#9c480b" stroke-width="1.6"/>
+<text x="318" y="300" text-anchor="middle" font-size="16" font-weight="600" fill="#48627a">PE10</text>
+<text x="318" y="324" text-anchor="middle" font-size="19" font-weight="700" fill="#9c480b">Hold C10</text>
+<text x="318" y="346" text-anchor="middle" font-size="16" font-weight="400" fill="#142e46">Cycles 1 and 2</text>
+<rect x="463" y="275" width="162" height="84" rx="7" fill="#fff1de" stroke="#9c480b" stroke-width="1.6"/>
+<text x="544" y="300" text-anchor="middle" font-size="16" font-weight="600" fill="#48627a">PE11</text>
+<text x="544" y="324" text-anchor="middle" font-size="19" font-weight="700" fill="#9c480b">Hold C11</text>
+<text x="544" y="346" text-anchor="middle" font-size="16" font-weight="400" fill="#142e46">Cycles 2 and 3</text>
+</svg>

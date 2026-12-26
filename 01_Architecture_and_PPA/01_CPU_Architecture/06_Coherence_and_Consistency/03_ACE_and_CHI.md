@@ -38,7 +38,7 @@ Take the MESI state machine of [§8](../01_Core_Foundations/01_CPU_Architecture.
 Obligations 1 and 2 are the load-bearing ones. Broadcast answers (1) by asking everyone and answers (2) by bus arbitration (winning the bus for an address *is* winning the order). A directory answers (1) with a lookup and answers (2) at the home node. Hold that framing and ACE and CHI stop being two protocols to memorize and become **two points on one trade-off curve.**
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     C0["Core 0 L1$<br/>writes X = 99<br/>(dirty, held locally)"]
     C1["Core 1 L1$<br/>still reads X = 42<br/>(stale!)"]
@@ -84,27 +84,29 @@ ACE's answer to "find the other copies" is the oldest and simplest one: **ask al
 **One read miss, end to end.** Watch a single `ReadShared` play out and hold the picture against §4.4's targeted CHI version — same job, opposite mechanism:
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 116, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     autonumber
-    participant R as Master 0 (requester)
-    participant IC as Coherent interconnect (ordering point)
+    participant R as Master 0<br/>(requester)
+    participant IC as Coherent<br/>fabric
     participant M1 as Master 1
-    participant M2 as Master 2 (holds line dirty)
+    participant M2 as Master 2
     participant MEM as Memory
-    R->>IC: ReadShared (miss, wins address arbitration)
-    Note over IC: no directory, so it must ask everyone
-    IC->>M1: snoop-address (do you hold X?)
+    R->>IC: ReadShared<br/>(miss,<br/>wins address<br/>arbitration)
+    Note over IC: no directory,<br/>so it must<br/>ask everyone
+    IC->>M1: snoop-address<br/>(do you hold X?)
     IC->>M2: snoop-address (do you hold X?)
-    M1-->>IC: snoop-response miss
-    M2-->>IC: snoop-response hit + snoop-data (dirty)
-    alt a peer had it dirty
-        IC-->>R: data (cache-to-cache, no memory)
-    else nobody had it
+    M1-->>IC: snoop-response<br/>miss
+    alt dirty hit at Master 2
+        M2-->>IC: dirty response and snoop data
+        IC-->>R: peer data
+    else no cached copy
+        M2-->>IC: snoop miss
         IC->>MEM: read line
         MEM-->>IC: data
         IC-->>R: data
     end
-    Note over IC: N-1 snoops out, N-1 responses back = O(N) fan-out per miss
+    Note over R,MEM: N−1 snoops and N−1 responses per miss
 ```
 
 Because the interconnect keeps no record of who holds the line, *every* miss must fan a snoop out to all $N-1$ other masters and wait for all $N-1$ answers — typically to hear "miss" from almost all of them. That per-miss $O(N)$ fan-out is exactly the term §3.2 multiplies into the $O(N^2)$ wall; CHI's home node (§4.4) deletes the fan-out by looking the sharer up and snooping *only* the one master that actually holds the line.
@@ -207,7 +209,7 @@ So the home node is the directory **because** it must be the serializer, and it 
 Formally, the serializer admits transactions to line $x$ one at a time, which *is* a construction of the total coherence order $\prec_x$ of §1.1 — so "the agent that orders writes to $x$" and "the agent at which a write joins $\prec_x$ and becomes visible (the PoC)" are the *same* point by definition, leaving nothing for a separate coherence point to do. Split them — directory in one place, serializer in another — and you would need two agents to keep their orderings of $x$ mutually consistent, resurrecting exactly the multi-agent agreement problem the home node exists to collapse into one authority. Coincidence of the three roles is thus not an implementation choice but a corollary of $\prec_x$ being a *single* total order.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     RN0["Requester (RN-F)<br/>CPU + private L1/L2$"]:::rn
     HN["Home Node (HN-F)<br/>directory / snoop filter<br/>plus LLC slice<br/>= serialization and coherence point"]
@@ -262,60 +264,56 @@ The transitions below are the §1.1 message archetypes — get-shared (`ReadShar
 
 ```mermaid
 stateDiagram-v2
-    direction LR
-    I:  Invalid
-    UC: UniqueClean (E)
-    UD: UniqueDirty (M)
-    SC: SharedClean (S)
-    SD: SharedDirty (O)
-    I --> SC:  ReadShared / ReadNotSharedDirty (a sharer exists)
-    I --> UC:  ReadShared (no other copy, filled Unique)
-    I --> UD:  ReadUnique then Store / MakeUnique (write intent)
-    UC --> UD: Store (silent upgrade, no transaction)
-    UC --> SC: snoop SnpShared (a reader appears)
-    UC --> I:  snoop SnpUnique / Evict
-    UD --> SD: snoop SnpShared (supply dirty, keep ownership)
-    UD --> UC: WriteCleanFull (flush to memory, keep clean)
-    UD --> I:  snoop SnpUnique / WriteBackFull (evict dirty)
-    SC --> UC: CleanUnique (upgrade, invalidate sharers, no data)
-    SC --> I:  snoop SnpUnique / Evict
-    SD --> UD: CleanUnique (upgrade, now unique, still dirty)
-    SD --> SC: snoop SnpNotSharedDirty (relinquish ownership)
-    SD --> I:  snoop SnpUnique / WriteBackFull
-    UC --> UC: Read hit
-    UD --> UD: Read or Store hit
-    SC --> SC: Read hit; snoop SnpShared
-    SD --> SD: Read hit; snoop SnpShared (supply, keep owner)
+    I: Invalid
+    UC: UC · UniqueClean (E)
+    UD: UD · UniqueDirty (M)
+    SC: SC · SharedClean (S)<br/>ReadNotSharedDirty<br/>can also fill SC
+    SD: SD · SharedDirty (O)
+    I --> SC: ReadShared<br/>with sharer
+    I --> UC: ReadShared<br/>sole copy
+    I --> UD: ReadUnique<br/>or MakeUnique<br/>then store
+    UC --> UD: silent store
+    UC --> SC: SnpShared
+    UC --> I: SnpUnique<br/>or Evict
+    UD --> SD: SnpShared<br/>supply dirty
+    UD --> UC: WriteCleanFull
+    UD --> I: SnpUnique<br/>or WriteBackFull
+    SC --> UC: CleanUnique
+    SC --> I: SnpUnique<br/>or Evict
+    SD --> UD: CleanUnique
+    SD --> SC: SnpNotSharedDirty
+    SD --> I: SnpUnique<br/>or WriteBackFull
 ```
 
-Read the diagram as the two bits moving independently. A **vertical** move flips dirtiness (a Store dirties UC→UD; `WriteCleanFull` cleans UD→UC; a snoop that extracts data cleans the responder). A **horizontal** move flips uniqueness (`CleanUnique` collapses SC→UC by invalidating the other sharers; `SnpShared` shares UC→SC or UD→SD by admitting a reader). The write path is load-bearing: `ReadUnique`/`MakeUnique`/`CleanUnique` all exist to reach a **Unique** state (UC or UD) because SWMR permits a write only there — the message-level restatement of "a writer must be alone." And the silent **UC→UD Store** is CHI's name for MESI's silent E→M, the single most valuable optimization in the protocol (§8), surviving intact into the directory world.
+Read the diagram as the two bits moving independently. A transition between **clean and dirty** changes the dirtiness bit (a Store dirties UC→UD; `WriteCleanFull` cleans UD→UC; a snoop that extracts data cleans the responder). A transition between **shared and unique** changes the uniqueness bit (`CleanUnique` collapses SC→UC by invalidating the other sharers; `SnpShared` shares UC→SC or UD→SD by admitting a reader). The write path is load-bearing: `ReadUnique`/`MakeUnique`/`CleanUnique` all exist to reach a **Unique** state (UC or UD) because SWMR permits a write only there — the message-level restatement of "a writer must be alone." And the silent **UC→UD Store** is CHI's name for MESI's silent E→M, the single most valuable optimization in the protocol (§8), surviving intact into the directory world.
 
 ### 4.4 The life of a coherent read miss — channels, the home lifecycle, and CompAck
 
 Now run one transaction end to end and watch the home node discharge all three obligations of §1 in order. An `RN-F` misses on a read; the line is held **dirty** in a peer cache. The transaction crosses CHI's **four independent message channels** — **REQ** (requests, RN→HN), **SNP** (snoops, HN→RN), **DAT** (data: `CompData`, `SnpRespData`), and **RSP** (responses: `SnpResp`, `CompAck`, `Comp`) — and each is a separate virtual network for the deadlock reason §6 derives. This is the concrete, per-transaction instance of that abstract argument.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 136, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     autonumber
-    participant R0 as RN-F0 (requester)
-    participant HN as HN-F home (PoS/PoC)
-    participant R1 as RN-F1 (peer, holds UD)
+    participant R0 as RN-F0<br/>(requester)
+    participant HN as HN-F home<br/>(PoS/PoC)
+    participant R1 as RN-F1 (peer)
     participant SN as SN-F (memory)
-    R0->>HN: REQ ReadShared (addr hashed to this home)
-    Note over HN: allocate tracker (POS entry), directory lookup
+    R0->>HN: REQ ReadShared (addr<br/>hashed to this home)
+    Note over HN: allocate tracker<br/>check directory
     alt line held dirty in a peer (directory hit)
-        HN->>R1: SNP SnpSharedFwd (targeted, only the owner)
+        HN->>R1: SNP SnpSharedFwd<br/>(targeted,<br/>only the owner)
         R1-->>R0: DAT CompData (Direct Cache Transfer)
-        Note over R1: UD to SD (keeps ownership, still dirty)
-        R1->>HN: RSP SnpRespFwded (peer new state)
+        Note over R1: UD to SD<br/>retain ownership
+        R1->>HN: RSP SnpRespFwded<br/>(peer new state)
     else line uncached (directory miss)
         HN->>SN: REQ ReadNoSnp (fetch from DRAM)
         SN-->>HN: DAT CompData
-        HN-->>R0: DAT CompData (UC, sole copy)
+        HN-->>R0: DAT CompData (UC,<br/>sole copy)
     end
-    Note over HN: update directory to new sharer set
-    R0->>HN: RSP CompAck (completion handshake)
-    Note over HN: retire tracker, next conflict may proceed
+    Note over HN: record sharers
+    R0->>HN: RSP CompAck<br/>(completion<br/>handshake)
+    Note over HN: retire tracker<br/>unblock conflicts
 ```
 
 Without DCT the peer would instead return `SnpRespData` (DAT) *to the home*, which then relays `CompData` to the requester — the extra hop DCT removes (§5.2).
@@ -425,7 +423,7 @@ Everything above assumes the coherent agents are peers on one die: hop latency i
 **The resolution is asymmetric coherence.** The *host's* home node/directory remains the single point of coherence and serialization; the device is a coherence **client**, never a peer:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     DEV["Accelerator<br/>(GPU/NIC/AI)<br/>coherence CLIENT"]
     AG["CXL.cache / CXL.mem agent"]
@@ -556,22 +554,18 @@ AXI can deliver a load or store to memory, but it cannot answer:
 ACE adds coherence semantics and three snoop channels around the AXI read/write channels:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
-flowchart LR
-    subgraph CM["Fully coherent manager<br/>CPU cluster / coherent accelerator"]
-      REQ["AXI AR/AW/W<br/>coherent request attributes"]
-      SC["snoop controller<br/>tag lookup, transient states,<br/>dirty-data response"]
-      ACK["completion acknowledgement"]
-    end
-    subgraph IC["ACE coherent interconnect"]
-      ORD["point of coherence / serialization"]
-      SF["optional snoop filter"]
-    end
-    REQ --> ORD
-    ORD -->|"AC: snoop address + opcode"| SC
-    SC -->|"CR: snoop response"| ORD
-    SC -->|"CD: snoop data, if required"| ORD
-    ORD -->|"AXI R/B completion/data"| REQ
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
+    M["Coherent manager<br/>CPU cluster or accelerator"] --> REQ["AR / AW / W<br/>Request attributes and write data"]
+    REQ --> ORD["ACE interconnect<br/>Order coherent requests"]
+    ORD --- SF["Optional snoop filter"]
+    ORD -->|"AC · address and opcode"| SC["Snooped manager<br/>Check tags and transient state"]
+    SC --> CR["CR · response"]
+    SC --> CD["CD · dirty data if required"]
+    CR --> ORD
+    CD --> ORD
+    ORD -->|"R / B · completion"| M
+    M --> ACK["Completion acknowledgment"]
     ACK --> ORD
 ```
 
@@ -671,7 +665,7 @@ CD carries cache-line data, commonly over multiple beats with a final-beat marke
 ### 12.3 Hardware hierarchy inside a coherent manager
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     CORE["cores / load-store queues"] --> L1["private L1 caches"]
     L1 --> L2["shared/private L2 bank"]
@@ -709,18 +703,19 @@ A **line transaction table** or MSHR entry serializes these events per line. Sta
 #### 12.4.1 ReadShared, memory is current
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 136, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant A as Requester A
-    participant I as ACE interconnect
+    participant I as ACE<br/>interconnect
     participant B as Peer cache B
     participant M as Memory
     A->>I: AR ReadShared(line X)
     I->>B: AC snoop X
-    B-->>I: CR not present / no data
+    B-->>I: CR not present<br/>/ no data
     I->>M: memory read X
     M-->>I: data X
-    I-->>A: R data, shared/clean outcome
-    A-->>I: completion acknowledgement if required
+    I-->>A: R data,<br/>shared/clean outcome
+    A-->>I: completion<br/>acknowledgement<br/>if required
 ```
 
 The requester installs a shared clean line. A snoop filter may omit B if it knows B cannot contain X.
@@ -728,18 +723,19 @@ The requester installs a shared clean line. A snoop filter may omit B if it know
 #### 12.4.2 ReadShared, peer owns dirty data
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 136, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant A as Requester A
-    participant I as ACE interconnect
+    participant I as ACE<br/>interconnect
     participant B as Dirty owner B
     participant M as Memory
     A->>I: AR ReadShared(X)
-    I->>B: AC request shared copy
-    B-->>I: CR data transfer, dirty/shared outcome
+    I->>B: AC request<br/>shared copy
+    B-->>I: CR data transfer,<br/>dirty/shared outcome
     B-->>I: CD newest data X
     I-->>A: R newest data X
-    I->>M: optional/update path required by final dirty ownership
-    A-->>I: completion acknowledgement
+    I->>M: optional/update path required<br/>by final dirty ownership
+    A-->>I: completion<br/>acknowledgement
 ```
 
 The critical fact is that memory may be stale, so B—not memory—must supply the data. Depending on the transaction and final ownership, B can retain shared-dirty responsibility or pass/clean it according to the protocol outcome.
@@ -747,29 +743,31 @@ The critical fact is that memory may be stale, so B—not memory—must supply t
 #### 12.4.3 ReadUnique for a store miss
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 116, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant A as Writer A
-    participant I as ACE interconnect
+    participant I as ACE<br/>interconnect
     participant B as Sharer B
     participant C as Sharer C
     participant M as Memory
     A->>I: AR ReadUnique(X)
     par invalidate sharers
-      I->>B: AC invalidating snoop X
+      I->>B: AC invalidating<br/>snoop X
       I->>C: AC invalidating snoop X
     end
-    B-->>I: CR invalidated, no data
     C-->>I: CR invalidated, no data
-    alt a snooped peer held the line dirty
-      Note over I: that peer's CD data is the value delivered
-      I-->>A: R peer data + unique permission
+    alt B held the dirty copy
+      B-->>I: CR invalidated,<br/>data follows
+      B-->>I: CD newest X
+      I-->>A: R peer data<br/>+ unique<br/>permission
     else every sharer was clean
+      B-->>I: CR invalidated,<br/>no data
       I->>M: memory read X
       M-->>I: data X
-      I-->>A: R data + unique permission
+      I-->>A: R data + unique<br/>permission
     end
-    A-->>I: completion acknowledgement
-    Note over A: local store may now modify line silently
+    A-->>I: completion<br/>acknowledgement
+    Note over A: local store<br/>may now modify<br/>line silently
 ```
 
 The interconnect must not grant unique permission before all conflicting copies are resolved. If a peer is dirty, its CD data becomes the value delivered to A.
@@ -984,35 +982,17 @@ Three logical roles replace the impression of one shared bus:
 - **Subordinate Node (SN):** final memory or I/O target, such as a memory controller.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
-flowchart TB
-    subgraph RN0["RN-F: CPU cluster"]
-      C0["private/shared caches"]
-      RT0["request + snoop transaction tables"]
-    end
-    subgraph RN1["RN-F: CPU/GPU/accelerator"]
-      C1["coherent cache"]
-      RT1["request + snoop transaction tables"]
-    end
-    subgraph MESH["CHI packet fabric"]
-      R0["router"] --- R1["router"] --- R2["router"]
-      R0 --- R3["router"] --- R4["router"] --- R5["router"]
-    end
-    subgraph HN["HN-F tile"]
-      DIR["directory / snoop filter"]
-      SLC["optional system-level cache"]
-      HT["home transaction table"]
-    end
-    subgraph SN["SN-F tile"]
-      MC["memory scheduler/controller"]
-    end
-    RT0 --> R0
-    RT1 --> R2
-    R4 --> HT
-    HT --> DIR
-    HT --> SLC
-    R5 --> MC
-    MC --> HBM["DDR / HBM"]
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
+    A["RN-F · CPU cluster<br/>Caches and transaction tables"] --> R0["Router 0"]
+    B["RN-F · CPU, GPU or accelerator<br/>Cache and transaction tables"] --> R2["Router 2"]
+    R0 --- R1["Router 1"] --- R2
+    R0 --- R3["Router 3"] --- R4["Router 4"] --- R5["Router 5"]
+    R4 --> HT["HN-F · home transaction table"]
+    HT --> DIR["Directory and snoop filter"]
+    HT --> SLC["Optional system cache"]
+    R5 --> MC["SN-F · memory controller"]
+    MC --> HBM["DDR or HBM"]
 ```
 
 The address map or hash selects the home. The home is not necessarily the memory controller physically nearest the data; it is the coherence serialization point that knows who may have the line.
@@ -1087,7 +1067,7 @@ sequenceDiagram
     RX-->>TX: grant N credits
     TX->>RX: flit 0, consume credit
     TX->>RX: flit 1, consume credit
-    Note over TX: stop if local credit count reaches zero
+    Note over TX: pause at<br/>zero credits
     RX-->>TX: return credit after buffer release
     TX->>RX: next flit
 ```
@@ -1130,8 +1110,8 @@ Never key state only by address: two legal transactions to the same line can exi
 ### 13.5 Home-node hardware
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 42, "rankSpacing": 45, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
     REQ["REQ ingress<br/>credit + decode"] --> HAT["home address table / hash"]
     HAT --> TT["home transaction table<br/>line lock, requester ID,<br/>opcode, expected responses"]
     TT --> DIR["directory / snoop filter<br/>sharers + dirty owner"]
@@ -1195,6 +1175,7 @@ sequenceDiagram
 #### 13.6.2 Dirty peer supplies data
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 144, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant A as RN requester A
     participant H as HN home
@@ -1204,13 +1185,13 @@ sequenceDiagram
     B-->>H: RSP snoop status
     alt direct data transfer enabled
       B-->>A: DAT forwarded completion data, opcode per flow
-      A-->>H: RSP CompAck / completion indication
+      A-->>H: RSP CompAck /<br/>completion indication
     else data through home
       B-->>H: DAT SnpRespData newest X
       H-->>A: DAT CompData newest X
       A-->>H: RSP CompAck
     end
-    H->>H: update directory final owner/sharers
+    H->>H: update directory<br/>final owner/sharers
 ```
 
 Direct data transfer (DCT) removes the home from the data path but not from coherence serialization. The home still collects the information needed to update directory state and close the transaction.
@@ -1585,7 +1566,7 @@ Why not hash DVM operations across home nodes the way §4.2 hashes addresses? Be
 So DVM has exactly the §4.1 structure with the **shareability domain** playing the role that a single line plays for coherence: **one serialization point per domain.** In CHI that agent is a **MN (Miscellaneous Node)** — a node owning no memory and no directory, only the ordered DVM stream and its snoop fan-out. Some configurations fold the role into a home node; the role, not the box, is what matters.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     RN0["Initiating RN-F<br/>executes TLBI VAE1IS"]:::rn
     MN["Miscellaneous Node<br/>one ordered DVM stream<br/>for the whole domain<br/>= the serialization point"]
@@ -1731,6 +1712,7 @@ And those wires are the cost. A 512-bit DAT channel plus REQ, RSP, SNP, and thei
 ### 16.3 DMT and DCT — two different shortcuts, often confused
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 136, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant R as RN requester
     participant H as HN home
@@ -1741,11 +1723,11 @@ sequenceDiagram
     H->>S: memory read X
     S-->>H: DAT data X
     H-->>R: DAT CompData X
-    Note over R,S: DMT - home forwards the requester identity to the SN
+    Note over R,S: DMT - home forwards the<br/>requester identity to the SN
     R->>H: REQ ReadShared X
-    H->>S: memory read X plus ReturnNID and ReturnTxnID of the requester
+    H->>S: memory read X<br/>plus ReturnNID<br/>and ReturnTxnID<br/>of the requester
     S-->>R: DAT CompData X, direct
-    R-->>H: RSP CompAck closes the home transaction
+    R-->>H: RSP CompAck closes<br/>the home transaction
     Note over R,O: DCT - the peer cache forwards instead of memory
     R->>H: REQ ReadShared X
     H->>O: SNP forward snoop

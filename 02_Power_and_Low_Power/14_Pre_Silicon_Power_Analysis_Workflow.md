@@ -21,7 +21,8 @@ A typical chip has more than one owner of power results. Architecture owns power
 ## 1. The analysis contract and the life of one power number
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     SPEC["Product mode, budget, performance target"] --> W["Workload + executable + ROI"]
     W --> SIM["RTL / emulation / gate simulation"]
     SIM --> A["Counters + timed activity"]
@@ -110,6 +111,7 @@ For each stress scenario, specify whether it is **reachable under the product's 
 ## 3. Generate activity at the cheapest sufficient fidelity
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     C["Executable, testbench, init + ROI markers"] --> A["C-model / transaction model"]
     C --> R["RTL simulation (functional time)"]
@@ -424,7 +426,8 @@ A removes unused datapath switching but adds overhead in surrounding gates and l
 With a 280 mW active budget and 1.2 μs deadline, A passes both illustrated limits, B misses the deadline. Neither has yet proven timing, power integrity, thermal or other workload acceptance. To close A:
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     A["Paired run: same correct job"] --> F["Workload + coverage pass"]
     F --> C["Hierarchy / component delta"]
     C --> H["Trace the enable and toggles in changed cone"]

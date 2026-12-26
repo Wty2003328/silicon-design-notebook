@@ -9,7 +9,7 @@
       "wave": "0....1...."
     },
     {
-      "name": "y = a XOR b",
+      "name": "y · ideal XOR",
       "wave": "0.1...0...",
       "node": "..p...q..."
     },
@@ -19,7 +19,7 @@
       "wave": "0.1......."
     },
     {
-      "name": "y2 = a XOR b2",
+      "name": "y2 · ideal XOR",
       "wave": "0.10......",
       "node": "..rs......"
     }

@@ -26,6 +26,7 @@ This feedback path is the simulation: a delayed memory or link completion change
 The diagram above is the data path *inside* one run. The one below is the engineer's *workflow* for building and defending a study; the sections that follow walk it in order, and the validation loop at the end is what decides when a model may be trusted.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     CLAIM["System claim to defend"] --> BND["Pick model boundary (sec 0)"]
     BND --> LAD["Set fidelity per component (sec 0.1)"]

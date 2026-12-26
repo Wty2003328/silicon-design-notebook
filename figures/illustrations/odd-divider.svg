@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 307" width="780" height="307" font-family="Arial, sans-serif" font-size="17">
+<title>The falling-edge pulse lags the rising-edge pulse by half a cycle. Their OR yields equal high and low durations.</title>
+<rect width="780" height="307" fill="white"/>
+<line x1="155" y1="45" x2="155" y2="275" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 5" />
+<text x="155" y="29" text-anchor="middle" font-size="17" font-weight="400" fill="#435e72">0</text>
+<line x1="204" y1="45" x2="204" y2="275" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 5" />
+<line x1="253" y1="45" x2="253" y2="275" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 5" />
+<text x="253" y="29" text-anchor="middle" font-size="17" font-weight="400" fill="#435e72">1T</text>
+<line x1="302" y1="45" x2="302" y2="275" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 5" />
+<line x1="351" y1="45" x2="351" y2="275" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 5" />
+<text x="351" y="29" text-anchor="middle" font-size="17" font-weight="400" fill="#435e72">2T</text>
+<line x1="400" y1="45" x2="400" y2="275" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 5" />
+<line x1="449" y1="45" x2="449" y2="275" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 5" />
+<text x="449" y="29" text-anchor="middle" font-size="17" font-weight="400" fill="#435e72">3T</text>
+<line x1="498" y1="45" x2="498" y2="275" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 5" />
+<line x1="547" y1="45" x2="547" y2="275" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 5" />
+<text x="547" y="29" text-anchor="middle" font-size="17" font-weight="400" fill="#435e72">4T</text>
+<line x1="596" y1="45" x2="596" y2="275" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 5" />
+<line x1="645" y1="45" x2="645" y2="275" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 5" />
+<text x="645" y="29" text-anchor="middle" font-size="17" font-weight="400" fill="#435e72">5T</text>
+<line x1="694" y1="45" x2="694" y2="275" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 5" />
+<line x1="743" y1="45" x2="743" y2="275" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 5" />
+<text x="743" y="29" text-anchor="middle" font-size="17" font-weight="400" fill="#435e72">6T</text>
+<text x="130" y="84" text-anchor="end" font-size="17" font-weight="700" fill="#132e44">Source clock</text>
+<path d="M155 63 H204 V93 H253 V63 H302 V93 H351 V63 H400 V93 H449 V63 H498 V93 H547 V63 H596 V93 H645 V63 H694 V93 H743" fill="none" stroke="#255f9e" stroke-width="3" stroke-linejoin="round"/>
+<text x="130" y="139" text-anchor="end" font-size="17" font-weight="700" fill="#132e44">pos_cnt = 2</text>
+<path d="M155 148 H204 V148 H253 V148 H302 V148 H351 V118 H400 V118 H449 V148 H498 V148 H547 V148 H596 V148 H645 V118 H694 V118 H743" fill="none" stroke="#255f9e" stroke-width="3" stroke-linejoin="round"/>
+<text x="130" y="194" text-anchor="end" font-size="17" font-weight="700" fill="#132e44">neg_cnt = 2</text>
+<path d="M155 203 H204 V203 H253 V203 H302 V203 H351 V203 H400 V173 H449 V173 H498 V203 H547 V203 H596 V203 H645 V203 H694 V173 H743" fill="none" stroke="#255f9e" stroke-width="3" stroke-linejoin="round"/>
+<text x="130" y="249" text-anchor="end" font-size="17" font-weight="700" fill="#132e44">OR output</text>
+<path d="M155 258 H204 V258 H253 V258 H302 V258 H351 V228 H400 V228 H449 V228 H498 V258 H547 V258 H596 V258 H645 V228 H694 V228 H743" fill="none" stroke="#007468" stroke-width="3" stroke-linejoin="round"/>
+<text x="390" y="294" text-anchor="middle" font-size="17" font-weight="700" fill="#007468">The two pulses overlap for half a period. Their union lasts 1.5T.</text>
+</svg>

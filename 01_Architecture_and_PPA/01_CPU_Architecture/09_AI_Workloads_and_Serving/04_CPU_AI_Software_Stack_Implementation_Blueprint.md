@@ -15,7 +15,8 @@ Read [AI Operators on CPU Microarchitecture](02_AI_Operators_on_CPU_Microarchite
 ## 1. Layer and ownership map
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     ART["model + tokenizer/feature artifacts"] --> LOAD["loader + validator"]
     LOAD --> GRAPH["semantic graph + tensor IR"]
     GRAPH --> PLAN["partition + fusion + layout + precision plan"]

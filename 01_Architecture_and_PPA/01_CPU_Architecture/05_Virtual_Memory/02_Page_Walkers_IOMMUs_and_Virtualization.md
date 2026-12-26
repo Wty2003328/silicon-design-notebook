@@ -15,6 +15,7 @@ A page-table walker handles a missing cached translation by reading mapping entr
 A modern system translates addresses for CPU cores, virtual machines, GPUs, NPUs, and DMA devices. A miss can trigger multi-level, two-stage page walks; devices may cache translations remotely; software can change tables while traffic is in flight. Translation is therefore a distributed coherence and isolation subsystem.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     CPU["CPU VA + ASID"] --> TLB["core TLB"]
     TLB --> Walker["CPU page walker"]
@@ -47,30 +48,31 @@ Begin with no TLB: every load would perform all page-table reads before accessin
 Consider CPU load `L17` with virtual address `VA`, address-space identifier `ASID=9`, and access type `read/user`. Assume a four-level page table and a TLB miss. The exact implementation can differ, but a reconstructable walker performs this lifecycle:
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 16, "width": 106, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
-    participant LSU as Load-store unit
-    participant MQ as TLB-miss queue
-    participant W as Walker slot 3
-    participant PWC as Page-walk cache
-    participant C as Coherent cache/memory
-    participant T as TLB fill port
-    LSU->>MQ: L17(VA, ASID=9, read/user, ROB tag)
-    MQ->>MQ: search same virtual-page/context miss
-    MQ->>W: allocate slot, save requesters + epoch
-    W->>PWC: lookup root/upper-level prefix
+    participant LSU as Load-store<br/>unit
+    participant MQ as TLB-miss<br/>queue
+    participant W as Walker<br/>slot 3
+    participant PWC as Page-walk<br/>cache
+    participant C as Cache or<br/>memory
+    participant T as TLB fill<br/>port
+    LSU->>MQ: L17(VA,<br/>ASID=9,<br/>read/user,<br/>ROB tag)
+    MQ->>MQ: search same<br/>virtual-page/context<br/>miss
+    MQ->>W: allocate<br/>slot, save<br/>requesters<br/>+ epoch
+    W->>PWC: lookup<br/>root/upper-level<br/>prefix
     alt upper prefix hits
-        PWC-->>W: next-table physical address
+        PWC-->>W: next-table<br/>physical<br/>address
     else prefix misses
         W->>C: read level-0 PTE cache line
         C-->>W: coherent PTE line
-        W->>W: check valid/leaf/reserved/permission fields
+        W->>W: check<br/>valid/leaf/reserved/permission<br/>fields
     end
-    W->>C: dependent lower-level PTE reads
+    W->>C: dependent<br/>lower-level PTE reads
     C-->>W: leaf PTE
-    W->>W: check permissions and form physical page number
-    W->>T: fill(virtual page, physical page, ASID, permissions, epoch)
+    W->>W: check<br/>permissions<br/>and form<br/>physical<br/>page number
+    W->>T: fill(virtual page, physical page,<br/>ASID, permissions, epoch)
     T-->>LSU: wake L17 and merged requesters
-    LSU->>C: replay data access with physical address
+    LSU->>C: replay data access<br/>with physical address
 ```
 
 The walker slot must store current level, base physical address, virtual-page indices, ASID/VM identifier, access type and privilege, requester list, outstanding memory transaction identity, accumulated permissions, accessed/dirty update status, and invalidation/reset epoch. A line fill alone is not success: the returned PTE is parsed, reserved encodings are rejected, permissions from all levels are combined, superpage alignment is checked, and any required accessed/dirty-bit update reaches its architectural completion point.
@@ -91,11 +93,11 @@ stateDiagram-v2
     WAIT_PTE --> FILL: permitted leaf
     WAIT_PTE --> FAULT_WAIT: recoverable not-present + PRI
     WAIT_PTE --> TERMINAL_FAULT: malformed or permission fault
-    FAULT_WAIT --> LOOKUP: software success / current epoch
+    FAULT_WAIT --> LOOKUP: software success<br/>current epoch
     FAULT_WAIT --> TERMINAL_FAULT: denial or timeout
-    LOOKUP --> KILLED: matching invalidation or reset
-    WAIT_PTE --> KILLED: matching invalidation or reset
-    KILLED --> [*]: discard response; no fill
+    LOOKUP --> KILLED: matching invalidation<br/>or reset
+    WAIT_PTE --> KILLED: matching invalidation<br/>or reset
+    KILLED --> [*]: discard response<br/>no fill
     FILL --> [*]: fill + wake once
     TERMINAL_FAULT --> [*]: report once
 ```
@@ -202,16 +204,17 @@ An input-output memory management unit (IOMMU) sits between DMA-capable devices 
 Device identity may come from a bus routing ID or on-chip stream ID. Shared virtual addressing adds process identity so device requests use the same virtual space as a CPU process.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 136, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant D as Device
     participant I as IOMMU / IOTLB
     participant P as Page tables
     participant M as Memory
-    D->>I: request(IOVA, device_id, process_id)
+    D->>I: request(IOVA,<br/>device_id,<br/>process_id)
     alt IOTLB hit and permitted
         I->>M: request(SPA, attributes)
     else miss
-        I->>P: context + page-table walk
+        I->>P: context +<br/>page-table walk
         P-->>I: translation / fault
         I->>M: translated request
     end

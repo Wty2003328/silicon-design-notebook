@@ -329,8 +329,8 @@ endmodule
 Random stimulus *reaches*, but a run that reaches a corner tells you nothing unless you *measure* that it did. **Functional coverage** is that measurement: a hand-built model of interesting scenarios — values, ranges, transitions, and (where the bugs hide) *crosses* of conditions — sampled during simulation. Randomization and coverage are the two halves of one method, and the constraints are the steering wheel between them:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk"}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     RAND["Constrained-random stimulus<br/>(this page)"] --> DUT["DUT + checkers"]
     DUT --> COV["Functional coverage<br/>(what was hit) — 09"]
     COV --> HOLES{"Holes?"}

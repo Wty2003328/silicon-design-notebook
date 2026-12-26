@@ -37,7 +37,7 @@ Nothing is reusable — a block wired to its neighbours' private conventions can
 The abstraction that makes this work is **memory-mapped, master/slave transactions**: every block is reachable at an address, a *master* (initiator: CPU, DMA, GPU) issues read/write transactions, a *slave* (target: memory, register block) responds, and an *address* is the one universal namespace. AXI, AHB, and APB are three points on a trade surface (§6) that all share this abstraction — which is exactly why they bridge cleanly into one another (§8).
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     CPU["CPU cluster<br/>(master)"] --> FAB
     GPU["GPU<br/>(master)"] --> FAB
@@ -174,7 +174,7 @@ Multiplying the two independent wins, AXI extracts up to $\underbrace{\tfrac{L+n
 The essential state to remember is the *set of five channels and what decouples from what* — not the ~40 signals inside them. Each channel is "just" a VALID/READY stream (§2) with a payload; that uniformity is why the whole protocol pipelines, buffers, and bridges with one mechanism.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart LR
     M["Master<br/>(initiator)"]
     S["Slave<br/>(target)"]
@@ -558,8 +558,8 @@ One APB transfer has exactly two logical phases:
 There is no burst, transaction ID, response reordering, or multiple outstanding work. That is not a deficiency. It is the reason an APB register block can be extremely small, easy to clock-gate, and easy to verify.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     AXI["AXI/AHB system fabric"] --> BR["APB bridge<br/>request holding register<br/>address decode<br/>response adapter"]
     BR -->|"PADDR, PWRITE, PWDATA,<br/>PSTRB, PSEL, PENABLE"| DEC["APB peripheral"]
     DEC --> REG["register decode"]
@@ -664,8 +664,8 @@ If the next transfer targets a different peripheral, the old `PSELx` deasserts a
 #### 14.3.1 Minimum microarchitecture
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
+flowchart TD
     BUS["APB input"] --> QUAL["transfer qualify<br/>PSEL and PENABLE"]
     BUS --> ADEC["word-address decode"]
     BUS --> WMASK["PSTRB to bit mask"]
@@ -1053,7 +1053,7 @@ Example: `WRAP4`, 4-byte beats, start `0x3C`. Region size is 16 B and base is `0
 ### 15.5 Subordinate microarchitecture
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     AP["address phase<br/>HSEL HTRANS HADDR<br/>HWRITE HSIZE"] --> ACCEPT["accept when HREADY=1"]
     ACCEPT --> PIPE["data-phase context register<br/>valid, offset, write, size,<br/>attributes, byte-lane mask"]
@@ -1135,8 +1135,8 @@ A default subordinate should terminate unmapped transfers with an error rather t
 AHB-Lite assumes one manager. Full AHB adds an arbiter and signals such as bus request/grant and current-master identity.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     M0["manager 0"] --> ARB["arbiter<br/>requests, priority,<br/>fairness, lock ownership"]
     M1["manager 1"] --> ARB
     MN["manager N"] --> ARB
@@ -1279,7 +1279,7 @@ For a failed transfer, annotate two rows: **address phase owner** and **data pha
 AXI is not one request bus. It is five independent, unidirectional VALID/READY channels:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart LR
     subgraph M["Manager / initiator"]
       MT["transaction issue queues<br/>ID allocation<br/>write-data steering<br/>response retirement"]
@@ -1450,7 +1450,7 @@ sequenceDiagram
       M->>S: W(beat 0, WLAST=0)
       M->>S: W(beat 1, WLAST=1)
     end
-    Note over S: commit only after address and all data are correlated
+    Note over S: match address<br/>to both beats
     S-->>M: B(ID=2, BRESP=OKAY)
 ```
 
@@ -1577,7 +1577,7 @@ Always consult the exact edition/profile for read/write ordering interactions, b
 #### 16.8.2 Manager scoreboard
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     REQ["load/store/DMA requests"] --> ALLOC["allocate ID + entry"]
     ALLOC --> ISSUE["AR/AW issue queues"]
@@ -1631,7 +1631,7 @@ Track separate metrics for address acceptance, data-channel occupancy, bytes wit
 #### 16.10.1 High-performance subordinate
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     subgraph ING["independent ingress"]
       AWQ["AW FIFO"]

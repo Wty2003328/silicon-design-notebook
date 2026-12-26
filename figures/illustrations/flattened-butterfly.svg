@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 322" width="780" height="322" font-family="Arial, sans-serif" font-size="17">
+<title>The highlighted router has a direct link to each peer in its row and column. Other routers are two hops away.</title>
+<rect width="780" height="322" fill="white"/>
+<text x="23" y="31" text-anchor="start" font-size="19" font-weight="700" fill="#132e44">Direct neighbors of R11</text>
+<rect x="35" y="57" width="66" height="36" rx="5" fill="#ffffff" stroke="#d4e0e6"/>
+<text x="68" y="81" text-anchor="middle" font-size="17" font-weight="700" fill="#435e72">R00</text>
+<rect x="129" y="57" width="66" height="36" rx="5" fill="#255f9e" stroke="#255f9e"/>
+<text x="162" y="81" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff">R01</text>
+<rect x="223" y="57" width="66" height="36" rx="5" fill="#ffffff" stroke="#d4e0e6"/>
+<text x="256" y="81" text-anchor="middle" font-size="17" font-weight="700" fill="#435e72">R02</text>
+<rect x="317" y="57" width="66" height="36" rx="5" fill="#ffffff" stroke="#d4e0e6"/>
+<text x="350" y="81" text-anchor="middle" font-size="17" font-weight="700" fill="#435e72">R03</text>
+<rect x="35" y="118" width="66" height="36" rx="5" fill="#007468" stroke="#007468"/>
+<text x="68" y="142" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff">R10</text>
+<rect x="129" y="118" width="66" height="36" rx="5" fill="#132e44" stroke="#132e44"/>
+<text x="162" y="142" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff">R11</text>
+<rect x="223" y="118" width="66" height="36" rx="5" fill="#007468" stroke="#007468"/>
+<text x="256" y="142" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff">R12</text>
+<rect x="317" y="118" width="66" height="36" rx="5" fill="#007468" stroke="#007468"/>
+<text x="350" y="142" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff">R13</text>
+<rect x="35" y="179" width="66" height="36" rx="5" fill="#ffffff" stroke="#d4e0e6"/>
+<text x="68" y="203" text-anchor="middle" font-size="17" font-weight="700" fill="#435e72">R20</text>
+<rect x="129" y="179" width="66" height="36" rx="5" fill="#255f9e" stroke="#255f9e"/>
+<text x="162" y="203" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff">R21</text>
+<rect x="223" y="179" width="66" height="36" rx="5" fill="#ffffff" stroke="#d4e0e6"/>
+<text x="256" y="203" text-anchor="middle" font-size="17" font-weight="700" fill="#435e72">R22</text>
+<rect x="317" y="179" width="66" height="36" rx="5" fill="#ffffff" stroke="#d4e0e6"/>
+<text x="350" y="203" text-anchor="middle" font-size="17" font-weight="700" fill="#435e72">R23</text>
+<rect x="35" y="240" width="66" height="36" rx="5" fill="#ffffff" stroke="#d4e0e6"/>
+<text x="68" y="264" text-anchor="middle" font-size="17" font-weight="700" fill="#435e72">R30</text>
+<rect x="129" y="240" width="66" height="36" rx="5" fill="#255f9e" stroke="#255f9e"/>
+<text x="162" y="264" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff">R31</text>
+<rect x="223" y="240" width="66" height="36" rx="5" fill="#ffffff" stroke="#d4e0e6"/>
+<text x="256" y="264" text-anchor="middle" font-size="17" font-weight="700" fill="#435e72">R32</text>
+<rect x="317" y="240" width="66" height="36" rx="5" fill="#ffffff" stroke="#d4e0e6"/>
+<text x="350" y="264" text-anchor="middle" font-size="17" font-weight="700" fill="#435e72">R33</text>
+<text x="433" y="75" text-anchor="start" font-size="19" font-weight="700" fill="#007468">3 row links</text>
+<text x="433" y="102" text-anchor="start" font-size="17" font-weight="400" fill="#132e44">R10, R12 and R13</text>
+<text x="433" y="149" text-anchor="start" font-size="19" font-weight="700" fill="#255f9e">3 column links</text>
+<text x="433" y="176" text-anchor="start" font-size="17" font-weight="400" fill="#132e44">R01, R21 and R31</text>
+<text x="433" y="222" text-anchor="start" font-size="19" font-weight="700" fill="#132e44">Two-hop example</text>
+<text x="433" y="249" text-anchor="start" font-size="17" font-weight="400" fill="#132e44">R11 → R13 → R33</text>
+<text x="390" y="304" text-anchor="middle" font-size="17" font-weight="400" fill="#435e72">16 routers × 4 terminals = 64 terminals      ·      16 × 6 = 96 directed channels</text>
+</svg>

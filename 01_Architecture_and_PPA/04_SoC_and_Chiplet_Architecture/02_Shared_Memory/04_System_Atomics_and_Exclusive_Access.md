@@ -44,7 +44,7 @@ Start with the requirement stated precisely. An atomic RMW on location $X$ is co
 Two of those rows are the whole subject. The GPU row is a **one-way coherence** hazard: the GPU can see CPU data, so software believes it is coherent, but the CPU's snoop network has no port into the GPU's L2, so a CPU sitting between a `LDXR` and a `STXR` will never be told that the GPU wrote the same word. The scrub-engine row is an **invisible writer** hazard in the other direction: an agent that writes memory without the point of coherency observing it.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TB
     CPU0["CPU cluster A<br/>RN-F, coherent"]
     CPU1["CPU cluster B<br/>RN-F, coherent"]
@@ -431,10 +431,6 @@ That is exactly why libc and compilers must emit one specific loop shape, and wh
 
 a peer's write between LDXR and STXR fails the store-exclusive
 
-- `a~>b` reservation set
-- `e~>c` peer write clears it
-- `c~>d` SC checks, finds invalid
-
 **Contract of the figure.** The monitor is a *level*, not an event: it is set by the exclusive load and can be torn down at any moment before the exclusive store samples it. **One concrete trace.** Core A executes `LDXR X` and the monitor goes valid at cycle 2; four cycles later core B's store to the same line drives `SnpUnique(X)` into A's snoop port; the snoop clears the monitor at cycle 6; A's `STXR` at cycle 8 samples an invalid monitor, performs **no** memory write, and returns 1 so the software loop retries. **The trade-off.** Replace the `SnpUnique` with a `SnpShared` from a mere *reader* and a design that clears on all snoops fails identically — row 2 of §4.1's table, a spurious failure caused by a harmless observer. Now scale it: under $N$ cores hammering one granule, every core's exclusive load produces snoops that clear everyone else's monitor and no store ever succeeds. That is livelock produced entirely by the mechanism, with no software bug anywhere, and §6 puts numbers on it.
 
 ### 4.4 The obligations this places on the system
@@ -553,7 +549,7 @@ The field uses these words loosely, so pin them down:
 CHI carries the same four opcodes in both cases. The decision belongs to the home, which makes it from directory state, and the requester cannot tell the difference except in timing. This is important: **near versus far is a microarchitectural policy, not an architectural property.** Software cannot request it and must not depend on it.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     START["Requester executes LDADD on a shared counter"]
     Q{"Home consults the directory:<br/>is this line contended?"}
@@ -689,7 +685,7 @@ A home node that serves far atomics needs, per home slice:
 **A far atomic is not "skip coherence."** Before executing, the home must hold the newest data. If the directory shows a Unique-Dirty or Shared-Dirty owner somewhere, the home **must** issue `SnpUnique` and pull the line in first. Only then may the ALU run.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     A["AtomicLoad arrives at home<br/>opcode ADD, operand 8 B, address X"]
     B{"Directory lookup for line of X"}
@@ -935,7 +931,7 @@ against 13 ns on-die — a 2.5× latency increase, and under contention $L_{\tex
 Both are prevented by the same discipline: **for every physical address, exactly one agent in the whole package is the point of serialization, and that assignment must be derived from one source of truth.** Make the home hash a function of a value that physically cannot differ between dies — hardwired die ID plus a single fused configuration copied by one agent at boot — and add a boot-time check that reads the hash configuration from every die and compares.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     R0["Requester on die 0"]
     R1["Requester on die 1"]
@@ -996,7 +992,7 @@ Notice that option 5 is qualitatively different from the others. Options 1 to 4 
 ### 14.1 A selection procedure
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TB
     S["An agent needs an atomic RMW on a shared location"]
     Q1{"Is the agent a fully coherent requester<br/>that receives snoops?"}

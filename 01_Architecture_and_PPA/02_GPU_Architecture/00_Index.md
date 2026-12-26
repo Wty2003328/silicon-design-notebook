@@ -7,7 +7,8 @@ A GPU is a throughput-oriented processor: it keeps many threads resident so anot
 > **First-time reader:** Start with [GPU Workloads, Performance Modeling, and Design-Space Exploration](00_Design_Methodology/01_GPU_Workloads_Performance_and_DSE.md). “Warp,” “occupancy,” and “coalescing” are GPU-specific terms and are introduced from first principles in the core and memory chapters.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     Kernel["software kernel"] --> Core["SIMT core + warp scheduler"]
     Core --> Mem["coalescing / shared memory / caches"]
     Mem --> HBM["high-bandwidth memory"]

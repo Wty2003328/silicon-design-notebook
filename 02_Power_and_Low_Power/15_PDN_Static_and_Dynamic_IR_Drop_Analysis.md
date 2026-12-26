@@ -36,7 +36,8 @@ An EM (electromigration) report looks at branch currents through a reliability m
 ### 0.3 Contract, ownership, and evidence
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
     A["Architecture + workload<br/>OPP / power budget / modes"] --> B["RTL / gate activity<br/>time, state, placement mapping"]
     LIB["Cell and macro models<br/>energy / rail current / PVT"] --> C["Current injection<br/>per pin or validated region"]
     B --> C
@@ -242,6 +243,7 @@ Do not confuse two types of CCS (Composite Current Source) characterization: an 
 ### 3.3 Exact schedule-to-grid pipeline
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     A["Executable workload<br/>clock / voltage / memory config"] --> T["Event trace or constrained activity<br/>time units, ROI, state"]
     G["Mapped logical netlist<br/>RTL-to-gate equivalence/map"] --> M["Attach instances + delays<br/>match names and arcs"]
@@ -674,6 +676,7 @@ If a circuit fails, verify architectural recovery or prevent entry to the scenar
 Treat the first bad report as a hypothesis generator, not an ECO instruction. The same red voltage pixel may come from a real switching bottleneck or an input error. First prove the run is electrically valid, then identify where the budget was spent and whether it is a DC, transient or timing-alignment problem.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TD
     A["Hotspot at instance, rail and time"] --> B{"Inputs valid?<br/>PG connectivity, mapped current, sources"}
     B -->|"no"| FIX["Repair setup / model and rerun"]

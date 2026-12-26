@@ -112,6 +112,7 @@ Confidence climbs only on *matching* deltas, so the first prefetch waits until a
 **Mechanism.**
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     A["load retires: PC, addr"] --> B["index RPT by PC"]
     B --> C{"entry hit?"}
@@ -216,7 +217,6 @@ Block A, promoted to $0$ by its reuse, rides out the eviction; the oldest un-reu
 
 ```mermaid
 stateDiagram-v2
-    direction LR
     [*] --> R2: insert SRRIP
     [*] --> R3: insert BRRIP mostly
     R0 : RRPV 0 near

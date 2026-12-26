@@ -39,15 +39,16 @@ flowchart LR
 |---|---|---|
 | Gate, transistor, storage, RC network | Standalone CircuitikZ `.tex` in `figures/circuits` | Same-stem PNG |
 | Sampled signals or protocol phases | WaveDrom JSON in `figures/timing` | Same-stem SVG with a prose caption |
-| Hand-drawn plots and trace tables | Self-contained, descriptive SVG in `figures/timing` | SVG |
+| Plots, physical arrangements and trace tables | Self-contained SVG in `figures/illustrations` or `figures/timing` | SVG |
 | Ownership, sequence, dependencies | A short native Mermaid fence in the chapter | A flowchart, state graph or sequence diagram |
 
 Run commands from the repository root. Install only the tools for the format you edit.
 
 - **Circuit authors** need Tectonic with its TeX bundle and Poppler’s `pdftoppm` on PATH. Run `python tools/circuits.py and-gate` to rebuild the [example source](figures/circuits/and-gate.tex). Omit the stem to rebuild all circuits. The first compilation may download packages. Each file loads `circuitikz` before the document. Brace labels containing an equals sign, as in `l={$I_A=0.4\,\mathrm A$}`.
-- **Timing authors** need Node.js and npm. Run `npm ci --prefix tools --ignore-scripts`, then `node tools/waves.cjs`. Long titles and event explanations belong in the chapter caption. When changing events, update the corresponding caption and image description. The renderer keeps tick marks and short event identifiers.
+- **Timing authors** need Node.js and npm. Run `npm ci --prefix tools --ignore-scripts`, then `node tools/waves.cjs`. Put each event letter on the sampled edge in the JSON source. The renderer places the letters above the signals and prints an event key below the trace. Use the caption to explain one consequence of the timing.
+- **Illustration authors** should use a fixed SVG grid when position conveys meaning. For example, preserve the rows and columns of a systolic array. Give axes units, label signal directions and include a solid background so labels retain their contrast in both themes.
 - **Mermaid authors** can edit the Markdown directly. Keep the graph narrow, give each edge one meaning and include the return path for stalls or errors. Check both light and dark themes.
 
 Use relative Markdown image paths. Write a descriptive alternative and walk through one decision the figure supports. Identify qualitative timing explicitly. Keep rail names, polarity and junctions visible. Crossings without a dot are unconnected. Show incoming and outgoing state on the same side of the sampled edge throughout a trace.
 
-Run `python tools/check.py` before publishing. Inspect the resulting image at normal note width. A successful parse alone cannot catch a mislabeled pin, a clipped annotation or a wrong clock edge. Commit the editable source and the rendered image together.
+Run `python tools/check.py` before publishing. Inspect the result at normal note width and in a narrow pane. Follow each arrow to its destination, check that text clears the wires, and compare sampled values with the caption. In a flowchart, name the relevant blocks in the prose so the explanation still works if the renderer moves them. Commit the editable source and the rendered image together.

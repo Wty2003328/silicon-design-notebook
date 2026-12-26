@@ -5,7 +5,7 @@
 **Can an eight-bit signed accumulator sum sixteen arbitrary signed eight-bit samples without overflow?**
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     REF["floating-point reference model<br/>what the algorithm is supposed to do"] --> SPEC["dynamic range and SNR specification"]
     SPEC --> FMT["word-length selection<br/>integer bits from range<br/>fractional bits from SNR"]
@@ -247,7 +247,7 @@ if the $N$ products are summed by a balanced adder tree, or $t_{\text{mult}} + (
 Apply the **transposition theorem** to the signal-flow graph: reverse the direction of every edge, exchange source and sink, and the transfer function is unchanged. The delay line disappears from the input side; instead $x[n]$ is broadcast to all $N$ multipliers, and each product is added into a chain of registered accumulators running back toward the output.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     X["x sample<br/>broadcast net"] --> M3["multiply by h3"]
     X --> M2["multiply by h2"]
@@ -351,8 +351,6 @@ The folded schedule looks like this in time:
 ![Time-multiplexed FIR: one MAC unit, fold factor F = 8, one output every 8 clocks](../figures/timing/022-dsp-and-fixed-point-hardware.svg)
 
 Time-multiplexed FIR: one MAC unit, fold factor F = 8, one output every 8 clocks
-
-- `a~>b` F clocks per output sample
 
 The contract of that waveform: `x_valid` marks the arrival of one input sample; for the next $F$ clocks the address generator walks `tap_idx` across the coefficient ROM and the delay-line RAM, the MAC accumulates one product per clock, and `y_valid` marks the completed output. The trade it illustrates is exact: the multiplier is busy $F$ of every $f_{\text{clk}}/f_s$ clocks, so utilization is $F\cdot f_s/f_{\text{clk}}$, and the maximum supportable sample rate is $f_{\text{clk}}/F$. The failure it warns about is the boundary case — if a new `x_valid` arrives before `y_valid`, the delay-line RAM is being written while the previous output is still reading it, and you need either a second bank or a guaranteed gap. That is a flow-control problem, handled with the ready/valid discipline of [Flow Control and FIFOs](../03_Frontend_RTL_and_Verification/15_Flow_Control_and_FIFOs.md).
 
@@ -542,8 +540,8 @@ Common practice is $L_2$ scaling with 2–4 bits of extra headroom and saturatio
 ### 6.5 The biquad, direct form II transposed
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 60, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     X["x sample n"] --> B0["multiply b0"]
     X --> B1["multiply b1"]
     X --> B2["multiply b2"]
@@ -897,8 +895,8 @@ Each butterfly needs $W_N^k$. A full table holds $N/2$ complex values: for $N=10
 **Memory-based.** One butterfly unit, one data memory of $N$ complex words, one twiddle ROM, and an address generator that walks the butterfly index pattern for each of the $\log_2 N$ stages, reading two words and writing two words per cycle.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     RAM["data RAM<br/>two banks<br/>N complex words"] --> BF["radix-2 butterfly<br/>1 complex multiply<br/>2 complex adds"]
     ROM["twiddle ROM<br/>octant folded"] --> BF
     BF --> RAM
@@ -970,7 +968,7 @@ Unconditional scaling is the trap that catches people. It is not that the FFT is
 The mistake that ruins fixed-point verification is comparing the RTL directly against the floating-point reference. When they differ by 3 LSBs you cannot tell whether that is the quantization error you designed for or a bug, so every failure becomes a judgment call and the testbench stops being a test. The repair is to keep **three** models and check two *different* things:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     F["Model A: floating point<br/>the algorithm's intent"] -->|"error-bounded check<br/>SNR, max error"| B["Model B: bit-exact fixed point<br/>Python or C<br/>same widths, same rounding,<br/>same saturation points"]
     B -->|"BIT-EXACT check<br/>zero tolerance"| R["Model C: the RTL"]

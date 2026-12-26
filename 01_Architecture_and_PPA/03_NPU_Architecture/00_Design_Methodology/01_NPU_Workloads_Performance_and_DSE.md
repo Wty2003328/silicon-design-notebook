@@ -104,23 +104,9 @@ Construct bounds for register/PE-local storage, shared SRAM, NoC, and HBM/DDR. A
 
 Same silicon, same weights: prefill wants more MACs, decode wants more bandwidth (Section 7). Each weight is read once and used for one MAC, pinning decode near $I\approx2$; the lever is *raising* $I$ — batching decode tokens, keeping weights/KV resident, or compressing them — not adding PEs.
 
-```text
- attainable
- TOPS (log)
-   32 |- - - - - - - - - +=====================  compute roof = P_compute
-      |                 /                  o A
-      |                /            (I=2048: 32 TOPS, at peak)
-      |     memory    /
-      |     roof     /   <- ridge  I* = P/BW = 32 ops/byte
-      |  slope = BW /       (machine balance point)
-      |            /
-    2 |- - - - - o B    (I=2: only 2 TOPS = 6.25% of peak)
-      |         /
-      |        /
-      +-------+--+-------+--------------------- operational intensity
-              1  2      32      ...       2048   (ops/byte, log-log)
-        <----- memory-bound ---|--- compute-bound ----->
-```
+![B · 2 TOPS. The memory and compute ceilings meet at 32 operations per byte.](../../../figures/illustrations/npu-roofline.svg)
+
+The sloping limit is intensity × bandwidth. The flat limit is 32 TOPS.
 
 B rides the sloped roof (attainable $=I\times BW$); A sits under the flat roof (attainable $=P_{compute}$). Moving an operator right — more reuse per byte — is exactly what better tiling and dataflow (Section 3) buy you.
 
@@ -249,6 +235,7 @@ Explore coherent configurations:
 Mechanically this is two *nested* loops, not one sweep: an outer search over architecture points $\theta$, and for each one an inner compiler search over legal mappings whose *best* result — never a default or first-legal mapping — is what scores that $\theta$ on the frontier.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TB
     START["workloads plus shape / precision / sparsity mix"] --> SEED["pick architecture point theta"]
     SEED --> MAPSEARCH["compiler searches mappings: tiling / dataflow / loop order"]

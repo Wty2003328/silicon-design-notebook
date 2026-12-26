@@ -60,7 +60,7 @@
       "data": [
         "user code",
         "mtvec = handler",
-        "restart 0x8000_1A44"
+        "mepc"
       ]
     },
     {

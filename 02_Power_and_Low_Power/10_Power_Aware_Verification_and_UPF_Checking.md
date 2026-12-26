@@ -5,7 +5,7 @@
 **Power-aware simulation passes every steady state. Which transitions can still fail?**
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     RTL["RTL<br/>(function)"]:::in
     UPF["UPF<br/>(power intent)"]:::in
@@ -74,8 +74,8 @@ Two structural observations about that table are worth carrying into an intervie
 ## 2. The four methods, and the boundary of each
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     subgraph WITHOUT["no stimulus required"]
       ST["static UPF / PA-static checks<br/>structure, connectivity, rules"]:::a
       FM["formal<br/>bounded proofs over all sequences"]:::b
@@ -182,7 +182,7 @@ The three things to insist on in the setup, whatever the tool:
 ### 4.3 The testbench architecture
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     SEQ["power sequence library<br/>(sleep / wake / abort /<br/>wake-during-traffic / illegal)"]:::tb
     PWRAG["power agent<br/>drives PMU requests,<br/>observes acks"]:::tb
@@ -269,9 +269,6 @@ The clamp-value question is the one that separates people who have done this fro
 ![isolation must enclose the dark window on both sides](../figures/timing/085-power-aware-verification-and-upf-ch.svg)
 
 isolation must enclose the dark window on both sides
-
-- `a<b` iso BEFORE power removal
-- `d<e` iso released AFTER supply is back
 
 The rule is one sentence and it is worth memorizing verbatim: **isolation asserts before the supply is removed and de-asserts after the supply is restored and the domain's outputs are valid again.** Both edges are ordering requirements, both are checkable, and the second one is the one people forget — releasing isolation the same cycle the supply returns exposes whatever garbage the domain powers up with, which after a reset-less wake is X.
 
@@ -710,26 +707,15 @@ This section is a complete worked example. It is deliberately small enough to ho
 A texture slice inside a GPU shader core: an address generator and filter datapath, a small texture L1 with its tags and control, and an always-on island holding the power controller, the clock control, and the configuration shadow.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
-flowchart LR
-    subgraph AON["PD_AON — always on, VDD_AON = 0.75 V"]
-      PMU["power controller<br/>+ clock control"]:::aon
-      CFG["config shadow<br/>(always live)"]:::aon
-    end
-    subgraph TEX["PD_TEX — switchable, VDD_TEX = 0.75 V, no retention"]
-      AGEN["address gen"]:::tex
-      FILT["filter datapath"]:::tex
-    end
-    subgraph CACHE["PD_CACHE — switchable + retention, VDD_MEM = 0.85 V / 0.65 V retention"]
-      TAG["tag + control<br/>(retained)"]:::cache
-      DATA["data array"]:::cache
-    end
-    PMU -->|"iso_en, ret_save/restore,<br/>switch ctrl (all AON)"| TEX
-    PMU --> CACHE
-    AGEN -->|"ELS: 0.75 -> 0.85<br/>+ isolation"| TAG
-    TAG -->|"ELS: 0.85 -> 0.75<br/>+ isolation"| FILT
-    FILT -->|"ISO, clamp 0"| PMU
-    CFG --> AGEN
+flowchart TD
+    PMU["PD_AON · 0.75 V<br/>Power and clock control"]:::aon --> C["Power switches, isolation,<br/>save and restore"]:::aon
+    CFG["Always-live configuration"]:::aon --> A["PD_TEX · address generator<br/>0.75 V, no retention"]:::tex
+    C --> A
+    C --> T["PD_CACHE · retained tag and control<br/>0.85 V active, 0.65 V retained"]:::cache
+    A -->|"ELS up + isolation"| T
+    T --- D["Cache data array"]:::cache
+    T -->|"ELS down + isolation"| F["PD_TEX · filter"]:::tex
+    F -->|"Clamp to zero"| PMU
     classDef aon fill:#bbf7d0,stroke:#15803d,color:#000
     classDef tex fill:#bae6fd,stroke:#0369a1,color:#000
     classDef cache fill:#fde68a,stroke:#b45309,color:#000

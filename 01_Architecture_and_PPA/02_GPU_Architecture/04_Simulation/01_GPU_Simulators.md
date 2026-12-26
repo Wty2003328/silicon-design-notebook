@@ -50,30 +50,20 @@ The relationship is the key fact: **Accel-Sim is not a new timing model — it i
 **The whole framework on one page.** Both tools are one spine with two interchangeable front-ends: a front-end supplies a *dynamic warp-instruction stream* — the shared interface `(PC, active mask, operands, addresses)` — and the common **GPGPU-Sim 4.0 timing model** turns that stream into cycles and counters, which then feed the power model (§7) and the silicon-validation harness (§8). Every later section is one box in this picture: the SIMT core and memory tiers are §2–§3, the two front-ends are §5, the stat reduction is §6.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "htmlLabels": false}}}%%
 flowchart TD
     CU["CUDA kernel"]:::in
     HW0["real GPU + NVBit tracer"]:::in
-
-    subgraph FE["front-ends (interchangeable)"]
-      PTX["execution-driven (GPGPU-Sim)<br/>functionally execute PTX per thread<br/>produces values, addresses, masks"]:::fe
-      TR["trace-driven (Accel-Sim)<br/>replay recorded SASS trace<br/>addresses and masks already recorded"]:::fe
-    end
-
+    PTX["execution-driven (GPGPU-Sim)<br/>functionally execute PTX per thread<br/>produces values, addresses, masks"]:::fe
+    TR["trace-driven (Accel-Sim)<br/>replay recorded SASS trace<br/>addresses and masks already recorded"]:::fe
     STREAM["dynamic warp-instruction stream<br/>PC, active mask, operands, addresses<br/>(the shared interface)"]:::mid
-
-    subgraph TM["shared timing model = GPGPU-Sim 4.0 core"]
-      CORE["SIMT core<br/>fetch / schedule / scoreboard<br/>SIMT stack / operand collector / exec units"]:::tm
-      L1M["per-SM memory<br/>coalescer / L1 / MSHR"]:::tm
-      IC["interconnect<br/>NoC (BookSim) or crossbar"]:::tm
-      L2D["shared tier<br/>L2 slices + DRAM (GDDR/HBM)"]:::tm
-      CORE --> L1M --> IC --> L2D
-    end
-
+    CORE["Shared GPGPU-Sim 4.0<br/>SIMT core<br/>fetch / schedule / scoreboard<br/>SIMT stack / operand collector / exec units"]:::tm
+    L1M["per-SM memory<br/>coalescer / L1 / MSHR"]:::tm
+    IC["interconnect<br/>NoC (BookSim) or crossbar"]:::tm
+    L2D["shared tier<br/>L2 slices + DRAM (GDDR/HBM)"]:::tm
+    CORE --> L1M --> IC --> L2D
     ST["counters give stats<br/>IPC, achieved BW, occupancy"]:::out
     PW["power model<br/>GPUWattch / AccelWattch"]:::out
     VAL["validate vs silicon counters<br/>Nsight / nvprof: residuals"]:::val
-
     CU --> PTX
     HW0 --> TR
     PTX --> STREAM
@@ -82,7 +72,6 @@ flowchart TD
     L2D --> ST
     ST -->|"activity counts"| PW
     ST --> VAL
-
     classDef in fill:#e9d5ff,stroke:#6b21a8,color:#000
     classDef fe fill:#fde68a,stroke:#b45309,color:#000
     classDef mid fill:#fbcfe8,stroke:#9d174d,color:#000
@@ -167,7 +156,7 @@ the exact fill factor of [GPU_Architecture §7](../01_Core_Architecture/01_GPU_A
 3. **Reconverge.** When the TOS PC reaches its stored reconvergence-PC, pop; the sibling waiting below resumes, and when the stack unwinds to the reconvergence entry the full mask is restored and SIMD width returns.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     START([warp launch<br/>stack = 1 entry, full mask]):::se --> EXEC
     EXEC["EXEC — issue at top-of-stack<br/>issue under TOS mask; +1 issued slot<br/>tally active lanes into eta_SIMT"]
@@ -345,31 +334,32 @@ Stall counters are predicates sampled at these gates: no eligible warp, scoreboa
 Take one dynamic trace record with `(warp, PC, opcode, active mask, source/destination registers, lane addresses)`. Its address values are input stimulus; all resource timing below is newly simulated:
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 116, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
-    participant F as Trace / functional frontend
-    participant S as Scheduler + scoreboard
+    participant F as Trace<br/>frontend
+    participant S as Scheduler<br/>+ scoreboard
     participant C as Coalescer / L1
     participant N as NoC / L2 / HBM
-    participant A as Statistics accumulators
-    F->>S: next warp load record
-    S->>S: wait until sources ready and LD/ST pipe accepts
-    S->>A: issue++ , active_lane_slots += popcount(mask)
-    S->>S: mark destination pending
-    S->>C: lane addresses + warp/destination generation
-    C->>C: form sector transactions
-    C->>A: requested_bytes and sector_count += formed work
+    participant A as Statistics<br/>accumulators
+    F->>S: next warp<br/>load record
+    S->>S: wait until<br/>sources ready<br/>and LD/ST<br/>pipe accepts
+    S->>A: issue++ , active_lane_slots<br/>+= popcount(mask)
+    S->>S: mark destination<br/>pending
+    S->>C: lane addresses +<br/>warp/destination<br/>generation
+    C->>C: form sector<br/>transactions
+    C->>A: requested_bytes and<br/>sector_count += formed work
     alt MSHR / downstream credit unavailable
-        C-->>S: structural block, retain request for replay
+        C-->>S: structural<br/>block,<br/>retain request<br/>for replay
         S->>A: replay_or_queue_full_cycles++
-        C->>C: retry on a later modeled cycle
+        C->>C: retry on a later<br/>modeled cycle
     end
-    C->>N: accepted miss transactions
-    N->>N: arbitrate queues and advance timing constraints cycle by cycle
-    N-->>C: sector responses, possibly out of order
-    C->>C: clear pending-sector bits and reassemble lanes
-    C-->>S: final matching fragment writes destination
-    S->>S: clear scoreboard, dependent instruction becomes eligible
-    S->>A: completion, latency, cache, NoC, and DRAM events++
+    C->>N: accepted miss<br/>transactions
+    N->>N: arbitrate and<br/>update timers<br/>each cycle
+    N-->>C: sector<br/>responses,<br/>possibly<br/>out of order
+    C->>C: clear<br/>pending-sector<br/>bits and<br/>reassemble lanes
+    C-->>S: final matching<br/>fragment writes<br/>destination
+    S->>S: clear dependency<br/>on completion
+    S->>A: completion, latency, cache,<br/>NoC, and DRAM events++
 ```
 
 “Schedule an event” is a semantic description, not a requirement that the code use one global priority queue. A cycle simulator may advance pipeline latches and call each component once per cycle; an event-oriented implementation may store a future ready timestamp. They are equivalent only if they enforce the same earliest-completion time, arbitration order, queue occupancy, and backpressure. A rejected transaction must not increment accepted-traffic or completion counts; a replay must retain identity and must complete exactly once.

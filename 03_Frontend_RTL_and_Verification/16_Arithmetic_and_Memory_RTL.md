@@ -5,8 +5,8 @@
 **A memory is read and written at the same address on one edge. What should verification expect?**
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     A["wide product<br/>Q(2m).(2n)"] --> R["round<br/>drop n low bits"]
     R --> S["saturate<br/>clamp to Qm.n range"]
     S --> Y["result<br/>Qm.n"]
@@ -260,8 +260,8 @@ endmodule
 ```
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     WE["we"] --> MEM
     WA["waddr"] --> MEM
     WD["wdata"] --> MEM
@@ -421,7 +421,7 @@ endmodule
 ```
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     APB["APB access<br/>psel and penable"] --> DEC["address decode<br/>paddr"]
     DEC --> C0["0x00 CTRL<br/>RW"]

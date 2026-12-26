@@ -28,11 +28,9 @@ After this page you should be able to: enumerate the four index/tag combinations
 
 [Cache Microarchitecture §1.4](01_Cache_Microarchitecture.md) established that a cache is a hardware hash table. An address is cut into three fields:
 
-```text
-   bit:   63                                12  11              6   5        0
-          [------------- tag ----------------] [--- index ------] [-- block --]
-                                                                     offset
-```
+| Bits | 63–12 | 11–6 | 5–0 |
+| --- | --- | --- | --- |
+| Cache field | Tag | Set index | Byte offset in the line |
 
 - the **block offset** selects a byte within a cache line;
 - the **index** selects which *set* of the array to look in — it is the hash function, and it is consumed at the very first moment of the access, because nothing can be read until a set is chosen;
@@ -40,14 +38,12 @@ After this page you should be able to: enumerate the four index/tag combinations
 
 Now overlay translation. A load carries a virtual address. The TLB turns the high-order **virtual page number** into a **physical page number** and leaves the low-order **page offset** — the low $\log_2 P$ bits for page size $P$ — completely untouched, because that is the definition of a page: a unit of relocation, moved as a whole, with internal structure preserved.
 
-```text
-              translated by the TLB              never translated
-          <----------------------------->    <---------------------->
-   bit:   63                            12    11                     0
-   VA:   [ virtual  page number   VPN     ]  [      page offset       ]
-   PA:   [ physical page number   PPN     ]  [      page offset       ]
-           ^ VPN and PPN are unrelated          ^ bit-for-bit identical
-```
+| Address | Bits 63–12 in this example | Bits 11–0 |
+| --- | --- | --- |
+| Virtual | Virtual page number | Page offset |
+| Physical | Physical page number | Same page offset |
+
+The TLB translates the page number. The offset passes through unchanged.
 
 **Contract of the figure.** For any virtual address $v$ and its translation $\phi(v)$, the low $\log_2 P$ bits satisfy $v \bmod P = \phi(v) \bmod P$, and nothing above that is guaranteed. *Concrete trace:* with $P = 4\text{ KB}$, virtual address `0x0000_7F2A_9C41_3040` in a process whose page `0x7F2A_9C41_3` maps to frame `0x0_0004_2`, translates to physical `0x0000_0000_0004_2040`. Bits [11:0] are `0x040` in both. Bits [63:12] have nothing in common. *The trade-off it shows:* the low bits are available immediately and are safe; the high bits are safe but not available immediately. Every design in this page is a different way of living with that split.
 
@@ -59,8 +55,8 @@ So the cache designer faces **two independent binary choices**:
 Two binary choices give four combinations. Naming them by (index, tag):
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart LR
     Q["Where do the index bits<br/>and the tag bits come from?"]
     Q --> VI["Index from the VIRTUAL address<br/>available in cycle 0<br/>before the TLB responds"]
     Q --> PI["Index from the PHYSICAL address<br/>available only after<br/>the TLB responds"]
@@ -76,7 +72,7 @@ flowchart TD
     class VIPT,PIPT good
 ```
 
-**Contract of the figure.** Each leaf is a complete, buildable cache organization; the two branch levels are the two independent choices, so the four leaves are exhaustive — there is no fifth option, only variations on these. *Concrete trace:* a load of virtual address `0x1000_2040` in a 32 KB, 8-way, 64 B-line cache takes index bits [11:6] $=$ `0b000001` $=$ set 1 under either virtual or physical indexing here (those bits are inside the page offset), but the tag it compares is `VA[63:12]`, i.e. `0x1000_2040 >> 12 = 0x1_0000_2`, under virtual tagging and `PA[63:12]` under physical tagging — different numbers, and the whole page is about when that difference matters. *The trade-off it shows:* moving left-to-right across the leaves trades latency for correctness, and the two green leaves are the only ones a modern part ships — but for entirely different reasons, at entirely different levels of the hierarchy.
+**Contract of the figure.** Each leaf is a complete, buildable cache organization; the two branch levels are the two independent choices, so the four leaves are exhaustive — there is no fifth option, only variations on these. *Concrete trace:* a load of virtual address `0x1000_2040` in a 32 KB, 8-way, 64 B-line cache takes index bits [11:6] $=$ `0b000001` $=$ set 1 under either virtual or physical indexing here (those bits are inside the page offset), but the tag it compares is `VA[63:12]`, i.e. `0x1000_2040 >> 12 = 0x1_0002`, under virtual tagging and `PA[63:12]` under physical tagging — different numbers, and the whole page is about when that difference matters. Compare VIPT and PIPT. Both check a physical tag. VIPT can start the array read during translation, while PIPT can use translated index bits without a virtual alias constraint.
 
 ### 1.2 Why PIVT is not a design point but a mistake
 
@@ -141,9 +137,6 @@ Neither is acceptable in a high-frequency core, and there is no third option, be
 ![L1 hit path at 4 GHz, 250 ps per cycle: cycle 1 is address generation, cycle 2 begins the cache access](../../../figures/timing/026-address-translation-and-cache-index.svg)
 
 L1 hit path at 4 GHz, 250 ps per cycle: cycle 1 is address generation, cycle 2 begins the cache access PIPT delivers in cycle 5, VIPT in cycle 4 — the difference is the serial dependence marked by the arrow
-
-- `b|->c` PPN needed before the index exists
-- `i-e` one cycle of load-to-use saved
 
 **Contract of the figure.** Cycle 1 is the AGU producing the virtual address; every later signal is asserted for the single cycle in which that operation occupies its pipeline stage; "data on bypass network" is the cycle in which a dependent instruction can consume the loaded value. The PIPT group has a serial edge from the TLB to the index; the VIPT group does not, because its index bits were never translated.
 
@@ -442,7 +435,7 @@ Note what the invariant is *not*: it is not "aliases must not exist" (they exist
 Here is the decision structure, before the details.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart TD
     S["L1 cache, high frequency<br/>so the index must be virtual"] --> Q1{"Does C divided by W<br/>fit inside the smallest<br/>base page the ISA allows?"}
     Q1 -->|"yes, a = 0"| DONE["VIPT behaving as PIPT<br/>alias-free by construction<br/>no software contract at all"]
@@ -527,10 +520,6 @@ If the geometry spills and neither associativity nor page size can be moved, the
 ![Serial alias probe with a equals 2 and a single tag port: three extra sets, one per cycle](../../../figures/timing/027-address-translation-and-cache-index.svg)
 
 Serial alias probe with a equals 2 and a single tag port: three extra sets, one per cycle The two outcomes in cycle 6 are exclusive: an alias hit migrates the line and issues no fill, otherwise the fill leaves three cycles later than it would without the probe
-
-- `a~>b` probe begins
-- `d~>e` alias hit on the third probe
-- `b-f` three probe cycles added
 
 **Contract of the figure.** Every signal is asserted for the single cycle its operation occupies the shared tag port; the two cycle-6 signals are the two mutually exclusive outcomes of the probe; and the fill request cannot leave until the probe completes, because issuing it early would risk a second copy. *Concrete trace:* a load to `VA2 = 0x2000_3040` misses in set 193; the controller probes sets 1, 65, and 129 (the four congruent sets are those agreeing in `A[11:6]` and differing in `A[13:12]`); set 129 hits with the same physical tag; the line is migrated from set 129 to set 193 with its dirty bit, and no fill is issued at all. *The trade-off it shows:* the probe is unconditional — it costs the same on the 99 % of misses that find nothing — and it delays the fill by $2^a - 1$ cycles, adding directly to the miss penalty. In AMAT terms with a 3 % miss rate and 3 added cycles, the average cost is $0.03 \times 3 = 0.09$ cycles per access, which is small; the tag-port contention with concurrent demand hits is the larger practical effect, and the state-machine complexity is larger still.
 

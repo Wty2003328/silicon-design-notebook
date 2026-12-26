@@ -152,16 +152,12 @@ Track one chunk in a four-GPU ring. The reduce-scatter phase accumulates one con
 
 ```mermaid
 flowchart TD
-    subgraph RS["reduce-scatter for chunk c"]
-        A0["GPU 0<br/>c = x0"] -->|"send c"| A1["GPU 1<br/>c = x0 ⊕ x1"]
-        A1 -->|"send reduced c"| A2["GPU 2<br/>c = x0 ⊕ x1 ⊕ x2"]
-        A2 -->|"send reduced c"| A3["GPU 3 owns<br/>c = x0 ⊕ x1 ⊕ x2 ⊕ x3"]
-    end
-    subgraph AG["all-gather for completed chunk c"]
-        B3["GPU 3"] --> B0["GPU 0 receives c"]
-        B0 --> B1["GPU 1 receives c"]
-        B1 --> B2["GPU 2 receives c"]
-    end
+    A0["Reduce-scatter<br/>GPU 0<br/>c = x0"] -->|"send c"| A1["GPU 1<br/>c = x0 ⊕ x1"]
+    A1 -->|"send reduced c"| A2["GPU 2<br/>c = x0 ⊕ x1 ⊕ x2"]
+    A2 -->|"send reduced c"| A3["GPU 3 owns<br/>c = x0 ⊕ x1 ⊕ x2 ⊕ x3"]
+    B3["All-gather<br/>GPU 3"] --> B0["GPU 0 receives c"]
+    B0 --> B1["GPU 1 receives c"]
+    B1 --> B2["GPU 2 receives c"]
     A3 --> B3
 ```
 
@@ -184,24 +180,25 @@ Expert/token exchange stresses bisection bandwidth and endpoint queues. Every pa
 A chunk descriptor needs communicator/epoch, source and destination ranges, collective step, peer/route, reduction type and precision, byte count, packet sequence range, and completion event. One hop proceeds as follows:
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 116, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant H0 as GPU 0 HBM/L2
-    participant E0 as GPU 0 collective engine
-    participant L as Link + replay buffers
-    participant E1 as GPU 1 collective engine
+    participant E0 as GPU 0<br/>collective<br/>engine
+    participant L as Link + replay<br/>buffers
+    participant E1 as GPU 1<br/>collective<br/>engine
     participant H1 as GPU 1 HBM/L2
-    E0->>H0: DMA read chunk for {epoch e, step s}
+    E0->>H0: DMA read chunk<br/>for {epoch<br/>e, step s}
     H0-->>E0: payload
-    E0->>L: packets {route, e, s, sequence, CRC}
-    Note over L: inject only with downstream credits
+    E0->>L: packets<br/>{route, e, s,<br/>sequence, CRC}
+    Note over L: inject only<br/>with credits
     L->>E1: packet k
-    E1-->>L: NAK k after CRC failure
-    L->>E1: replay buffered packet k
-    E1-->>L: ACK k, release replay entry
-    E1->>H1: read local contribution / write reduced chunk
-    H1-->>E1: reduction data complete
-    E1->>E1: decrement step bytes, advance only when all sequences arrive
-    E1-->>E0: step completion or next-hop progress
+    E1-->>L: NAK k after<br/>CRC failure
+    L->>E1: replay buffered<br/>packet k
+    E1-->>L: ACK k, release<br/>replay entry
+    E1->>H1: read local<br/>contribution<br/>/ write<br/>reduced chunk
+    H1-->>E1: reduction<br/>data complete
+    E1->>E1: decrement step<br/>bytes, advance<br/>only when all<br/>sequences arrive
+    E1-->>E0: step completion<br/>or next-hop progress
 ```
 
 A **credit** is permission indicating downstream buffer space; it prevents the sender from overwriting a full receiver. A cyclic-redundancy check (**CRC**) detects corrupted link packets; a negative acknowledgement (**NAK**) asks the transmitter to resend from its replay buffer. Replay repairs transport, not collective semantics: duplicate packet sequence numbers must be suppressed so a reduction is not applied twice. The collective step completes only after all required packets are accepted, reduced/stored at the required visibility scope, and any error policy resolves.

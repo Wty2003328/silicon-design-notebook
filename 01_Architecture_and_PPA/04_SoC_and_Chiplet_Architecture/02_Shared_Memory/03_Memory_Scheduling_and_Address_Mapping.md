@@ -43,7 +43,7 @@ $R(t)$ typically contains a `READ` or `WRITE` to a bank whose row is already ope
 A **scheduling policy** is a function $\pi: (Q,\Sigma) \mapsto R(t)\cup\{\text{NOP}\}$. That is the entire object. Everything in the literature — FR-FCFS, PAR-BS, TCM, BLISS — is a different $\pi$. The reason the subject is hard is not that $\pi$ is complicated to state but that the consequences of a choice at cycle $t$ are felt hundreds of cycles later through $\Sigma$: issuing a `PRECHARGE` now forecloses every row hit that would have been available for the next 46 ns, and issuing a `WRITE` now forecloses every read for the next 26 clock cycles. **The scheduler is a controller in the control-theory sense, acting on a plant with long, state-dependent dead time.**
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     Q["Request queue Q of t<br/>decoded tuple, direction,<br/>requestor id, arrival time"] --> LEG["Legality filter<br/>bank state plus every JEDEC timer"]
     SIG["Device state sigma of t<br/>open rows, timer deadlines,<br/>refresh debt, bus direction"] -.-> LEG
@@ -135,7 +135,7 @@ The repair follows directly from the failure. If the loss is unrealized row loca
 Rules 2 and 3 are the whole policy. Rule 2 is where the gain lives, and the gain per promotion is exactly the case-cost gap from [01 · DDR Controller §2.2](01_DDR_Controller.md): a hit costs $t_{CL}$, a conflict costs $t_{RP}+t_{RCD}+t_{CL}$, so each promotion saves $t_{RP}+t_{RCD}\approx28$ ns of service. Rule 3 is a guardrail, not a performance feature.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TB
     A["Candidate commands<br/>from all queued requests"] --> B{"Legal this cycle?<br/>bank state and every timer"}
     B -->|"no"| X["Discard for this cycle"]
@@ -459,7 +459,7 @@ And there is a genuine conflict hiding in this table that the metrics do not sho
 ### 5.3 The sequence of repairs
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart": {"nodeSpacing": 40, "rankSpacing": 45, "htmlLabels": false}}}%%
 flowchart TB
     FR["FR-FCFS<br/>row hit first, then oldest"] -->|"unbounded starvation<br/>of the low-MLP thread"| CAP["FR-FCFS plus row-hit cap<br/>bounds per-bank starvation only"]
     CAP -->|"no notion of a thread;<br/>equal bandwidth is not equal harm"| STFM["STFM 2007<br/>estimate each thread's slowdown,<br/>prioritize the most slowed"]
@@ -470,7 +470,7 @@ flowchart TB
     TCM -->|"a GPU has 10x the requests<br/>and breaks the monolithic queue"| SMS["SMS 2012<br/>three simple stages instead of<br/>one complex scheduler"]
 ```
 
-**Contract of the figure.** Each edge is labeled with the *specific failure* of the box it leaves, and each box is the minimal mechanism that removes it. This is the correct way to hold the literature: not as a list of schedulers but as a chain of debugging steps. **Trace:** the §5.1 example enters at `FR`, is bounded but not fixed by `CAP` (which limits row-hit runs but does nothing about S's 16-to-1 bank advantage), is first genuinely addressed by `STFM` (which measures that L is slowed 16x and reprioritizes it), and is addressed *efficiently* by `BLISS` (which observes that S is being served consecutively and blacklists it, at a cost of one bit). **The trade-off illustrated:** the chain moves rightward in effectiveness and, from `TCM` onward, sharply leftward in hardware cost — the field's own conclusion is that the middle of the chain over-engineered the problem.
+**Contract of the figure.** Each edge is labeled with the *specific failure* of the box it leaves, and each box is the minimal mechanism that removes it. This is the correct way to hold the literature: not as a list of schedulers but as a chain of debugging steps. **Trace:** the §5.1 example enters at `FR`, is bounded but not fixed by `CAP` (which limits row-hit runs but does nothing about S's 16-to-1 bank advantage), is first genuinely addressed by `STFM` (which measures that L is slowed 16x and reprioritizes it), and is addressed *efficiently* by `BLISS` (which observes that S is being served consecutively and blacklists it, at a cost of one bit). **Compare costs.** Track the metadata and comparison logic needed to enforce each policy. Test fairness and throughput on the same workload before choosing the simpler controller.
 
 #### STFM — stall-time fairness (Mutlu and Moscibroda, MICRO 2007)
 
@@ -688,13 +688,13 @@ A physical address must be sliced into `{channel, rank, bank group, bank, row, c
 
 Fix a concrete part for the whole section: a DDR4 rank built from eight ×8 8 Gb devices, giving 16 banks (4 bank groups × 4 banks), 64 K rows, and an 8 KB row per rank (128 cache lines of 64 B). One channel, one rank, 8 GB. The natural "row-bank-column" mapping, low bit to high:
 
-```text
-bit:  32 ................ 17 | 16 .. 13 | 12 ..... 6 | 5 .. 0
-field:        row (16)        | bank (4) | column (7) | offset (6)
-```
+| Byte-address bits | 32–17 | 16–13 | 12–6 | 5–0 |
+| --- | --- | --- | --- | --- |
+| Field | Row | Bank | Burst column | Offset |
+| Width | 16 | 4 | 7 | 6 |
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TB
     PA["Physical address<br/>bits 32 down to 0"] --> OFF["bits 5 to 0<br/>byte offset in the 64 B line"]
     PA --> COL["bits 12 to 6<br/>column block, 128 lines per row"]
@@ -974,7 +974,7 @@ It also means RowHammer stopped being purely a security issue. At $HC_{\text{fir
 ### 10.3 The mitigation ladder
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     A["Raise the refresh rate<br/>2x or 4x"] -->|"only works if HC_first is large;<br/>doubles the refresh tax"| B["PARA<br/>probabilistic adjacent row refresh<br/>in the controller"]
     B -->|"controller does not know<br/>physical row adjacency"| C["TRR<br/>in-DRAM, vendor proprietary<br/>sample activations, refresh neighbors"]
@@ -1135,25 +1135,17 @@ Finally, validate against silicon. The counters of §14.3 exist so that a delive
 ### 14.1 The decision procedure
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 45, "htmlLabels": false}}}%%
-flowchart TB
-    R1["Step 1: enumerate requestors<br/>class, average and peak bandwidth,<br/>burstiness, latency tolerance, buffer depth"] --> R2["Step 2: sum the average demand"]
-    R2 --> GATE{"Demand under 60 percent<br/>of achievable bandwidth?"}
-    GATE -->|"no"| ADD["Add a channel.<br/>No scheduler fixes over-subscription"]
-    GATE -->|"yes"| BASE["Step 3: baseline mechanisms<br/>FR-FCFS plus cap, write watermarks,<br/>bank-group round robin, per-bank refresh"]
-    BASE --> Q1{"Any hard real-time<br/>requestor?"}
-    Q1 -->|"yes"| RT["Add token buckets, deadline escalation,<br/>capped refresh deferral, forced drain exit.<br/>Compute the blocking bound"]
-    Q1 -->|"no"| Q2
-    RT --> Q2{"Many symmetric<br/>CPU threads?"}
-    Q2 -->|"yes"| BL["Add blacklisting.<br/>Do not start with full ranking"]
-    Q2 -->|"no"| Q3
-    BL --> Q3{"GPU or NPU with<br/>very high MLP present?"}
-    Q3 -->|"yes"| ST["Decompose: per-source batch formation,<br/>simple batch arbiter, per-bank FIFOs"]
-    Q3 -->|"no"| SEC
-    ST --> SEC{"Mutually distrusting<br/>security domains?"}
-    SEC -->|"yes"| PART["Add RFM or PRAC support<br/>plus bank partitioning between domains"]
-    SEC -->|"no"| DONE["Step 4: counters and bring-up"]
-    PART --> DONE
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
+flowchart TD
+    A["1 · List clients, bursts, buffer sizes<br/>and latency limits"] --> B["2 · Sum average demand"]
+    B --> D{"Within bandwidth budget?"}
+    D -->|No| M["Reduce traffic or add capacity"]
+    D -->|Yes| C["3 · Baseline FR-FCFS with caps,<br/>write watermarks and bank rotation"]
+    C --> H["Hard deadlines?<br/>Bound blocking, cap deferrals<br/>and prioritize urgent work"]
+    H --> T["Competing threads?<br/>Limit interference with blacklisting"]
+    T --> G["High GPU or NPU parallelism?<br/>Batch by source and arbitrate batches"]
+    G --> R["Mutually untrusted domains?<br/>Partition banks and evaluate<br/>disturbance mitigation"]
+    R --> F["4 · Instrument counters and bring up"]
 ```
 
 **Contract.** The gate is first for a reason: it is the only step that can invalidate everything after it. **Trace:** the SoC of Worked Problem 6 fails the gate at 2 channels, passes at 4, then acquires the real-time branch (display and camera), the blacklisting branch (4 CPU cores), and the decomposition branch (GPU and NPU). **The trade-off it illustrates:** each branch adds hardware and, more importantly, adds a mode in which the other branches interact — a token bucket that guarantees the display's bandwidth also removes it from the pool the blacklisting mechanism is balancing, so the mechanisms must be *composed*, not merely stacked.

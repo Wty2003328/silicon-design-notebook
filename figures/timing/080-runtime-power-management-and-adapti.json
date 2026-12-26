@@ -42,10 +42,10 @@
       "data": [
         "RUN",
         "QUIESCE",
-        "GATE_CLK",
+        "GATE",
         "ISOLATE",
         "SAVE",
-        "PWR_DOWN"
+        "OFF"
       ]
     }
   ],

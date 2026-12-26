@@ -5,6 +5,7 @@
 **An array doubles its multipliers but keeps the same SRAM ports. What can limit utilization?**
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     CFG["NPU architecture + mapping"] --> ARR["MAC/tensor arrays + accumulator"]
     CFG --> MEM["scratchpads / weight buffers / DMA"]
@@ -176,6 +177,7 @@ Regular arrays are dense, but SRAM periphery, NoC, clock/power grid, and utiliza
 The floorplan is the physical arrangement that ties these blocks together: operands enter the array from adjacent SRAM edges, results drain to reduction/partial-sum storage, and DMA plus NoC bridge to off-die memory.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TB
     subgraph CORE["NPU core (on-die tile)"]
       direction TB

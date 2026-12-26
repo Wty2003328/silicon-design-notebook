@@ -36,5 +36,8 @@
   ],
   "head": {
     "text": "hysteresis removes the chatter; staggering spreads the wake current"
+  },
+  "config": {
+    "stepPx": 34
   }
 }

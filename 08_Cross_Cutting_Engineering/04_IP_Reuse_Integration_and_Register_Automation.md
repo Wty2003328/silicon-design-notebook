@@ -118,7 +118,7 @@ Below 4.81 M units buy is cheaper even ignoring schedule. Above it, build is che
 The three flavors differ in **how far through the flow the IP has already been pushed before it reaches you.** Everything else — what you can change, what portability you have, what PPA (power, performance, area) you get, what the vendor can hide — follows from that one fact.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     SPEC["Specification"] --> RTL["RTL<br/>(technology independent)"]
     RTL --> SYN["Synthesis<br/>(maps to one cell library)"]
@@ -129,7 +129,7 @@ flowchart TD
     FIRM["FIRM IP<br/>you receive a mapped netlist"] -.-> SYN
     HARD["HARD IP<br/>you receive GDS plus abstracts"] -.-> GDS
 
-    classDef d fill:#eef,stroke:#557
+    classDef d fill:#eef,stroke:#557,color:#10283d
     class SOFT,FIRM,HARD d
 ```
 
@@ -214,8 +214,8 @@ Three notes on using this table.
 An IP block's port list is only half of its interface. The other half is a set of obligations that no port list expresses: which clock, at what frequency, running when; which reset, of what polarity, released in what order relative to what else; which power domain, with what isolation and retention behavior; what the bus parameters must be; whether the interrupt is a level or a pulse; how test mode is entered. That set of obligations is the **integration contract**, and integration bugs are, without exception, violations of a clause in it — usually a clause that was written in prose in section 7.3 of a PDF and never checked by any tool.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart LR
     IP["IP block"]
     C1["Clock contract<br/>domains, frequency,<br/>gating, relationships"]
     C2["Reset contract<br/>polarity, sync or async,<br/>release ordering"]
@@ -249,8 +249,6 @@ The reset contract has four clauses:
 ![Reset release ordering: power-on reset, then PLL lock, then clock, then sync deassert, then first access](../figures/timing/103-ip-reuse-integration-and-register-a.svg)
 
 Reset release ordering: power-on reset, then PLL lock, then clock, then sync deassert, then first access
-
-- `a~>b` registers writable only after synchronous reset release
 
 Read the waveform as a contract. `por_n` (power-on reset) asserts asynchronously the instant supplies come up — no clock is required, which is the whole point of asynchronous assertion. The PLL then locks; `blk_clk` only begins toggling after `pll_lock`, because feeding a domain a clock that is sweeping in frequency during lock produces setup violations on every path. Only once the clock is clean does the reset synchronizer deassert `rst_n_sync` on a clock edge, so every flop in the domain leaves reset in the same cycle. The first configuration write comes after that. **The failure this ordering prevents:** if `cfg_write` occurs at the position of node `a` — one cycle before `rst_n_sync` rises — the write lands in a flop that is still held in reset, is silently discarded, and firmware proceeds believing the block is configured. The symptom on silicon is a block that works when the boot code is slow and fails when it is fast, which is among the worst classes of bug to debug.
 
@@ -440,8 +438,8 @@ This is the section the page exists for.
 Take a modest control block: 20 registers, 60 fields. A student, and many professionals, implement it by writing the RTL. Then someone writes the C header so firmware can use it. Then someone writes the UVM RAL (register abstraction layer) model so the testbench can access registers by name. Then someone writes the documentation. Then the firmware team writes their own constants file because the C header was not ready when they needed it. **There are now five descriptions of the same 60 fields, in five files, owned by four people.**
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart LR
     subgraph HAND["Hand-written: five independent truths"]
       H1["RTL"]; H2["C header"]; H3["UVM RAL"]; H4["Documentation"]; H5["Firmware constants"]
       H1 -.->|"drift"| H2 -.->|"drift"| H3 -.->|"drift"| H4 -.->|"drift"| H5
@@ -455,8 +453,8 @@ flowchart TD
       S --> G5["Assertions"]
       S --> G6["Register tests"]
     end
-    classDef bad fill:#fee,stroke:#a55
-    classDef good fill:#efe,stroke:#5a5
+    classDef bad fill:#fee,stroke:#a55,color:#10283d
+    classDef good fill:#efe,stroke:#5a5,color:#10283d
     class H1,H2,H3,H4,H5 bad
     class G1,G2,G3,G4,G5,G6 good
 ```
@@ -981,9 +979,9 @@ These are not decorative. Assertion (3) is a formal-provable statement of the pr
 
 Software W1C and a hardware completion collide in the same cycle
 
-- `a~>b` hardware set wins: precedence = hw
+**Why is there no rising edge?** Channel 0 already has an interrupt pending. Software completes a write of `0x1` to `IRQ_STATUS` in the same cycle that the hardware asserts `i_ch_done_set[0]` for a new completion. With hardware set priority, `irq_ch_done_q[0]` stays high. The enabled interrupt output therefore stays high too.
 
-Trace it. Software has decided channel 0's earlier interrupt is handled and issues an APB write of `0x1` to `IRQ_STATUS`; the access phase (`psel & penable`) is high in the marked cycle. In exactly that cycle, channel 0 finishes a *new* descriptor list and asserts `i_ch_done_set[0]`. With `precedence = hw` — the `else if` ordering in §6.4 — the flop takes the set, `irq_ch_done_q[0]` rises, and `o_irq` stays asserted, so the interrupt handler is re-entered and the new completion is serviced. With SystemRDL's *default* `precedence = sw`, the clear wins: the bit goes to 0, `o_irq` drops, and the completion is lost. The DMA has finished a transfer that firmware will never learn about, so the buffer is never freed and the driver hangs after a random number of transfers under load. It reproduces roughly once per $10^6$ transfers, only when the interrupt rate is high enough for a collision to be likely — that is, only in the customer's production workload, never in your regression.
+With software clear priority, the pending bit would fall to zero and this new completion could be missed. Exercise both cases in the register model, then check that the RTL implements the specified priority.
 
 ---
 
@@ -1189,8 +1187,8 @@ A mid-size SoC top level instantiates 60 blocks. A block with an AXI manager por
 The repair is to stop treating the top level as source. **The connectivity is data; the top level is a build product.** Express the data as IP-XACT `component` and `design` documents, or as a project-local YAML with the same content, and generate the Verilog. Then a rename in an IP is a validation error at generation time rather than a floating net at simulation time, a width change is one number in one file, and the merge conflicts move to a small structured document where they are legible.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart LR
     RDL["SystemRDL<br/>register content"]
     MAP["Address map<br/>regions, attributes,<br/>per-initiator views"]
     CONN["Connectivity spec<br/>IP-XACT design:<br/>instances, bus interfaces,<br/>clocks, resets, tie-offs"]
@@ -1278,7 +1276,7 @@ Two structural consequences follow, and they are worth stating because they expl
 This gives the disciplined definition of an integration test plan, and it is different from a feature list: **one test per assumption, per IP.** Enumerate $A_{\text{IP}}$ from each block's datasheet and integration guide, and write a check that the actual environment discharges it. Any assumption you cannot discharge is either a bug or a documented waiver with a name on it. ([Verification Planning](../03_Frontend_RTL_and_Verification/11_Verification_Planning_and_Coverage_Closure.md) develops the planning machinery; this is its integration-level instance.)
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A["Formal connectivity proof<br/>minutes to hours, exhaustive"] --> B["Generated register tests<br/>reset values, bit-bash, aliasing"]
     B --> C["Interrupt and event path tests<br/>one per source"]
@@ -1286,8 +1284,8 @@ flowchart TD
     D --> E["Address-map walk<br/>per initiator"]
     E --> F["Protocol checkers on every<br/>interface, always on"]
     F --> G["Boot and driver smoke<br/>on emulation, real firmware"]
-    classDef cheap fill:#efe,stroke:#5a5
-    classDef dear fill:#fee,stroke:#a55
+    classDef cheap fill:#efe,stroke:#5a5,color:#10283d
+    classDef dear fill:#fee,stroke:#a55,color:#10283d
     class A,B,C cheap
     class F,G dear
 ```

@@ -39,21 +39,13 @@ Four false constraints, four structures:
 Before the structural map, the same contract reads as a **pipeline of six stages** an instruction flows through — two in-order ends wrapped around an out-of-order middle, each stage the place one structure does its job:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 48, "rankSpacing": 52, "htmlLabels": false}}}%%
 flowchart TD
-    subgraph inorder_front["in-order front"]
-        RENAME["Rename<br/>RAT: arch -> phys<br/>pop free list"]
-        DISPATCH["Dispatch<br/>alloc ROB + IQ + LSQ<br/>program order"]
-    end
-    subgraph ooo_mid["out-of-order middle"]
-        ISSUE["Issue<br/>IQ wakeup + select<br/>oldest-ready per port"]
-        EXECUTE["Execute<br/>read PRF, run unit<br/>AGU + LSQ for mem"]
-        WRITEBACK["Writeback<br/>CDB: tag + value<br/>PRF write, wake"]
-    end
-    subgraph inorder_back["in-order back"]
-        COMMIT["Commit<br/>ROB head retires<br/>publish map, free tag"]
-    end
-
+    RENAME["In order<br/>Rename<br/>RAT: arch -> phys<br/>pop free list"]
+    DISPATCH["Dispatch<br/>alloc ROB + IQ + LSQ<br/>program order"]
+    ISSUE["Out of order<br/>Issue<br/>IQ wakeup + select<br/>oldest-ready per port"]
+    EXECUTE["Execute<br/>read PRF, run unit<br/>AGU + LSQ for mem"]
+    WRITEBACK["Writeback<br/>CDB: tag + value<br/>PRF write, wake"]
+    COMMIT["In order<br/>Commit<br/>ROB head retires<br/>publish map, free tag"]
     RENAME --> DISPATCH --> ISSUE --> EXECUTE --> WRITEBACK --> COMMIT
     WRITEBACK -->|"wakeup tag"| ISSUE
     COMMIT -->|"free displaced tag"| RENAME
@@ -65,26 +57,19 @@ Rename and dispatch stay in program order and commit snaps back to it; only issu
 ### 1.1 The datapath as a map
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
-    subgraph Frontend["Frontend (in-order)"]
-        FETCH["Fetch<br/>(PC + Branch Predictor)"]
-        DECODE["Decode<br/>(ISA -> uops)"]
-    end
-    subgraph Rename["Rename (in-order)"]
-        RAT["RAT<br/>(Arch -> Phys map)"]
-        FREELIST["Free List"]
-    end
-    subgraph OoO["Out-of-order core"]
-        ROB["ROB<br/>(program-order ledger)"]
-        IQ["Issue Queue<br/>(wakeup + select)"]
-        PRF["PRF<br/>(values)"]
-        EXEC["Exec units<br/>(ALU/MUL/DIV/FPU/AGU)"]
-        LSQ["LSQ<br/>(load/store ordering)"]
-        CDB["CDB<br/>(result broadcast)"]
-    end
+    FETCH["In-order front end<br/>Fetch<br/>(PC + Branch Predictor)"]
+    DECODE["Decode<br/>(ISA -> uops)"]
+    RAT["Rename in order<br/>RAT<br/>(Arch -> Phys map)"]
+    FREELIST["Free List"]
+    ROB["ROB<br/>(program-order ledger)"]
+    IQ["Out-of-order core<br/>Issue Queue<br/>(wakeup + select)"]
+    PRF["PRF<br/>(values)"]
+    EXEC["Exec units<br/>(ALU/MUL/DIV/FPU/AGU)"]
+    LSQ["LSQ<br/>(load/store ordering)"]
+    CDB["CDB<br/>(result broadcast)"]
     COMMIT["Commit<br/>(in-order retire)"]
-
     FETCH --> DECODE --> RAT
     FREELIST --> RAT
     RAT --> ROB
@@ -115,7 +100,7 @@ Everything downstream of rename is a snoop on the CDB; everything at commit is a
 The modern datapath is easier to reconstruct by watching simpler machines fail:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 44, "rankSpacing": 56, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A["In-order interlocked pipe<br/>one stalled op blocks all younger ops"]
     B["Scoreboard<br/>central ready/busy state; issue ready younger ops"]
@@ -166,26 +151,27 @@ Assume the committed map initially maps `x5→P5`, `x6→P6`, `x9→P9`, and `x1
 So the one reused name forces zero false waits: only the two genuine producer-to-consumer edges (`P40` into I1, `P42` into I3) survive — the §2.1 exactness claim made concrete on a single register.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 116, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
-    participant RN as Rename / RAT / free list
+    participant RN as Rename / RAT<br/>/ free list
     participant IQ as Issue queues
-    participant EX as Execution units
-    participant CDB as Completion broadcast
+    participant EX as Execution<br/>units
+    participant CDB as Completion<br/>broadcast
     participant ROB as ROB / commit
 
-    RN->>IQ: dispatch I0(P40), I1(wait P40), I2(P42), I3(wait P42), I4(P44)
-    RN->>ROB: allocate I0..I4 in program order, save new+displaced tags
-    IQ->>EX: issue ready I0, I2, and I4
-    EX->>CDB: I2 completes P42, I4 completes P44
+    RN->>IQ: dispatch<br/>I0(P40),<br/>I1(wait P40),<br/>I2(P42), I3(wait<br/>P42), I4(P44)
+    RN->>ROB: allocate I0..I4 in program<br/>order, save new+displaced tags
+    IQ->>EX: issue ready I0,<br/>I2, and I4
+    EX->>CDB: I2 completes<br/>P42, I4<br/>completes P44
     CDB->>IQ: wake I3 on tag P42
-    CDB->>ROB: mark I2 and I4 done
-    IQ->>EX: issue I3 while older I0 is still running
+    CDB->>ROB: mark I2<br/>and I4 done
+    IQ->>EX: issue I3 while<br/>older I0 is<br/>still running
     EX->>CDB: I3 completes P43
     EX->>CDB: I0 completes P40
     CDB->>IQ: wake I1 on tag P40
     IQ->>EX: issue I1
     EX->>CDB: I1 completes P41
-    ROB->>ROB: retire I0, I1, I2, I3, I4 in order
+    ROB->>ROB: retire I0,<br/>I1, I2, I3,<br/>I4 in order
 ```
 
 This example exposes all four ordering domains:
@@ -407,17 +393,13 @@ The load-bearing observation is what is *absent*: the IQ holds **tags, not value
 That split — readiness here, values elsewhere — is one face of a larger division of labor. A single in-flight uop lives in **three structures at once, stitched together by its physical destination tag**: the IQ/RS holds only its *readiness*, the ROB holds its *program-order slot and recovery info*, and the PRF holds its *value*. The tag is the key that lets one CDB broadcast update all three:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 55, "htmlLabels": false}}}%%
 flowchart TB
     DISP["Dispatch: one uop,<br/>three slices,<br/>united by its dest tag"]
-    subgraph split["The same uop, three structures"]
-        IQE["IQ / RS entry<br/>src tags + ready bits<br/>(readiness only)"]
-        ROBE["ROB entry<br/>order slot, done,<br/>dest + displaced tag<br/>(order + recovery)"]
-        PRFE["PRF slot at dest tag<br/>the value<br/>(data only)"]
-    end
+    IQE["IQ / RS entry<br/>src tags + ready bits<br/>(readiness only)"]
+    ROBE["ROB entry<br/>order slot, done,<br/>dest + displaced tag<br/>(order + recovery)"]
+    PRFE["PRF slot at dest tag<br/>the value<br/>(data only)"]
     CDB["CDB<br/>tag + value"]
     RET["Commit: publish map,<br/>free displaced tag"]
-
     DISP --> IQE
     DISP --> ROBE
     DISP -.->|"reserve tag"| PRFE
@@ -428,7 +410,7 @@ flowchart TB
     ROBE --> RET
 ```
 
-Read it as one uop across the row: dispatch allocates the three slices in lockstep, the CDB broadcast writes the value into the PRF and flips the *ready* bit in the IQ and the *done* bit in the ROB together, and commit (§3.1) is the single point that turns the ROB slice architectural. Because no structure duplicates another's job, each is sized independently against its own limiter — the IQ against wakeup–select delay (§4.3), the ROB against the window horizons (§3.2), the PRF against port cost (§2.3).
+Follow one micro-op through the three structures: dispatch allocates the three slices in lockstep, the CDB broadcast writes the value into the PRF and flips the *ready* bit in the IQ and the *done* bit in the ROB together, and commit (§3.1) is the single point that turns the ROB slice architectural. Because no structure duplicates another's job, each is sized independently against its own limiter — the IQ against wakeup–select delay (§4.3), the ROB against the window horizons (§3.2), the PRF against port cost (§2.3).
 
 ### 4.2 The common data bus, and why wakeup is a broadcast
 
@@ -510,8 +492,8 @@ A register dependence is knowable at **rename**: the register names are right th
 So the LSQ is, in the end, **the disambiguation engine for a name space that binds too late to rename** — an age-ordered ledger of in-flight memory ops whose purpose is to let loads and stores execute out of order while *reconstructing*, address by address, the program-order memory image they would have produced in sequence.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
-flowchart TB
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart LR
     subgraph LSQ["LSQ (age-ordered)"]
         direction LR
         LQ["Load Queue<br/>32-64 entries"]

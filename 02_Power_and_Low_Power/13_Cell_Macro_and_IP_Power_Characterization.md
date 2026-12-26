@@ -18,7 +18,8 @@ A gate-level power tool does not simulate every transistor. It maps switching ev
 It is possible for a design to have a perfect netlist and perfectly annotated activity, yet give a wrong power number because the characterization has the wrong supply, the wrong capacitance units, a missing internal clock arc, or a duplicated memory interface energy. Worse, a plausible average current can hide a wrong current waveform and hence a wrong dynamic IR-drop result. The engineering chain is therefore:
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     M["PDK models and rules"] --> C["Validated transistor topology + extraction"]
     S["Cell legal states / arcs / PG rails"] --> B["SPICE benches"]
     C --> B
@@ -244,6 +245,7 @@ For actual electrical modeling, current must be assigned to power and return ter
 Composite Current Source (CCS) **timing** models contain driver and receiver waveform information for timing. CCS **power** models describe power/ground terminal currents using constructs such as dynamic_current, switching_group, and pg_current. A timing-driver current waveform at an output is not automatically a VDD consumption waveform. The Liberty user guide's CCS-power section documents current vectors and scaling/conditioning structures and intrinsic-parasitic information for some models. Other signoff formats and proprietary tools carry similar physical inputs with their own scope. Open-source timing/power tools do not necessarily support all of these waveform models. Confirm what is read.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A["Annotated event: instance, arc, time, mode"] --> B["Select legal model and PG-pin current waveform"]
     S["STA slew + load / waveform"] --> B
@@ -353,7 +355,8 @@ Characterize an exact macro configuration rather than merely "64 KiB SRAM." Incl
 A legal operation starts before its first internal charge event and ends after the necessary recovery/restoration. For a pipelined memory, an interval of successive operations can amortize initial fill, but some internal resources overlap. Measure legal sequences of reads/writes and simultaneous port accesses, not just isolated events multiplied by a peak rate the macro cannot actually sustain. Characterize idle clock and disabled operation control separately if those internal circuits still run. The first access after sleep may cost extra energy and time not seen in a steady read stream.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     R["Accepted read / write + address, mask, data"] --> D["Decode and select word / bank"]
     D --> B["Bitline, precharge, sense or write"]
     B --> O["Mux / register / output"]

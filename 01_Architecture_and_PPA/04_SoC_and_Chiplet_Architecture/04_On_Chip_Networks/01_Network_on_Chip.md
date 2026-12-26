@@ -184,7 +184,7 @@ Routing chooses each packet's path; the theorem is that *some* path-choice polic
 **Deadlock as cyclic resource dependence — the theory.** The intuition is gridlock at a four-way intersection: four cars each edge into the box, each blocked by the car ahead, none able to back out — every car waits on the space the next car occupies, in a closed ring, so no one ever moves again. A wormhole network wedges the same way, with held channels in place of intersection boxes. Deadlock needs the classic four conditions: mutual exclusion, hold-and-wait, no preemption, circular wait. A wormhole packet holds its buffers/channels exclusively, waits while holding them, and cannot be preempted (you may not drop it) — so three of the four are structural and permanent. The **only** removable condition is *circular wait*. Formalize it as the **channel dependency graph (CDG)**: a node per channel, and an edge $c_i \to c_j$ whenever a packet can hold $c_i$ while requesting $c_j$. Draw the dependencies of one such jam and the shape is unmistakable — a ring. (This is exactly the four-packet case built in §10 Problem 3, each packet holding the link the next one needs.)
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "dagre", "nodeSpacing": 40, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     c1["c1 = East link<br/>held by pkt A"] -->|"A needs c2"| c2["c2 = North link<br/>held by pkt B"]
     c2 -->|"B needs c3"| c3["c3 = West link<br/>held by pkt C"]
@@ -231,7 +231,7 @@ Strip away the datapath and a router does exactly three logical jobs to each fli
 Because only the head flit carries the route, jobs 1–2 are **head-only, once per packet**; body and tail flits inherit the head's port and VC and only re-contend for the crossbar each cycle. That gives the canonical 4/5-stage pipeline:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     RC["RC — route compute<br/>(head only)<br/>destination → output port"]:::route --> VA["VA — VC allocation<br/>(head only, 1×/packet)<br/>acquire a free output VC"]:::alloc
     VA --> SA["SA — switch allocation<br/>(every flit, every cycle)<br/>win a crossbar timeslot"]:::alloc
@@ -254,25 +254,26 @@ Consider a CPU cache miss expressed as a CHI read request from tile `(0,0)` to a
 6. **The destination NIU reverses the abstraction.** It checks framing, consumes the tail, reconstructs one CHI request, and presents it to the home agent under the protocol handshake. Its local flit slot is freed—and the last hop's credit returned—only according to the receive-buffer contract. The home uses the end-to-end transaction ID to form the eventual response; the NoC route/VC state is already gone.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 16, "width": 106, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
-    participant EP as "CPU protocol endpoint"
-    participant SN as "source NIU"
-    participant R0 as "router R0"
-    participant R1 as "router R1"
-    participant DN as "destination NIU"
-    participant HN as "home node"
-    EP->>SN: "Read(addr, txn=37), allocate outstanding entry"
-    Note over SN: "map address→HN, choose REQ VN/VC, make head/body/tail"
-    SN->>R0: "head(txn=37), consume R0 credit"
-    R0-->>SN: "credit after R0 input slot drains"
-    R0->>R1: "head, consume R1 credit"
-    R1-->>R0: "credit after R1 input slot drains"
-    SN->>R0: "body/tail under remaining credits"
-    R0->>R1: "body/tail, tail releases output VC"
-    R1->>DN: "packet, consume destination credit"
-    DN-->>R1: "credit after receive slot is released"
-    DN->>HN: "reassembled Read(addr, txn=37)"
-    HN-->>EP: "response later returns on response/data VN"
+    participant EP as CPU protocol<br/>endpoint
+    participant SN as source NIU
+    participant R0 as router R0
+    participant R1 as router R1
+    participant DN as destination<br/>NIU
+    participant HN as home node
+    EP->>SN: Read(addr,<br/>txn=37),<br/>allocate<br/>outstanding<br/>entry
+    Note over SN: map address→HN,<br/>choose REQ<br/>VN/VC, make<br/>head/body/tail
+    SN->>R0: head(txn=37),<br/>consume<br/>R0 credit
+    R0-->>SN: credit after<br/>R0 input<br/>slot drains
+    R0->>R1: head, consume<br/>R1 credit
+    R1-->>R0: credit after<br/>R1 input<br/>slot drains
+    SN->>R0: body/tail<br/>under<br/>remaining<br/>credits
+    R0->>R1: body/tail,<br/>tail releases<br/>output VC
+    R1->>DN: packet,<br/>consume<br/>destination<br/>credit
+    DN-->>R1: credit after<br/>receive slot<br/>is released
+    DN->>HN: reassembled<br/>Read(addr,<br/>txn=37)
+    HN-->>EP: response later returns<br/>on response/data VN
 ```
 
 At one router, the state that enables the trace is finite and inspectable:

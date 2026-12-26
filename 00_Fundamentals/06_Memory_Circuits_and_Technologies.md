@@ -91,7 +91,7 @@ Now add the costs the area equation does not see. A hard macro needs a **placeme
 ### 1.5 The three regimes
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     Q["storage requirement: <br/> N bits, P ports, T access time"] --> S1{"N below about <br/> 256 bits?"}
     S1 -- yes --> FF["flip-flop array <br/> synthesized, fully STA-visible <br/> no extra views, no BIST, no halo"]
@@ -100,7 +100,7 @@ flowchart TD
     S2 -- no --> S3{"ports and access time <br/> in the compiler's <br/> legal space?"}
     S3 -- yes --> MAC["compiled SRAM macro <br/> 6x to 10x denser <br/> 40x to 100x lower clock power"]
     S3 -- no --> BANK["bank or replicate <br/> see section 5 on ports <br/> and section 6 on compilers"]
-    classDef pick fill:#e8f2ff,stroke:#3b6fb0
+    classDef pick fill:#e8f2ff,stroke:#3b6fb0,color:#10283d
     class FF,LA,MAC,BANK pick
 ```
 
@@ -222,27 +222,26 @@ Column muxing is not only about aspect ratio. It amortizes the expensive periphe
 ### 3.2 The complete block diagram
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart TD
-    ADDR["13-bit address"] --> RDEC["row predecode <br/> two 3-to-8 groups plus 2 bits"]
-    ADDR --> BSEL["bank select <br/> 2 bits"]
-    ADDR --> CDEC["column select <br/> 3 bits"]
-    RDEC --> WLD["wordline drivers <br/> 256 per bank"]
-    WLD --> ARR["bitcell array <br/> 256 rows x 256 columns"]
-    PCH["precharge and equalize <br/> one PMOS trio per column"] --> ARR
-    ARR --> CMUX["column mux <br/> 8:1, 256 pairs to 32 pairs"]
-    CDEC --> CMUX
-    CMUX --> SA["sense amplifiers <br/> 32 latch-type"]
-    WD["write drivers <br/> 32 differential, byte gated"] --> CMUX
-    SA --> OUTL["output latch and drivers"]
-    CLK["CLK and chip enable"] --> CTL["self-timed control block"]
-    CTL --> PCH
-    CTL --> WLD
-    CTL --> REP["replica bitline column <br/> plus replica cells"]
-    REP --> SAE["sense-enable generator"]
-    SAE --> SA
-    BSEL --> ARR
-    OUTL --> Q["Q, 32 bits"]
+    A["13-bit word address"] --> R["8 row bits<br/>3 + 3 + 2 predecode"]
+    A --> B["2 bank bits"]
+    A --> C["3 column bits"]
+    R --> W["256 wordlines per bank"]
+    W --> ARR["Selected bank<br/>256 × 256 cells"]
+    B --> ARR
+    CLK["Clock and enable"] --> T["Self-timed control"]
+    T --> W
+    T --> P["Precharge and equalize"]
+    P --> ARR
+    T --> REP["Replica column"]
+    REP --> SE["Sense enable"]
+    ARR <--> CM["8:1 column mux<br/>256 pairs to 32"]
+    C --> CM
+    WD["32 write drivers<br/>Byte enables"] --> CM
+    CM --> SA["32 sense amplifiers"]
+    SE --> SA
+    SA --> OUT["Output latch and drivers<br/>Q · 32 bits"]
 ```
 
 **Contract.** One clock edge, one access. Address and controls are captured on the rising edge; a single internal pulse sequence follows; data appears at $Q$ before the next edge (or one edge later if the macro is pipelined). **Trace a read of address `0x0C41`:** bank select = 0, row = 0x62 = 98, column select = 1. The control block releases precharge, the decoder raises wordline 98 in bank 0, all 256 columns of that row develop a differential, the column mux selects the 32 bitline pairs whose column-select is 1, the replica path fires the sense-enable, the 32 sense amplifiers latch, the output latch holds. **Trade-off it illustrates:** every one of the 256 columns in that row discharges its bitline, but only 32 are used. The other 224 columns dissipate switching energy for nothing and must be restored by precharge. Higher $M$ means better area and aspect ratio but more wasted bitline energy — which is why low-power compilers offer *hierarchical* or *segmented* bitlines that activate only the used columns, at a cost of extra devices per column.
@@ -298,9 +297,6 @@ Everything else in the macro's control block is derived from the same principle:
 ![one SRAM read cycle, eight divisions per clock period](../figures/timing/020-memory-circuits-and-technologies.svg)
 
 one SRAM read cycle, eight divisions per clock period
-
-- `a~>b` develop 235 ps
-- `b~>c` resolve plus output 200 ps
 
 **Contract.** Chip-enable and address are sampled on the rising edge at division 0. The precharge is released one division later, the wordline rises at division 2, the differential grows linearly through divisions 2–8, the sense enable fires at division 8, output is valid at division 10, and precharge reasserts at division 11 so the array is ready for the next edge.
 
@@ -476,8 +472,8 @@ A **memory compiler** resolves this: it is a program, licensed from the foundry 
 ### 6.3 What it emits
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart LR
     PAR["parameter set <br/> words, bits, mux, banks, ports, <br/> power modes, redundancy"] --> COMP["memory compiler"]
     COMP --> GDS["GDSII or OASIS <br/> the actual layout"]
     COMP --> LEF["LEF abstract <br/> outline, pin shapes, <br/> routing blockages"]
@@ -586,7 +582,7 @@ The same repair chain is what lets you *test* a repair before burning it: a test
 ### 7.4 BIST, BIRA, and BISR
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TD
     START["test mode entered <br/> at wafer or final test"] --> MBIST["memory BIST engine <br/> runs March algorithm <br/> on every macro"]
     MBIST --> FAIL{"any bit <br/> failed?"}
@@ -787,7 +783,7 @@ At $T = 24$ h that is $3.5\times10^{-18}$ failures/hour — about $3.5\times10^{
 **Storage:** 12.5% for (72,64). **Logic:** each of 8 check bits is the XOR of ~32 data bits — 5 levels of 2-input XOR, or ~3 levels of 4-input XOR, roughly 150–250 ps at N7 for encode. Decode is syndrome generation (the same tree) plus a 1-of-72 decode plus a correction XOR: another ~150 ps. **Latency:** encode sits on the write path where there is usually slack; *decode sits on the read path where there is not*. The three standard placements are: (1) accept a longer cycle, (2) add a pipeline stage after the array, or (3) **correct-on-error**: forward the raw data speculatively, compute the syndrome in parallel, and if it is non-zero, squash the consumer and replay — zero latency cost in the common case, at the price of a replay mechanism that must already exist for other reasons.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     A["array to protect"] --> B{"is a clean copy <br/> available elsewhere?"}
     B -- yes --> C{"can a corrupted entry <br/> cause a wrong result, <br/> or only a slowdown?"}
@@ -796,7 +792,7 @@ flowchart TD
     B -- no --> F{"is a detected <br/> uncorrectable error <br/> acceptable as a fault?"}
     F -- yes --> G["SEC-DED plus interleaving <br/> dirty cache data, register files, <br/> on-chip buffers"]
     F -- no --> H["stronger code or replication <br/> DEC-TED, symbol codes, <br/> lockstep, safety islands"]
-    classDef pick fill:#e8f2ff,stroke:#3b6fb0
+    classDef pick fill:#e8f2ff,stroke:#3b6fb0,color:#10283d
     class D,E,G,H pick
 ```
 
@@ -907,10 +903,6 @@ That single fact defines the DRAM command set. The sense amplifiers of one row c
 
 one DRAM row cycle, about 5 ns per division, rounded to the grid
 
-- `a~>b` tRCD
-- `a~>c` tRAS
-- `c~>d` tRP
-
 **Contract and trace.** ACT at division 0 raises the wordline; the bitline pair leaves its $V_{array}/2$ common mode and develops 137.5 mV by division 2, at which point the sense amplifier fires and both latches *and* begins restoring the cell. The RD at division 3 is legal because $t_{RCD}$ has elapsed and the row buffer already holds valid data — the column access is a mux, not a memory access. PRE cannot be issued until division 7 because the restore must finish ($t_{RAS}$), and the next ACT cannot come until division 10 ($t_{RP}$ after PRE, making the ACT-to-ACT span the 50 ns $t_{RC}$ of §10.4). **The failure this illustrates:** issuing PRE early does not merely lose performance, it corrupts the row, because the cell has not been recharged. $t_{RAS}$ is a data-integrity constraint, not a performance one — which is why it is enforced by the controller and not left to a scheduler heuristic.
 
 ### 10.5 Refresh, derived from leakage
@@ -933,18 +925,12 @@ Because a refresh is internally an ACT followed by a PRE on many rows at once, i
 
 Where does the *reference* bitline come from? The sense amplifier needs two inputs and only one carries a cell.
 
-```text
-OPEN BITLINE                              FOLDED BITLINE
-array A        SA        array B          one array
- ---o---o---o--[SA]--o---o---o---          ---o-------o-------o---  BL
-    |   |   |         |   |   |               |       |       |
- cell at every WL/BL crossing               ---+---o---+---o---+--- BLB
- cell size 6F^2                                     |       |
- BL and BLB are in different arrays        cell at every OTHER crossing
- -> noise on them is uncorrelated          cell size 8F^2
-                                           BL and BLB adjacent, same array
-                                           -> common-mode noise cancels
-```
+| Feature | Open bitline | Folded bitline |
+| --- | --- | --- |
+| Sense amplifier inputs | BL from one array and BLB from the neighboring array | BL and BLB side by side in the same array |
+| Cell placement | Every wordline crossing | Alternating crossings on the pair |
+| Illustrative cell area | 6 F² | 8 F² |
+| Noise behavior | Independent disturbances appear in the differential signal | Matched disturbances tend to cancel |
 
 **Open bitline** places a cell at every wordline/bitline intersection, giving the minimum 6 F² cell, and takes the reference from the mirror-image bitline in the adjacent array segment. Because the two bitlines live in different arrays and are driven by different wordline activity, coupling and supply noise on them is *not* common mode, so it appears directly as an error at the sense-amp input — dangerous when the signal is 137 mV. It also requires half-arrays at the edges of the device that contain no useful cells.
 

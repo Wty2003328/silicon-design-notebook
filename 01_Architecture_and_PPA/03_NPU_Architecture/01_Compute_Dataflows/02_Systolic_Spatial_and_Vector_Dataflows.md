@@ -15,7 +15,8 @@ A dataflow maps loop iterations and operands onto compute units, time steps, loc
 An NPU's arithmetic units are rarely the differentiator by themselves. The decisive choice is how tensor-loop iterations map onto processing elements (PEs), which operands remain stationary, which multicast, which accumulate locally, and how boundary traffic scales.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     Loops["tensor loop nest<br/>M, N, K, batch, spatial"] --> Map["spatial / temporal mapping"]
     Map --> Array["PE array"]
     Weights["weights"] --> NetW["multicast / shift"]
@@ -47,31 +48,11 @@ $$
 
 Four output-stationary PEs hold $C_{00}$ through $C_{11}$. $A$ values enter from the left and move right; $B$ values enter from the top and move down. Each PE contains two input registers, one partial-sum register, a MAC, valid/tag state, and two forwarding registers:
 
-```mermaid
-flowchart LR
-  AIN["A in"] --> AR["A reg"]
-  BIN["B in"] --> BR["B reg"]
-  AR --> MAC["MAC<br/>multiply then add"]
-  BR --> MAC
-  AR -->|fwd A| FA["to right PE"]
-  BR -->|fwd B| FB["to lower PE"]
-  MAC --> PS["stationary ps = C"]
-  PS -->|accumulate| MAC
-```
+![The processing element forwards A right and B down. Its local register feeds the previous sum back to the MAC.](../../../figures/illustrations/output-stationary-pe.svg)
 
 If all four rows and columns begin simultaneously, the wrong operands meet. The boundary therefore *skews* row $i$ by $i$ cycles and column $j$ by $j$ cycles. This alignment rule creates the diagonal wavefront:
 
-```mermaid
-flowchart LR
-  A0["a row 0"] --> P00["PE00<br/>C00"] --> P01["PE01<br/>C01"] --> FA0["fwd A"]
-  A1["a row 1"] --> P10["PE10<br/>C10"] --> P11["PE11<br/>C11"] --> FA1["fwd A"]
-  B0["b col 0"] --> P00
-  B1["b col 1"] --> P01
-  P00 --> P10
-  P01 --> P11
-  P10 --> FB0["fwd B"]
-  P11 --> FB1["fwd B"]
-```
+![Staggered rows of A and columns of B meet in four processing elements. PE00 starts at cycle 0 and PE11 finishes at cycle 3.](../../../figures/illustrations/output-stationary-2x2.svg)
 
 The exact useful work is:
 
@@ -152,15 +133,7 @@ For an $R\times C$ array multiplying an $M\times K$ tile by $K\times N$:
 
 Concretely, in a weight-stationary array each PE latches one weight; activations march in from the left, one row per cycle, and each partial sum accumulates down its column and drains at the bottom. Rows are skewed by one cycle each so that an activation always meets the weight it belongs with:
 
-```mermaid
-flowchart LR
-  A0["act row 0"] --> P00["PE<br/>w00"] --> P01["PE<br/>w01"] --> P02["PE<br/>w02"]
-  A1["act row 1"] --> P10["PE<br/>w10"] --> P11["PE<br/>w11"] --> P12["PE<br/>w12"]
-  A2["act row 2"] --> P20["PE<br/>w20"] --> P21["PE<br/>w21"] --> P22["PE<br/>w22"]
-  P00 --> P10 --> P20 --> D0["psum drain 0"]
-  P01 --> P11 --> P21 --> D1["psum drain 1"]
-  P02 --> P12 --> P22 --> D2["psum drain 2"]
-```
+![Nine fixed weights multiply activations arriving from the left. Partial sums travel down each column to the drain.](../../../figures/illustrations/weight-stationary-3x3.svg)
 
 Ideal full-tile latency for a basic 2D wavefront is approximately
 
@@ -201,7 +174,8 @@ Maps a convolution row/primitive to PEs to exploit weight, activation, and parti
 The names differ only in which tensor is pinned inside the PE while the others move — the pinned tensor is the one whose reuse is captured for free:
 
 ```mermaid
-flowchart TB
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart LR
   subgraph OS["output-stationary"]
     direction TB
     OSa["A streams"] --> OSp["PE holds C"]
@@ -462,7 +436,8 @@ Counting the 2-D layer: $F(2\times2,3\times3)$ needs $(m+r-1)^2=16$ multiplies p
 The transforms wrap the array rather than replace it. $B^{T}dB$ and $A^{T}MA$ collapse to small adder trees at the array's input and output boundaries; the Hadamard stage is where the MAC array works. At each of the $(m+r-1)^2$ transform coordinates the elementwise product across $C$ input channels and $K$ output channels is an independent $[K\times C]\cdot[C\times\text{tiles}]$ matrix multiply, so Winograd turns one convolution into $(m+r-1)^2$ smaller GEMMs, each mapped by any stationary dataflow of §3.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     d["input tile d<br/>(m+r-1) x (m+r-1)"] --> BT["input transform<br/>V = B^T d B (adds only)"]
     g["filter g (static weights)"] --> Gt["filter transform<br/>U = G g G^T (precomputed)"]
     BT --> HAD["per-coordinate GEMM<br/>M = U (Hadamard) V on MAC array"]

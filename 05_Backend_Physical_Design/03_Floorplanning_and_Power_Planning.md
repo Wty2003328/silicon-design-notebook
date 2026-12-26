@@ -118,36 +118,7 @@ $$
 
 with $\eta \approx 0.7$ the achievable track efficiency. For 240 crossing nets over three layers averaging 0.069 µm pitch, through-routing alone needs 7.9 µm; add two 5 µm halos and two 1.5 µm rings and the minimum is $7.9+10+3 = 20.9$ µm **with no cells at all**. Hence: **make a channel either zero or generous** — zero meaning abutting the macros, generous meaning ≥ 20–30 µm and ≥ 15–20 rows. A 6 µm channel is the worst of both: too narrow to place in, wide enough to lose area, and it invites the router into a slot where it will fail.
 
-```text
-BAD  — pins outward, trapped island, blocked corridor
-+------------------------------------------------------------+
-|  #########                            ###############       |
-|  # SRAM A#   . . . . . . . . . . .    #   SRAM  B    #      |
-|  #ppppppp#   . . . . . . . . . . .    #ppppppppppppp#       |
-|  #########   . . . . . . . . . . .    ###############       |
-|   ^pins face WEST, at the die edge      ^pins into 6um gap  |
-|  ###############   +---------+   ###############            |
-|  #   SRAM   C   #   | . X . . |   #    SRAM  D    #         |
-|  #             #   | . . . . |    #ppppppppppppppp#         |
-|  ###############   +---------+   ###############            |
-|                      ^island, 4 um throat                   |
-+------------------------------------------------------------+
-
-GOOD — periphery, aligned, pins inward, one convex core
-+------------------------------------------------------------+
-|  #########  #########  #########  #########                 |
-|  # SRAM A#  # SRAM B#  # SRAM C#  # SRAM D#                 |
-|  #ppppppp#  #ppppppp#  #ppppppp#  #ppppppp#                 |
-|  #########  #########  #########  #########                 |
-|  . . . . . . . . . . . . . . . . . . . . . . . . . . . .    |
-|  . . . . . .  one convex standard-cell region . . . . . .   |
-|  . . . . . . . . . . . . . . . . . . . . . . . . . . . .    |
-|  #ppppppp#  #ppppppp#  #ppppppp#  #ppppppp#                 |
-|  # SRAM E#  # SRAM F#  # SRAM G#  # SRAM H#                 |
-|  #########  #########  #########  #########                 |
-+------------------------------------------------------------+
-      #  macro body      p  pin edge      .  standard cells
-```
+![The same eight macros form a fragmented layout on the left and two inward-facing banks on the right.](../figures/illustrations/floorplan-access.svg)
 
 Both panels hold eight identical macros in an identical core, so *area and utilization are the same* — everything that differs is topology. Trace one net: from a flop to a data pin on SRAM C in the bad panel it travels down the macro's east side, along the south edge, and back west, adding 680 µm, joined by ~300 siblings through one corridor. Cells in island X are legally placed because density was available, but every net crosses a 4 µm throat supplying ~122 tracks while 800 cells with ~2400 pins need far more — and nothing in placement reports it, because placement optimizes density and wirelength, not throat capacity. The good panel is not free: pushing macros to top and bottom leaves a wide, short cell region ($AR<1$) and forces macro-to-macro buses across the core. The bad panel's failures are *structural* and unrecoverable downstream; the good panel's costs are *continuous* and traded normally.
 
@@ -191,7 +162,7 @@ The **areal current density** $J_A$, not the total, drives grid design. Two refi
 ## 8. Power planning II — the structure, and one formula that sizes it
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 40, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     PKG["Package plane and C4 bump<br/>~10 mOhm each, hundreds in parallel"] --> AP
     AP["AP / RDL pad layer<br/>Rs ~ 10 mOhm/sq, very wide shapes"] --> TOP
@@ -277,9 +248,6 @@ A header PMOS puts $R_{on}$ in series with the rail resistance and the domain ca
 
 power-switch wake-up: sequencing is what makes inrush affordable
 
-- `a~>b` weak chain bounds di/dt
-- `b~>c` strong chain closes
-
 `pwr_req` starts the weak chain; `weak_ack` means the rail is near final; only then does the strong chain fire, and isolation releases last. With 480 switches in 60 links at four gate delays each, the ramp spreads over ~15 ns and peak inrush falls from 2.25 A to ~150 mA. The cost is wake-up latency — a domain waking in 15 ns cannot be gated per instruction, raising the break-even idle time that makes gating profitable. And because the chain's physical order sets the spatial wake-up wavefront, **the chain must be routed in geometric order**; one jumping across the domain creates scattered simultaneous turn-on and defeats itself.
 
 **Always-on routing, level shifters, isolation.** A net passing through a gated area must stay driven when the domain is off: either **AON buffer cells** with a secondary always-on supply pin, requiring both the library cells *and* an unswitched strap network over the gated region — a floorplan commitment planned with the first mesh — or **unbuffered feedthrough** buffering only outside, free but limited to a few hundred micrometers at speed. A logic level is meaningful only against a rail, so driving 0.6 V into a 0.9 V domain leaves the receiving PMOS partly on, giving static crowbar current and a slow, marginal transition; a **low-to-high level shifter** therefore needs *both* supplies present and must sit where both rails exist, conventionally just inside the high-voltage destination domain in rows carrying the secondary rail, while a **high-to-low** shifter is often a plain buffer with no dual-rail need. **Isolation cells** clamp a gated domain's outputs, because a floating input to an always-on gate turns both its transistors partly on — milliamperes of crowbar across thousands of gates — so the clamp must be powered by a supply that is *on* when needed, either in the always-on domain just outside the boundary or as an AON cell inside. **Place both at the boundary**, so the segment at the wrong voltage, or floating, is short.
@@ -317,26 +285,24 @@ A review that consists of looking at a picture produces an opinion; five measure
 5. **Structural checks:** row and site legality; PG connectivity (an unconnected rail island is an infinite resistance the IR solver reports as a huge drop or silently ignores); DRC on power shapes; EM on straps and vias; halo violations; and consistency between block boundary pins and the top level.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 40, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart TD
-    FP["Floorplan candidate<br/>die, rows, macros, blockages, grid"] --> TP["Trial placement plus trial global route<br/>minutes to an hour"]
-    TP --> M["Measure: congestion shape, WNS with virtual clock,<br/>IR map, per-region density and pin density"]
-    M --> Q1{"Congestion diffuse<br/>or structural"}
-    Q1 -->|"diffuse haze"| TUNE["Tune density targets,<br/>partial blockages, cell padding"]
-    Q1 -->|"solid bar or throat"| RFP["Re-floorplan"]
-    M --> Q2{"WNS worse than 10 percent<br/>of period with ideal clock"}
-    Q2 -->|"no"| TUNE
-    Q2 -->|"yes, paths long-distance"| RFP
-    M --> Q3{"IR fails only where<br/>the grid has holes"}
-    Q3 -->|"yes"| RFP
-    Q3 -->|"no, margin uniformly low"| GRID["Add thick-layer metal<br/>or tighten feed pitch"]
-    TUNE --> TP
-    GRID --> TP
-    RFP --> FP
-    TUNE --> OUT["Freeze: hand to placement"]
+    FP["Candidate floorplan"] --> P["Trial placement and global routing"]
+    P --> M["Check congestion, slack,<br/>rail drop and pin density"]
+    M --> Q{"Structural bottleneck?"}
+    Q -->|"Blocked channel or excessive distance"| R["Move macros or change outline"]
+    Q -->|"No"| IR{"Rail drop excessive?"}
+    IR -->|"Missing grid access"| R
+    IR -->|"Broad deficit"| G["Strengthen grid or reduce feed pitch"]
+    IR -->|"No"| C{"Diffuse congestion?"}
+    C -->|Yes| D["Tune density, padding and blockages"]
+    C -->|No| S["Verify all release limits<br/>before freezing placement inputs"]
+    R --> FP
+    G --> P
+    D --> P
 ```
 
-The loop is cheap on the left and expensive on the right, so the point is to reach a verdict *before* placement is committed. Trace one case: 1.8% vertical overflow in a 40 × 150 µm bar between two SRAMs answers `Q1` as "structural," so the path is `RFP` — move one macro 20 µm — not `TUNE`: one hour, one re-run. The trade-off is that the loop can run forever and floorplans have no provable optimum, so bound it by time agreed up front, not by a quality target you cannot define.
+**Read the congestion map before tuning the placer.** A narrow bar of 1.8% vertical overflow in a 40 × 150 µm channel between two SRAMs suggests a structural bottleneck. Try moving one macro by 20 µm and rerun the same placement and routing estimates. Compare local overflow, slack, pin access and rail drop before accepting the change.
 
 **The signs that say re-floorplan.** Any two together are decisive. (1) Congestion is localized and structural and *moves* rather than *shrinks* when you change effort — demand cannot be spread because supply is absent in that shape. (2) WNS with an ideal clock and no SI is worse than −10 to −15% of the period on long-distance paths; CTS and routing only degrade it, so this is the optimistic case. (3) Utilization must drop below ~55% to route — not a routability fix but a confession the die is too small or the macro topology wrong. (4) IR fails and the only fix left is more metal than routing can spare, trading an IR failure for a congestion failure. (5) The same twenty paths fail after three runs with materially different settings — different searches over the same space returning the same answer means the space is the constraint.
 

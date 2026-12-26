@@ -68,7 +68,7 @@ Three costs in three places: a memory access on the trap path, banked register a
 ### 1.3 The three-legged stool
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     GOAL["Run untrusted code without losing control of the machine"]
     GOAL --> R1["1. Isolation<br/>state only a higher mode may touch<br/>plus a check on every access"]
@@ -80,8 +80,8 @@ flowchart TD
     F1 --> LAT["Privilege lattice<br/>U below S below M<br/>upward only by trap<br/>downward only by xRET"]
     F2 --> LAT
     F3 --> LAT
-    classDef req fill:#eef,stroke:#557
-    classDef fail fill:#fee,stroke:#a55
+    classDef req fill:#eef,stroke:#557,color:#10283d
+    classDef fail fill:#fee,stroke:#a55,color:#10283d
     class R1,R2,R3 req
     class F1,F2,F3 fail
 ```
@@ -171,15 +171,16 @@ The single most useful line is the second: RISC-V's privilege encodings are *num
 
 ```mermaid
 stateDiagram-v2
-    [*] --> M : reset
-    M --> S : MRET with MPP equal to S
-    M --> U : MRET with MPP equal to U
-    M --> M : MRET with MPP equal to M, or a trap while in M
-    S --> U : SRET with SPP equal to U
-    S --> S : SRET with SPP equal to S, or a delegated trap while in S
-    S --> M : trap that is not delegated
-    U --> S : trap delegated by medeleg or mideleg
-    U --> M : trap that is not delegated
+    M: Machine<br/>MRET to M or trap in M stays here
+    S: Supervisor<br/>SRET to S or delegated trap in S stays here
+    U: User
+    [*] --> M: reset
+    M --> S: MRET<br/>MPP = S
+    M --> U: MRET<br/>MPP = U
+    S --> U: SRET<br/>SPP = U
+    S --> M: undelegated trap
+    U --> S: delegated trap
+    U --> M: undelegated trap
 ```
 
 The contract: **the only upward edges are traps, and the only downward edges are the return instructions.** Read one trace: the machine resets into M, firmware configures PMP and delegation, executes `mret` with `mstatus.MPP = S`, and lands in the kernel; the kernel configures `satp` and `stvec`, executes `sret` with `sstatus.SPP = U`, and lands in an application; the application faults; the fault is delegated, so the machine goes `U → S` and the kernel handles it; the kernel executes `sret` and the application resumes.
@@ -240,18 +241,18 @@ The `cycle` / `mcycle` pair is the clearest illustration of the scheme. They are
 
 CSR access is the `Zicsr` extension — six instructions, all in the `SYSTEM` major opcode, all I-type:
 
-```text
-        31                20 19    15 14  12 11     7 6           0
-CSRRW   |     csr[11:0]     |  rs1   | 001 |   rd   |  1110011    |   rd = csr ; csr = rs1
-CSRRS   |     csr[11:0]     |  rs1   | 010 |   rd   |  1110011    |   rd = csr ; csr = csr |  rs1
-CSRRC   |     csr[11:0]     |  rs1   | 011 |   rd   |  1110011    |   rd = csr ; csr = csr & ~rs1
-CSRRWI  |     csr[11:0]     | uimm5  | 101 |   rd   |  1110011    |   rd = csr ; csr = uimm
-CSRRSI  |     csr[11:0]     | uimm5  | 110 |   rd   |  1110011    |   rd = csr ; csr = csr |  uimm
-CSRRCI  |     csr[11:0]     | uimm5  | 111 |   rd   |  1110011    |   rd = csr ; csr = csr & ~uimm
-                              ^^^^^^         ^^^^
-        for CSRRS/CSRRC/CSRRSI/CSRRCI:  source == 0  ->  the instruction does NOT write
-        for CSRRW/CSRRWI:               rd == x0     ->  the instruction does NOT read
-```
+Bits 31–20 select the CSR. Bits 11–7 name the destination for the old value. Bits 6–0 carry opcode `1110011`.
+
+| Instruction | funct3 [14:12] | Source [19:15] | CSR update |
+| --- | --- | --- | --- |
+| CSRRW | `001` | rs1 | Replace |
+| CSRRS | `010` | rs1 | Set masked bits |
+| CSRRC | `011` | rs1 | Clear masked bits |
+| CSRRWI | `101` | uimm5 | Replace |
+| CSRRSI | `110` | uimm5 | Set masked bits |
+| CSRRCI | `111` | uimm5 | Clear masked bits |
+
+The set and clear forms suppress writing when the source **field** encodes x0 or a zero immediate. A nonzero register index containing zero still requests a write. The replacement forms suppress the read when rd is x0.
 
 Three structural facts, each of which is a specification obligation and not a convenience:
 
@@ -859,8 +860,6 @@ Steps 3, 4, and 5 are the ones nobody expects, and each is deliberate.
 
 Trap entry on a load page fault (cause 13) taken in U-mode, and the MRET that undoes it
 
-- `a~>b` handler body: software saves and restores the one-deep stack
-
 The contract of this waveform is that everything in cycles 3→4 happens in one register transfer. Trace it: the faulting load commits in cycle 3, asserting `trap_taken`. In cycle 4 the privilege has become M, `MIE` has gone to 0 while `MPIE` captured its old value of 1, `MPP` captured the old privilege U, `mepc` holds the faulting instruction's address, `mcause` holds 13, `mtval` holds the faulting virtual address, and the PC is the handler. Between cycles 4 and 9 the handler runs — and the annotated edge is the crucial part: **during that whole window the hardware stack holds exactly one entry, and it is software's job to copy it somewhere safe.** At cycle 9 `MRET` commits; at cycle 10 privilege is U again, `MIE` is back to 1, and the PC is the faulting instruction, which now re-executes against the page the handler mapped.
 
 The trade-off the figure makes visible is the one-deep stack. Hardware saved three pieces of state in one cycle for a handful of flops. If it had saved a full stack of four levels, nesting would be free and the handler prologue would vanish — at the cost of four times the state, a stack pointer, an overflow condition to define, and an overflow behavior to specify. The architecture chose the cheap hardware and the software obligation. §6.5 is that obligation.
@@ -962,7 +961,7 @@ Price it. The forward path is a trap entry (~10 cycles of pipeline redirect plus
 ### 8.2 The effective-destination computation
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     E["trap event<br/>exception code c, or interrupt code i"] --> Q1{"current mode is M ?"}
     Q1 -- "yes" --> M["deliver to M<br/>mepc mcause mtval mstatus mtvec"]
@@ -971,8 +970,8 @@ flowchart TD
     Q2 -- "yes" --> Q3{"V is 1, and hedeleg bit c<br/>or hideleg bit i set ?"}
     Q3 -- "yes" --> VS["deliver to VS<br/>vsepc vscause vstval vsstatus vstvec"]
     Q3 -- "no" --> S["deliver to HS or S<br/>sepc scause stval sstatus stvec"]
-    classDef m fill:#fee,stroke:#a55
-    classDef s fill:#efe,stroke:#5a5
+    classDef m fill:#fee,stroke:#a55,color:#10283d
+    classDef s fill:#efe,stroke:#5a5,color:#10283d
     class M m
     class S,VS s
 ```
@@ -1077,8 +1076,6 @@ Two further semantics matter for hardware:
 ![WFI wakes on mip AND mie; mstatus.MIE = 0 means the interrupt is never taken](../../../figures/timing/025-privileged-architecture-csrs-and-tr.svg)
 
 WFI wakes on mip AND mie; mstatus.MIE = 0 means the interrupt is never taken
-
-- `a~>b` resume on pending AND enabled, without taking the trap
 
 The contract: the wake condition and the take condition are *different functions of different registers*. Trace it — `WFI` commits at cycle 1 and the core halts at cycle 2 with `mstatus.MIE = 0`. At cycle 4 the timer fires and `mip.MTIP` sets; because `mie.MTIE` is 1, the wake condition is satisfied and the core resumes at cycle 5 at `wfi + 4`. `irq_taken` never asserts, because the take condition additionally requires `mstatus.MIE`, which is 0. Software now polls `mip` and acts, with no handler and no trap. The failure this illustrates is the implementation that folds `mstatus.MIE` into the wake condition to "simplify" it: the core then sleeps forever, and the bug appears only in firmware that uses the poll idiom.
 

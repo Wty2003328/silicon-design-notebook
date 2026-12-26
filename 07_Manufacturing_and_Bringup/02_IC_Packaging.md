@@ -203,7 +203,7 @@ Beachfront is fixed by floorplan and rate/lane is capped by power and signal int
 **The silicon interposer** is a slab of silicon carrying only fine wiring (0.4–2 µm RDL) and TSVs, on which dies sit side-by-side. Being silicon patterned with back-end-of-line lithography, it reaches pitches an organic substrate never can — 10,000+ wires between adjacent dies, TB/s of bandwidth. Dies bump to it with micro-bumps (§2 ladder), it bumps to the substrate with C4s, and TSVs carry power and off-package I/O straight through it.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     L["Logic die (hot)"] -->|"µbumps, 10k+ wires"| INT["Silicon interposer<br/>0.4-2 µm RDL + TSVs"]
     H["HBM stack<br/>(3D DRAM + TSVs)"] -->|"µbumps"| INT

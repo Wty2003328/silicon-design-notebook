@@ -5,7 +5,8 @@
 **A neighboring net changes direction relative to a victim. Why can slack move both ways?**
 
 ```mermaid
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart LR
     PHYS["layout + switching activity"] --> XT["coupling capacitance / crosstalk"]
     PHYS --> IR["power-grid resistance / IR drop"]
     PHYS --> EM["current density / electromigration"]
@@ -60,18 +61,22 @@ $$
 where $C_g$ = capacitance to quiet nets and the ground planes (the "wanted" load), $C_c$ = coupling capacitance to switching neighbours, and $k_{couple}$ = the fraction of the victim's world that a neighbour controls. The whole of crosstalk is the consequence of $k_{couple}$ being non-negligible.
 
 ```text
-              reference plane (above)
-        ═══════════════════════════════
-           │ C_top          │ C_top
-        ┌──────┐    C_c    ┌──────┐
-        │Victim│◄──┤├──────►│Aggr. │      C_c : wire-to-wire coupling
-        └──────┘           └──────┘
-           │ C_bot          │ C_bot
-        ═══════════════════════════════
-              reference plane (below)
-
-   C_g = C_top + C_bot   (to reference)   →   k_couple = C_c / (C_c + C_g)
+              Upper reference plane
+       ===================================
+             |                    |
+           C_top                C_top
+             |                    |
+         +--------+    C_c    +--------+
+         | Victim |----||-----| Aggres.|
+         +--------+           +--------+
+             |                    |
+           C_bot                C_bot
+             |                    |
+       ===================================
+              Lower reference plane
 ```
+
+$C_c$ couples the two wires. Each wire also has reference capacitance $C_g = C_{top} + C_{bot}$. The coupling fraction is $C_c / (C_c + C_g)$.
 
 ### 1.2 Why it worsens at advanced nodes
 

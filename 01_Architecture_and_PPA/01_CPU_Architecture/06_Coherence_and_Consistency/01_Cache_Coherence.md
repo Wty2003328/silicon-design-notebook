@@ -31,7 +31,7 @@ The organizing claim is simple: **stable states express permission; transient st
 Coherence features evolved by preserving the same single-writer/multiple-reader contract while removing a particular source of serialization or traffic:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 42, "rankSpacing": 56, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A["One shared cache / no private copies<br/>implicit serialization; poor scaling"]
     B["Write-through snooping<br/>memory current; every write broadcasts"]
@@ -105,19 +105,16 @@ MOESI adds **O — Owned**: a dirty but shared state. One owner remains responsi
 ```mermaid
 stateDiagram-v2
     [*] --> I
-    I --> S: Load / GetS, shared copy exists
-    I --> E: Load / GetS, no other copy
+    I --> S: Load / GetS<br/>another copy
+    I --> E: Load / GetS<br/>sole copy
     I --> M: Store / GetM
-    S --> M: Store / Upgrade + all InvAck
+    S --> M: Store / Upgrade<br/>all InvAck
     E --> M: Store / silent
-    M --> S: peer GetS / supply data
-    M --> I: peer GetM / supply data
-    S --> I: peer GetM / invalidate
-    E --> S: peer GetS / supply or permit memory
-    E --> I: peer GetM
-    M --> I: eviction / PutM
-    S --> I: eviction / silent or PutS
-    E --> I: eviction / silent
+    M --> S: peer GetS<br/>supply data
+    E --> S: peer GetS<br/>supply or let<br/>memory respond
+    M --> I: peer GetM / supply<br/>or evict / PutM
+    S --> I: peer GetM<br/>or evict silently<br/>or with PutS
+    E --> I: peer GetM<br/>or silent eviction
 ```
 
 The diagram is a **permission abstraction**, not a complete controller. Each edge labelled with a request actually expands into allocation, arbitration, network traversal, directory lookup, snoops, acknowledgements, optional data forwarding, installation, and only then completion. The stable diagram hides that latency in the same way an ISA instruction hides its pipeline.
@@ -202,20 +199,21 @@ E is valuable only if the home can prove there is no other copy. A non-inclusive
 ### 4.2 Read miss to a dirty owner: I→S while M→O/S
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 136, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant R as Requester L1
-    participant H as Home / directory
+    participant H as Home<br/>directory
     participant O as Dirty owner L1
     participant M as Memory
 
     R->>H: GetS(X)
-    Note over H: directory says owner=O, memory stale
+    Note over H: dirty owner found<br/>memory stale
     H->>O: Forward/GetS snoop
     O-->>R: Data(X)
     O-->>H: owner response
-    H-->>R: completion / shared permission
-    Note over O,R: O becomes O (or S after writeback), R becomes S
-    Note over M: memory is updated now in MESI, or later in MOESI
+    H-->>R: completion /<br/>shared permission
+    Note over O,R: Requester enters S. Owner enters<br/>O or writes back and enters S.
+    Note over M: MESI updates now.<br/>MOESI may defer.
 ```
 
 The critical rule is that memory must not supply stale data while a dirty owner exists. MESI commonly forces the owner to write back/downgrade to S; MOESI lets it retain O and defer memory traffic. Direct cache-to-cache transfer shortens latency, but completion must still pass through the serialization logic that records the new sharer.
@@ -237,41 +235,42 @@ Upgrade is GetM with the data response suppressed because the requester already 
 Replay one physical line `X`, initially containing `0` in memory with every private cache Invalid. `C0` loads, `C1` loads, `C0` stores `1`, `C1` loads the new value, and finally `C1` stores `2`. The trace uses a directory and MOESI because it exposes both clean sharing and a dirty owner; the MESI alternative is noted at the dirty handoff.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 136, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant C0 as Core 0 L1
-    participant H as Home / directory
+    participant H as Home<br/>directory
     participant C1 as Core 1 L1
     participant M as Memory
 
     C0->>H: GetS(X) for load
     H->>M: read X=0, directory has no sharer
     M-->>C0: Data 0 + exclusive-clean grant
-    Note over C0,H: C0=E, directory owner/sharer=C0, memory=0 current
+    Note over C0,H: C0=E, directory<br/>owner/sharer=C0,<br/>memory=0 current
 
     C1->>H: GetS(X) for load
-    H->>C0: downgrade/probe E copy
-    C0-->>H: shared acknowledgement
+    H->>C0: downgrade/probe<br/>E copy
+    C0-->>H: shared<br/>acknowledgement
     H-->>C1: Data 0 + shared grant
-    Note over C0,C1: C0=S, C1=S, both may read 0, neither may write
+    Note over C0,C1: C0=S, C1=S, both may<br/>read 0, neither may write
 
-    C0->>H: Upgrade(X) for store 1, C0 enters SM
+    C0->>H: Upgrade(X) for store<br/>1, C0 enters SM
     H->>C1: Invalidate X
-    C1-->>H: InvAck after X becomes I
-    H-->>C0: exclusive grant after all acks
+    C1-->>H: InvAck after<br/>X becomes I
+    H-->>C0: exclusive grant<br/>after all acks
     Note over C0,M: C0=M and writes 1, memory still contains stale 0
 
-    C1->>H: GetS(X) for later load
-    H->>C0: Forward GetS, memory must not answer
+    C1->>H: GetS(X) for<br/>later load
+    H->>C0: Forward GetS, memory<br/>must not answer
     C0-->>C1: Data 1
-    C0-->>H: owner response / downgrade
+    C0-->>H: owner response<br/>/ downgrade
     H-->>C1: shared completion
     Note over C0,C1: MOESI: C0=O, C1=S, C1 reads 1
 
-    C1->>H: Upgrade/GetM(X) for store 2, C1 enters SM
-    H->>C0: invalidate/recall dirty owner
-    C0-->>H: owner acknowledgement, relinquish X
+    C1->>H: Upgrade/GetM(X) for<br/>store 2, C1 enters SM
+    H->>C0: invalidate/recall<br/>dirty owner
+    C0-->>H: owner<br/>acknowledgement,<br/>relinquish X
     H-->>C1: exclusive grant
-    Note over C0,C1: C0=I, C1=M and writes 2, single writer preserved
+    Note over C0,C1: C0=I, C1=M and writes 2,<br/>single writer preserved
 ```
 
 The state/data ledger makes the proof explicit:
@@ -350,8 +349,8 @@ Snooping discovers holders by asking everyone. A directory remembers holders and
 The mechanical difference is *who gets asked*. Snooping broadcasts the request and lets every cache check its own tags in parallel — there is no central record, but the work grows with agent count $N$. A directory keeps a per-line record of exactly who holds the line, so the home messages only the actual holders — $O(K)$ instead of $O(N)$ — paid for with directory storage.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "htmlLabels": false}}}%%
-flowchart TB
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart LR
     subgraph SNOOP["Snooping - broadcast to everyone, cost O(N)"]
         RS["Requester<br/>broadcast GetM"]
         RS --> P0["Peer 0 snoops"]
@@ -372,21 +371,13 @@ flowchart TB
 
 The record the home reads is one **directory entry** per tracked line. Its width is exactly what the next section sizes:
 
-```text
-Full-map directory entry (one per tracked line):
+| Directory field | Width | Meaning |
+| --- | --- | --- |
+| State | About 2 bits | Invalid, shared or modified |
+| Owner | ⌈log₂ N⌉ bits | Index of the agent with the dirty copy, when present |
+| Sharers | N bits | Bit i marks agent i as a holder |
 
-  +--------+-----------+-----------------------------+
-  | state  |  owner    |        sharer vector        |
-  | ~2 b   |  log2(N)  |            N bits            |
-  +--------+-----------+-----------------------------+
-      |          |                |
-      |          |                +-- bit i = 1 : agent i holds a valid copy
-      |          +------------------- which agent holds the dirty M/O copy
-      +------------------------------ I / S / M as seen at the directory
-
-The N-bit sharer vector is the term that grows with agent count.
-A sparse directory keeps a few owner pointers instead (section 6.2).
-```
+One entry tracks one line. Section 6.2 compares the full sharer vector with a sparse set of pointers.
 
 ### 6.1 Full-map directory sizing
 
@@ -430,20 +421,13 @@ Coherence operates at line granularity, typically 64 bytes, while software objec
 - **True sharing:** two cores access the same bytes and at least one writes. Communication is semantically necessary.
 - **False sharing:** cores write different bytes that occupy the same line. The protocol still transfers exclusive ownership of the entire line, so the line ping-pongs although the variables are logically independent.
 
-```text
-One 64-byte coherence line holding two independent variables:
+| Bytes in one line | Contents | Writer |
+| --- | --- | --- |
+| 0–7 | ctrA | C0 |
+| 8–15 | ctrB | C1 |
+| 16–63 | Other data | — |
 
-  byte 0        8                                   63
-   +-----------+-----------+--------------------------+
-   |   ctrA    |   ctrB    |        other data        |
-   +-----------+-----------+--------------------------+
-    ^ only C0 writes
-                ^ only C1 writes
-
-  C0 store ctrA -> needs M on the WHOLE line -> invalidates C1
-  C1 store ctrB -> needs M on the WHOLE line -> invalidates C0
-  ...ownership ping-pongs even though ctrA and ctrB never overlap.
-```
+C0 requests write ownership for the entire line, invalidating C1’s copy. A store by C1 to ctrB takes the same line back. The counters occupy different bytes but share a coherence unit.
 
 The coherence protocol tracks permission per line, not per variable, so it cannot tell that `ctrA` and `ctrB` are disjoint — it sees two writers contending for one line.
 

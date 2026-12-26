@@ -91,6 +91,7 @@ For each operator, a mapping chooses tiles, loop order, spatial unrolling, buffe
 The same operator-plus-mapping enters whichever engine the chosen family uses, and all four converge on the same metric outputs:
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TB
     OP["operator + chosen mapping"] --> Q{"model fidelity?"}
     Q -->|"count only"| AN["analytical: count MACs, accesses, reuse"]

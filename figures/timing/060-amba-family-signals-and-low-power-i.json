@@ -6,7 +6,7 @@
     },
     {
       "name": "TVALID",
-      "wave": "01..0.1..0"
+      "wave": "01....01.0"
     },
     {
       "name": "TREADY",
@@ -14,7 +14,7 @@
     },
     {
       "name": "TDATA",
-      "wave": "x2.34x5.6x",
+      "wave": "x23..4x56x",
       "data": [
         "D0",
         "D1",
@@ -25,20 +25,25 @@
     },
     {
       "name": "TKEEP",
-      "wave": "x2..7x2.2x",
+      "wave": "x27..7x2.x",
       "data": [
         "FF",
         "F0",
-        "FF",
+        "F0",
         "FF"
       ]
     },
     {
       "name": "TLAST",
-      "wave": "0...10...1"
+      "wave": "0....10.10"
+    },
+    {
+      "name": "transfer",
+      "wave": "010.1.01.0"
     }
   ],
   "head": {
-    "text": "One 3-transfer packet then a 2-transfer packet; TREADY low at cycle 2 stalls without disturbing TVALID or payload"
+    "text": "One 3-transfer packet then a 2-transfer packet; TREADY low at cycle 2 stalls without disturbing TVALID or payload",
+    "tick": 0
   }
 }

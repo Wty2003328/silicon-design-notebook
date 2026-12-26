@@ -95,8 +95,8 @@ from just those three units. Add $P_{clock}\approx35\%$ of core dynamic and per-
 The architectural model is fast enough to sweep hundreds of design points *because* it does not re-derive physics — but that only makes it trustworthy if its inherited per-event energies are anchored to something golden. They are, through a calibration chain in which each level calibrates the one above it:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart LR
     SPICE["SPICE (transistor)<br/>golden, slowest"] --> LIB[".lib cell characterization<br/>per-cell E, leakage @ PVT"]
     LIB --> GLP["Gate-level power<br/>PrimeTime-PX, SDF+SAIF"]
     SPICE --> CACTI["CACTI<br/>arrays fit to SPICE"]
@@ -369,7 +369,7 @@ The five terms of §2 do not act in sequence; they close a loop. Trace the depen
 The full-chip model is therefore four parts wired in a loop:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     GOV["Governor / control loop (§2.4)<br/>DVFS + throttle: pick V,f per domain,<br/>gate idle blocks (RAPL / Boost)"]
     PWR["Power / thermal layer (§2.5)<br/>Tj = Tamb + P·Rθ (+ transient Cθ)<br/>P ≤ TDP/RAPL cap; leakage(T) loop"]
@@ -392,7 +392,8 @@ On real silicon this loop *is* the governor, running in hardware/firmware at mil
 The loop becomes concrete when one unit of application work crosses block boundaries. Suppose a CPU thread prepares an inference descriptor, rings an NPU doorbell, and later consumes the result. The NPU's direct-memory-access engine (DMA) shares the NoC, last-level cache, and DDR channel with unrelated CPU misses. A baseline spreadsheet would add a CPU setup time, an isolated NPU time, and an isolated DMA time. It fails twice: setup can overlap DMA/compute, while DDR contention can stretch both CPU and accelerator service and change their power. The model must instead advance one **causal job graph** against shared resource state.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
     CPU["CPU<br/>build descriptor + doorbell"] --> CMD["command queue<br/>job J42"]
     CMD --> NPU["NPU scheduler<br/>allocate context"]
     NPU --> DMA["DMA bursts<br/>weights / activations"]
@@ -456,7 +457,7 @@ Those two transport styles anchor a **fidelity ladder**, and choosing where to s
 Two tricks buy the LT row its orders of magnitude. **Direct memory interface (DMI):** for a plain RAM region the target hands the initiator a raw pointer plus an access latency, so subsequent fetches and loads bypass the whole transport call chain and hit host memory at native speed. **Temporal decoupling** (the big one): in a discrete-event kernel an initiator that yields to the scheduler after *every* instruction pays the context-switch cost every instruction, and that overhead dwarfs the work — so instead each initiator runs *ahead* of global simulated time by up to a **time quantum** $Q$, executing a whole batch locally and synchronizing with the kernel only when its accumulated local time reaches $Q$. One sync is then amortized over an entire quantum of work.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     CPU["CPU ISS<br/>b_transport + DMI"] -->|"init socket"| BUS
     NPU["NPU model<br/>burst b_transport"] -->|"init socket"| BUS
@@ -644,7 +645,7 @@ The loop of §3 assumes a *running* chip — clocks locked, memory valid, softwa
 **The milestone chain.** Boot is a *dependency graph*, not a linear script; each milestone has an entry condition, an action, success evidence, a watchdog timeout, and a fallback.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     PMIC["PMIC rail ordering<br/>power-good gates next rail"] --> AON["AON supply + clock + reset<br/>ring-osc/crystal, watchdog, fuses"]
     AON --> ROM["boot ROM executes<br/>AON-reachable reset vector"]
@@ -707,8 +708,8 @@ Every mechanism in this page resolves to an *address* presented to the fabric �
 *Worked number — address partition and decode depth.* A 40-bit physical space is $2^{40}=1$ TB. A representative partition: DRAM at 0–512 GB (normal, cacheable, hashed across channels/home nodes, §4.2); a 4 GB MMIO/device window for peripherals and per-block config; a 64 MB AON/boot region (ROM + AON SRAM + fuses, reachable at reset); and chiplet/peer windows for remote memory. Decode is hierarchical: a coarse level selects among ~8–16 top-level regions (a 4-bit compare), a mid level selects the target, a fine level selects rank/bank — ~3 levels, each a small comparator, adding ~1–2 fabric cycles rather than a flat thousand-way match. On the device path the IOMMU adds, on an I/O translation-lookaside-buffer (IOTLB) miss, a page walk of several dependent memory accesses (tens–hundreds of ns) — which is why IOTLB miss queues are a shared bottleneck to partition, not a free lookup.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     CPU["CPU / GPU misses<br/>physical address"] --> DEC["single decode + permission table<br/>one source of truth"]
     DMA["DMA / accelerator / IO<br/>device virtual address"] --> IOM["IOMMU/SMMU<br/>translate + permission check"]
     IOM --> DEC

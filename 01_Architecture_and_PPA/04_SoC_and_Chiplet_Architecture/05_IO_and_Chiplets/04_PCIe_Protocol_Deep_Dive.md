@@ -105,7 +105,7 @@ The trap: a x16 link is **one** link with sixteen lanes, not sixteen links. All 
 ### 2.2 The four component types
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     CPU["CPU cores plus coherent fabric<br/>and memory controllers"]
     RC["Root Complex<br/>bus 0<br/>owns the address map,<br/>generates configuration requests"]
@@ -126,8 +126,8 @@ flowchart TD
     SWD1 ---|"link, bus 3"| EP1
     SWD2 ---|"link, bus 4"| EP2
     RP2 ---|"link, bus 5"| EP3
-    classDef br fill:#eef4ff,stroke:#4472c4
-    classDef ep fill:#fff3e0,stroke:#e08b2a
+    classDef br fill:#eef4ff,stroke:#4472c4,color:#10283d
+    classDef ep fill:#fff3e0,stroke:#e08b2a,color:#10283d
     class RP1,RP2,SWU,SWD1,SWD2 br
     class EP1,EP2,EP3 ep
 ```
@@ -311,25 +311,12 @@ The two chains are independent: a function can have a long capability list and n
 
 A BAR is a read/write register whose **low-order bits are hardwired to zero**, and that single implementation detail is the entire sizing protocol.
 
-```text
-Memory BAR bit layout
+| BAR format | Base field | Other low bits | Bit 0 |
+| --- | --- | --- | --- |
+| Memory | 31–4 | Bit 3 is prefetchable. Bits 2–1 encode type, `00` for 32 bits or `10` for 64 bits. | 0 |
+| I/O | 31–2 | Bit 1 is reserved. | 1 |
 
- 31 ................................. 4   3       2   1     0
- +--------------------------------------+---+-------+-------+
- |        base address bits 31:4        | P | type  |   0   |
- +--------------------------------------+---+-------+-------+
-   writable above log2(size); zero below   |    |        +-- 0 = memory space
-                                           |    +----------- 00 = 32-bit BAR
-                                           |                 10 = 64-bit BAR
-                                           +---------------- 1 = prefetchable
-
- I/O BAR bit layout
-
- 31 ................................ 2   1     0
- +-------------------------------------+---+-----+
- |       base address bits 31:2        | r |  1  |
- +-------------------------------------+---+-----+
-```
+The low address bits implied by resource alignment read as zero. A 64-bit memory BAR also consumes the next register for bits 63–32.
 
 **The sizing algorithm**, which is the same six lines on every operating system ever written:
 
@@ -448,7 +435,7 @@ Then 01:00.0 must enclose the union of 02:00.0's and 02:01.0's windows, and 00:0
 PCIe has exactly three architected layers. The general argument for layering — each layer converting a weak guarantee into a stronger one — is made in §4.1 of the [I/O page](03_High_Speed_IO_and_Peripheral_Protocols.md) and is not repeated. What matters here is the *exact* split, because the boundaries are where design work and debug work both happen.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TD
     APP["Device core or host fabric<br/>addresses, lengths, data"]
     TL["TRANSACTION LAYER<br/>builds the TLP header<br/>allocates a Tag<br/>spends flow control credits<br/>enforces ordering<br/>optionally appends ECRC"]
@@ -460,9 +447,9 @@ flowchart TD
     PL2 --> DL2["DATA LINK LAYER<br/>check LCRC<br/>check Sequence Number<br/>ACK or NAK<br/>strip both, or discard"]
     DL2 --> TL2["TRANSACTION LAYER<br/>decode header, check ECRC<br/>route or claim<br/>return credits by UpdateFC"]
     TL2 --> APP2["Device core or host fabric"]
-    classDef tl fill:#eef4ff,stroke:#4472c4
-    classDef dl fill:#e8f5e9,stroke:#3a8a45
-    classDef pl fill:#fff3e0,stroke:#e08b2a
+    classDef tl fill:#eef4ff,stroke:#4472c4,color:#10283d
+    classDef dl fill:#e8f5e9,stroke:#3a8a45,color:#10283d
+    classDef pl fill:#fff3e0,stroke:#e08b2a,color:#10283d
     class TL,TL2 tl
     class DL,DL2 dl
     class PL,PL2 pl
@@ -493,17 +480,18 @@ An accelerator at 03:00.0 reads 64 bytes of host memory at physical address `0x0
 
 **Step 1 — the transaction layer builds a Memory Read request.** The address is above 4 GB, so a 4 DW header is required. Length is 64 bytes = 16 doublewords. The engine allocates tag `0x2A` from its free-tag pool and records the expected byte count.
 
-```text
-byte:   0    1    2    3    4    5    6    7    8    9    A    B    C    D    E    F
-      0x20 0x00 0x00 0x10 0x04 0x00 0x2A 0xFF 0x00 0x00 0x00 0x01 0x23 0x45 0x67 0x80
-       |    |    |    |    \_______/   |    |    \_______________/ \_________________/
-       |    |    |    |    Requester   |   BE     Address[63:32]     Address[31:2],
-       |    |    |  Length[7:0]        |  last=F                     low 2 bits zero
-       |    |  TD=0 EP=0 Attr=00       Tag  first=F
-       |    |  AT=00 Length[9:8]=00
-       |  TC=0, no IDO, no TH
-     Fmt=001 (4DW, no data), Type=00000 (MRd)  ->  0b001_00000 = 0x20
-```
+| Bytes | Hex | Decode |
+| --- | --- | --- |
+| 0 | `20` | Fmt 001, Type 00000. Four-DW memory read without request data. |
+| 1 | `00` | TC 0, ID ordering and processing hint disabled |
+| 2–3 | `00 10` | No digest or poison. Attr and AT zero. Length 16 DW. |
+| 4–5 | `04 00` | Requester ID 0x0400 |
+| 6 | `2A` | Tag 0x2A |
+| 7 | `FF` | Last and first byte-enable masks both 0xF |
+| 8–B | `00 00 00 01` | Address bits 63–32 |
+| C–F | `23 45 67 80` | Lower address word, low two bits zero |
+
+Byte indices and header bytes are hexadecimal. The 16 DW request covers 64 bytes.
 
 Credits spent: **1 NPH** (non-posted header). Zero NPD, because a read carries no data.
 
@@ -534,15 +522,15 @@ Two lessons. First, **serialization is 0.25% of the latency**; the link's *speed
 
 **Step 5 — the completion.** The root complex has data. Its Read Completion Boundary is 64 bytes and the request was 64 bytes, naturally aligned, so it returns exactly one `CplD`:
 
-```text
-byte:   0    1    2    3    4    5    6    7    8    9    A    B
-      0x4A 0x00 0x00 0x10 0x00 0x00 0x00 0x40 0x04 0x00 0x2A 0x00
-       |              |    \_______/  |    |   \_______/  |    |
-       |            Length=16DW    Status  ByteCount  Requester |
-       |                           =000 SC   = 64        ID    Lower
-     Fmt=010 (3DW, with data), Type=01010 (Cpl)   Tag=0x2A     Address[6:0]
-       = 0b010_01010 = 0x4A                                     = 0x80 & 0x7F = 0
-```
+| Bytes | Hex | Decode |
+| --- | --- | --- |
+| 0 | `4A` | Fmt 010, Type 01010. Three-DW completion with data. |
+| 1–3 | `00 00 10` | Length 16 DW |
+| 4–5 | `00 00` | Completer ID 0x0000 |
+| 6–7 | `00 40` | Successful completion, BCM 0, byte count 64 |
+| 8–9 | `04 00` | Requester ID 0x0400 |
+| A | `2A` | Tag 0x2A |
+| B | `00` | Lower address 0x80 masked to seven bits gives zero |
 
 On the wire: 4 (`STP`) + 12 (header) + 64 (data) + 4 (LCRC) = **84 bytes for 64 bytes of payload**, an efficiency of $64/84 = 76.2\%$. Credits spent by the completer: **1 CPLH + 4 CPLD**, since a data credit is 16 bytes and $64/16 = 4$.
 
@@ -777,10 +765,6 @@ A **Data Link Layer Packet** is 6 bytes — 1 byte of type, 3 bytes of payload, 
 ![One NAK and replay episode. TLPs 52 and 53 arrived intact and were still discarded.](../../../figures/timing/068-pcie-protocol-deep-dive.svg)
 
 One NAK and replay episode. TLPs 52 and 53 arrived intact and were still discarded.
-
-- `e~>b` LCRC fails on seq 51
-- `b~>n` Nak names 50, the last good sequence number
-- `n~>r` replay restarts at 51: go-back-N
 
 The contract of this figure is that **the transaction layer on both ends sees nothing**. The endpoint's DMA engine never learns that TLP 51 was corrupted; the only observable trace is the `Bad TLP` correctable-error counter incrementing in AER and roughly one round trip of added latency.
 
@@ -1049,53 +1033,31 @@ Two chips that have never communicated must agree, using only the wires being ne
 ```mermaid
 stateDiagram-v2
     [*] --> Detect
-    state Detect {
-        [*] --> DetectQuiet
-        DetectQuiet --> DetectActive : 12 ms elapsed or electrical idle exit
-        DetectActive --> DetectQuiet : no receiver on any lane
-    }
-    state Polling {
-        [*] --> PollingActive
-        PollingActive --> PollingConfiguration : 8 TS1 received and 16 TS1 or TS2 sent
-        PollingActive --> PollingCompliance : compliance requested or no TS seen
-        PollingConfiguration --> [*]
-    }
-    state Configuration {
-        [*] --> LinkwidthStart
-        LinkwidthStart --> LinkwidthAccept : link number proposed and echoed
-        LinkwidthAccept --> LanenumWait
-        LanenumWait --> LanenumAccept : lane numbers agreed
-        LanenumAccept --> ConfigComplete
-        ConfigComplete --> ConfigIdle
-    }
-    state Recovery {
-        [*] --> RecoveryRcvrLock
-        RecoveryRcvrLock --> RecoveryEqualization : speed change to 8 GT per s or above
-        RecoveryEqualization --> RecoveryRcvrLock : phases 0 to 3 done
-        RecoveryRcvrLock --> RecoveryRcvrCfg
-        RecoveryRcvrCfg --> RecoverySpeed : both ends agree on a new rate
-        RecoverySpeed --> RecoveryRcvrLock
-        RecoveryRcvrCfg --> RecoveryIdle
-    }
-    Detect --> Polling : receiver termination detected on at least one lane
-    Polling --> Detect : timeout, 24 ms or 48 ms
-    Polling --> Configuration : bit lock and symbol lock at 2.5 GT per s
-    Configuration --> L0 : width, lane order, polarity, deskew all agreed
-    Configuration --> Detect : timeout, 24 ms
-    L0 --> Recovery : speed change, width change, or error threshold exceeded
-    Recovery --> L0 : retrained
-    Recovery --> Configuration : link width must change
-    Recovery --> Detect : training failed
-    L0 --> L0s : transmitter idle, ASPM L0s enabled
-    L0s --> L0 : FTS sequence sent and locked
-    L0 --> L1 : ASPM L1 or D state change
-    L1 --> Recovery : wake
-    L0 --> Loopback : test, margining, compliance
-    L0 --> HotReset : software asserted secondary bus reset
+    Detect: Detect<br/>Quiet → Active<br/>probe termination
+    Detect --> Polling: found
+    Polling: Polling<br/>Active → Config<br/>lock at 2.5 GT/s
+    Polling --> Detect: 24 or 48 ms<br/>timeout
+    Polling --> Compliance: test
+    Polling --> Configuration: TS1 and TS2
+    Configuration: Configuration<br/>width and lane order<br/>deskew → Idle
+    Configuration --> L0: link ready
+    Configuration --> Detect: 24 ms<br/>timeout
+    L0 --> Recovery: rate change<br/>or errors
+    Recovery: Recovery<br/>lock and configure<br/>equalize as needed<br/>change rate or idle
+    Recovery --> L0: trained
+    Recovery --> Configuration: resize
+    Recovery --> Detect: failed
+    L0 --> L0s
+    L0s: L0s<br/>Idle<br/>FTS on exit
+    L0s --> L0
+    L0 --> L1: ASPM<br/>or PM
+    L1 --> Recovery: wake
+    L0 --> Loopback
+    L0 --> HotReset
     HotReset --> Detect
-    L0 --> Disabled : software disabled the link
-    L2 : main power removed, aux power present
-    L1 --> L2 : PM_Enter_L23 handshake
+    L0 --> Disabled
+    L2: L2<br/>main off<br/>aux on
+    L1 --> L2: PM_Enter_L23
 ```
 
 The contract: **the state name is the diagnosis.** Every state's entry condition is a specific physical or protocol fact, so a link parked in a state has failed the specific check that state performs. §9.7 is the lookup table.
@@ -1326,7 +1288,7 @@ The cost the IOMMU imposes is latency and throughput: every request must be tran
 **Address Translation Services** moves a translation cache into the device.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 42, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A["Device DMA engine needs<br/>address X"] --> B{"in the device ATC?"}
     B -->|"hit"| C["issue request with<br/>AT = 10 Translated"]
@@ -1555,38 +1517,20 @@ Two mechanisms let device and platform negotiate rather than guess. **Latency To
 ### 15.1 The one picture
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 45, "htmlLabels": false}}}%%
 flowchart TD
-    subgraph HOST["Host"]
-      DRV["driver thread"]
-      SQ["submission ring<br/>in pinned host DRAM"]
-      CQ["completion ring<br/>in pinned host DRAM"]
-      BUF["data buffers<br/>pinned host DRAM"]
-    end
-    subgraph DEV["Accelerator"]
-      DB["doorbell register<br/>in BAR0"]
-      DMA["DMA engine<br/>with a tag pool"]
-      HBM["on card HBM"]
-      MSIX["MSI-X table<br/>in BAR0"]
-    end
-    DRV -->|"1. plain stores to DRAM"| SQ
-    DRV -->|"2. store fence"| DRV
-    DRV -->|"3. one posted MMIO write"| DB
-    DB --> DMA
-    DMA -->|"4. non-posted MRd, many tags"| SQ
-    SQ -->|"5. CplD with descriptors"| DMA
-    DMA -->|"6. non-posted MRd streams"| BUF
-    BUF -->|"7. CplD with data"| HBM
-    HBM -->|"8. posted MWr results"| BUF
-    DMA -->|"9. posted MWr"| CQ
-    MSIX -->|"10. posted MWr to APIC"| DRV
-    classDef h fill:#eef4ff,stroke:#4472c4
-    classDef d fill:#fff3e0,stroke:#e08b2a
-    class DRV,SQ,CQ,BUF h
-    class DB,DMA,HBM,MSIX d
+    A["1 · Driver writes descriptors<br/>Submission ring in pinned DRAM"] --> B["2 · Order stores before the doorbell"]
+    B --> C["3 · Posted MMIO write<br/>BAR0 doorbell"]
+    C --> D["4 · DMA issues tagged reads<br/>Fetch submission entries"]
+    D --> E["5 · CplD returns descriptors"]
+    E --> F["6 · DMA reads pinned host buffers"]
+    F --> G["7 · Data completions populate HBM"]
+    G --> H["8 · Posted writes return results"]
+    H --> I["9 · Write host completion entry"]
+    I --> J["10 · Send MSI-X memory write<br/>Using the programmed table entry"]
+    J --> K["Host services the completion"]
 ```
 
-The contract of this figure is that **the host touches the device exactly once per batch** — step 3, a single posted MMIO write — and everything else is the device pulling and pushing host DRAM. Trace the cost of the alternatives to see why. If the host wrote the data to the device with MMIO stores, each store would be a posted TLP of at most 64 bytes generated by the CPU's write-combining buffers, and the CPU would be the bottleneck at a few GB/s. If the driver polled a device register to check progress, each poll would be a non-posted read costing 600-1500 ns and consuming a CPU core. Instead the device writes a completion record into *cacheable host DRAM* (step 9) and the driver polls that — a local L1 hit, a few nanoseconds, and the cache-coherence protocol delivers the invalidation for free.
+**Count the host’s device accesses.** In this batch the driver writes descriptors to host memory, orders those stores, then rings the BAR0 doorbell once. The DMA engine fetches descriptors and payload using tagged reads. It returns results and publishes the completion entry before signaling MSI-X. A polling driver could instead check the host completion ring. Polling a device register would generate a PCIe read for every check.
 
 The failure this illustrates: any driver design that reads from the device in its steady-state path is off by two to three orders of magnitude on the polling cost, and this is by far the most common performance defect in first-generation accelerator drivers.
 

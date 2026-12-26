@@ -20,7 +20,8 @@
     {},
     {
       "name": "CK at the DRAM pins",
-      "wave": "p............."
+      "wave": "p.......................................................",
+      "period": 0.25
     },
     {
       "name": "CA at the DRAM pins",
@@ -31,15 +32,16 @@
     },
     {
       "name": "DQS at the pins",
-      "wave": "z.....0nn0z...",
-      "node": "......c......."
+      "wave": "z..........................0p.......lz..................",
+      "node": "............................c...........................",
+      "period": 0.25
     },
     {
-      "name": "DQ at the pins",
+      "name": "DQ beat group",
       "wave": "z......==z....",
       "data": [
-        "b0..b3",
-        "b4..b7"
+        "0–7",
+        "8–15"
       ]
     },
     {},
@@ -52,7 +54,7 @@
       "name": "dfi_rddata",
       "wave": "x........=.x..",
       "data": [
-        "one burst, all beats in parallel"
+        "512 bits"
       ]
     }
   ],
@@ -63,5 +65,9 @@
   ],
   "head": {
     "text": "A read crossing DFI: the controller enables the path, the PHY returns data with a valid strobe"
+  },
+  "config": {
+    "hscale": 4,
+    "stepPx": 46
   }
 }

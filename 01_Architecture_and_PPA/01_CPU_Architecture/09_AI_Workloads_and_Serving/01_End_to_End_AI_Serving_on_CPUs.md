@@ -250,17 +250,18 @@ The stop condition may depend on an end token, length, grammar state, or applica
 When a GPU or NPU executes tensor operators, the CPU remains the control plane and often the data plane at boundaries.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 136, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant N as Network worker
     participant C as CPU scheduler
     participant M as Host memory
     participant A as Accelerator
     N->>C: parsed request
-    C->>M: prepare tokens / metadata
+    C->>M: prepare tokens<br/>/ metadata
     C->>A: enqueue copies and graph work
     M-->>A: DMA input or state
     A-->>C: completion event / logits
-    C->>C: sample and update request set
+    C->>C: sample and update<br/>request set
     C->>A: enqueue next iteration
     C-->>N: token bytes
 ```

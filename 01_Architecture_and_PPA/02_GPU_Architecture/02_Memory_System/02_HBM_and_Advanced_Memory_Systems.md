@@ -42,7 +42,7 @@ flowchart TD
     F -->|"temperature raises refresh and limits rate"| G["thermal sensing + throttling"]
 ```
 
-**Contract.** The nodes are not a feature list — they are a *derivation*, and the information is carried by the **edge labels**, each of which names the specific bottleneck that makes the next mechanism unavoidable. Read the chain as "adding only the left-hand mechanism exposes this problem, which forces the right-hand one." Nothing here is optional or reorderable: each stage is the answer to the failure the previous stage creates.
+**Follow the bottleneck.** Each edge names a problem exposed by the preceding mechanism. Before reading the next box, predict which resource would relieve that pressure and what it would cost.
 
 **Trace it once.** Widen the interface and you have one serial request stream against a row cycle of tens of nanoseconds, so the pins idle — hence many channels and banks. Independent banks let a bad address pattern camp on one of them — hence striped or hashed mapping. Spreading addresses produces commands that are not all legal at the same instant — hence per-bank queues and FR-FCFS. Reordering for legality lets one requestor's stream starve another's — hence drain modes and age or QoS control. Running the stack hard exposes retention and fault behaviour — hence ECC, repair, and scrub. And all of that raises power, which raises temperature, which raises the refresh burden — hence thermal sensing and throttling, which closes the loop by limiting the very rate the width was bought for.
 
@@ -172,26 +172,27 @@ Batching writes reduces bus turnarounds but can create read-tail spikes. Per-req
 Assume an L2 miss reaches a bank whose requested row is not open. One request record must carry at least transaction identity, return destination, requestor/QoS class, physical address, read/write/atomic type, byte mask, age, and error/poison state. The controller then performs this sequence:
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 116, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant L as L2 / NoC
-    participant Q as HBM controller queue
-    participant R as Refresh + thermal control
-    participant B as Selected channel / bank
+    participant Q as HBM controller<br/>queue
+    participant R as Refresh<br/>+ thermal<br/>control
+    participant B as Channel<br/>and bank
     participant E as PHY + ECC path
-    L->>Q: read request {ID, address, class, return route}
-    Q->>Q: decode stack, channel, pseudochannel, bank, row, column
-    R-->>Q: bank availability, refresh deadline, thermal rate limit
+    L->>Q: read request<br/>{ID, address,<br/>class,<br/>return route}
+    Q->>Q: decode stack,<br/>channel,<br/>pseudochannel,<br/>bank, row,<br/>column
+    R-->>Q: bank<br/>availability,<br/>refresh<br/>deadline,<br/>thermal<br/>rate limit
     alt conflicting row is open
         Q->>B: PRECHARGE when tRAS permits
-        B-->>Q: bank becomes precharged after tRP
+        B-->>Q: bank becomes<br/>precharged after tRP
     end
     Q->>B: ACTIVATE requested row
-    Note over Q,B: wait at least tRCD before a column command
-    Q->>B: READ when bank, bus, and QoS rules permit
-    B-->>E: burst after column latency
-    E->>E: check syndrome, correct, retry, or mark poison
+    Note over Q,B: wait at least tRCD<br/>before a column command
+    Q->>B: READ when bank, bus,<br/>and QoS rules permit
+    B-->>E: burst after<br/>column latency
+    E->>E: check syndrome,<br/>correct, retry,<br/>or mark poison
     E-->>L: return data + ID + status
-    L->>L: match outstanding miss and wake dependents
+    L->>L: match<br/>outstanding<br/>miss and wake<br/>dependents
 ```
 
 `PRECHARGE` closes an open row and restores the bitline reference; `ACTIVATE` opens a row into the bank's sense amplifiers; `READ` selects columns from that open row. The timing names are elapsed guards: $t_{RAS}$ protects restore before precharge, $t_{RP}$ covers precharge, and $t_{RCD}$ covers activation-to-column delay. A row hit skips precharge and activation, which is why FR-FCFS values it; a row miss pays them but must still receive bounded service.
@@ -253,22 +254,17 @@ For a tile with computation $O$ operations and external traffic $Q$ bytes, arith
 **Mechanism.** Compression lives in the L2/DRAM controller and operates on a fixed **block** of one or a few cache lines (say $G_b=128$ B). On the write/eviction path a fixed, single-pass lossless codec (base-plus-delta, zero-run, or a small dictionary — *not* entropy coding, which is too slow for the datapath) shrinks the block to a footprint of $c\le G_b$ bytes, quantized up to a transfer granule (a multiple of the 32 B sector of §5.1). The controller writes only those $c$ bytes over the physical-layer interface (PHY) and records a per-line **compression-status tag** — how many sectors the line occupies, or which codec — in a **compression-status buffer (CSB)**: on-die static random-access memory (SRAM) with a DRAM-backed spill. On a read it consults the tag, fetches only the $c$ compressed bytes across the PHY, and decompresses into the full block before returning it. If the codec cannot shrink a block it flags the tag "uncompressed" and stores it raw — the codec never *expands* the payload.
 
 ```mermaid
-flowchart LR
-    subgraph WR["write / eviction path"]
-      direction TB
-      Blk["dirty block<br/>G_b logical bytes"] --> COD["single-pass lossless codec<br/>base-delta / zero-run"]
-      COD --> FP["compressed footprint<br/>c ≤ G_b bytes, sector-quantized"]
-      COD --> TG["compression-status tag"]
-    end
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
+    Blk["Eviction<br/>dirty block<br/>G_b logical bytes"] --> COD["single-pass lossless codec<br/>base-delta / zero-run"]
+    COD --> FP["compressed footprint<br/>c ≤ G_b bytes, sector-quantized"]
+    COD --> TG["compression-status tag"]
     TG --> CSB["compression-status buffer (CSB)<br/>on-die SRAM + DRAM backing"]
     FP --> PHY["HBM PHY<br/>store only c bytes"]
-    subgraph RD["read path"]
-      direction TB
-      Req["read request"] --> Look["consult tag"]
-      Look --> Fetch["HBM PHY: fetch only c bytes"]
-      Fetch --> DEC["decompress → full G_b block"]
-      DEC --> Ret["return to L2 / requestor"]
-    end
+    Req["read request"] --> Look["consult tag"]
+    Look --> Fetch["HBM PHY: fetch only c bytes"]
+    Fetch --> DEC["decompress → full G_b block"]
+    DEC --> Ret["return to L2 / requestor"]
     CSB -.tag.-> Look
     PHY -.stored footprint.-> Fetch
 ```

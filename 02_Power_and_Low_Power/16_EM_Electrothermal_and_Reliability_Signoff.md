@@ -62,27 +62,26 @@ A design is not ready when a worst number improves; it is ready when every requi
 Power analysis owns load construction and validation. Physical design owns the actual connectivity, metal/via geometry and route modifications. Package and board teams supply boundary models, not one unexplained "package derate." Thermal engineers identify boundary conditions and interface uncertainties. Architecture/firmware owns the mission distribution, throttling and legal power-state transitions. DFT owns pattern generation, clocking, and fault observability. Device/foundry reliability owns rule qualification and statistical lifetime assumptions. The signoff lead assembles approval evidence. These responsibilities often overlap by company, but someone must own each artifact.
 
 ```mermaid
-flowchart LR
-    M["Mission profile and legal modes"] --> A["Power and activity by rail, location, time"]
-    G["Layout, netlist, PG extraction, package"] --> V["Solve current and voltage"]
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
+    M["Mission profile and legal modes"] --> A["Activity and power<br/>Rail, location and time"]
+    G["Layout, netlist, package and grid RC"] --> V["Solve rail current and voltage"]
     A --> V
-    V --> H["Map cell and I²R heat"]
-    B["Stack, cooling, initial and boundary T"] --> H
+    V --> H["Cell and I²R heating"]
     H --> T["Solve temperature field"]
-    T -->|"temperature affects R and leakage"| V
-    V --> E["Apply qualified line/via/cell EM rules"]
-    T --> E
-    V --> S["Voltage-aware timing"]
-    T --> S
-    M --> L["Qualified aging and test stress"]
-    T --> L
-    V --> L
+    B["Stack, cooling and boundary conditions"] --> T
+    T -->|"Update resistance and leakage"| V
+    V --> X["Converged electrical and thermal maps"]
+    T --> X
+    X --> E["Line, via and cell EM checks"]
+    X --> L["Aging and test stress"]
+    X --> S["Voltage-aware timing"]
     L --> S
-    E --> D{"All required checks pass?"}
+    E --> D{"All checks pass?"}
     S --> D
     L --> D
-    D -->|"no: fix and re-extract"| G
-    D -->|"pass: freeze manifest and reports"| R["Release evidence"]
+    D -->|"No"| F["Repair layout and repeat extraction"]
+    D -->|"Yes"| R["Freeze reports and release manifest"]
 ```
 
 The feedback from temperature to electrical analysis is physical, not a procedural nicety: hotter cells leak more in many operating regimes; hot metal changes resistance; the changed electrical solution changes both droop and heat.

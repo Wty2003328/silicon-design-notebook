@@ -81,7 +81,7 @@ Two are commonly mistaught. Tap spacing is not style — it bounds the substrate
 One cell ships as five or six files. This is not redundancy — each view is a **lossy projection** built for one consumer's inner loop, and no consumer can use another's.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart": {"nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
 flowchart LR
     CELL["one physical cell<br/>NAND2_X1_RVT"] --> LIB[".lib / .db<br/>timing tables · power<br/>function · pin caps · DRV limits"]
     CELL --> LEF["LEF abstract<br/>outline · pin shapes<br/>blockages · site"]
@@ -271,10 +271,6 @@ There is no measurable instant at which a flip-flop's setup requirement is "met.
 
 Setup characterization: shrink the D-to-clock separation and watch clock-to-Q degrade
 
-- `b->a` wide separation: nominal clk-to-Q
-- `c->a` declared t_su: clk-to-Q up 10 percent
-- `d->a` inside the aperture: no resolution
-
 Each trial is an independent SPICE run at one (clock slew, data slew) pair, differing only in when D changes. The trace that matters is trial 2 → trial 3: moving D twelve picoseconds later — from 36 ps of separation to 24 ps — takes Q from "46 ps after the edge" to "never resolves." The measured sweep:
 
 | D-to-clock separation | clock-to-Q | degradation |
@@ -426,7 +422,7 @@ A library defect has a property no other defect has: **every consumer trusts it 
 Collect these into a gate that runs once per library drop and emits a signed report, cheapest checks rejecting first.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     DROP["library drop<br/>from foundry or vendor"] --> T1["Tier 1 structural:<br/>parse · units and thresholds<br/>cell-list diff across corners<br/>lib vs LEF vs GDS consistency"]
     T1 --> T2["Tier 2 numerical:<br/>monotonicity · sign per table type<br/>default_max_transition vs table edge<br/>arc completeness vs function"]

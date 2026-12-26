@@ -5,7 +5,8 @@
 **Why can changing a clock mux select while either clock is high generate a short pulse?**
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     SRC["source clock"] --> DIV["counter / toggle / fractional divider"]
     DIV --> DUTY["period and duty-cycle formation"]
     A["clock A"] --> GFA["enable held while A is inactive"]
@@ -192,12 +193,7 @@ endmodule
 
 The union that yields the 50% duty, drawn on the two edges (each column is half a source period):
 
-```text
-clk      ‾_‾_‾_‾_‾_‾_‾_
-pos==2   ____‾‾____‾‾__   posedge div-3: high 1 of 3 periods
-neg==2   ___‾‾____‾‾___   negedge copy: identical, shifted T/2
-clk_out  ___‾‾‾___‾‾‾__   OR -> high 1.5, low 1.5  =  50% duty
-```
+![The falling-edge pulse lags the rising-edge pulse by half a cycle. Their OR yields equal high and low durations.](../figures/illustrations/odd-divider.svg)
 
 But read the cost, because it is why the trick is used sparingly:
 
@@ -221,7 +217,8 @@ Non-integer ratios force a deeper compromise. You cannot count a fractional numb
 The accumulator as a datapath: each output period the phase register `acc` adds `frac`; its carry-out picks $N{+}1$ for the *next* period while the low bits carry the remainder forward, so the long-run average lands exactly on $N + \text{frac}/2^{W}$.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     FRAC["frac"] --> ADD["acc + frac"]
     ACC["acc<br/>phase reg"] --> ADD
     ADD -->|"low bits<br/>remainder"| ACC
@@ -313,11 +310,7 @@ Selecting between two clocks looks like a one-line mux. It is the single most da
 
 `clk_out = sel ? clk_b : clk_a` glitches because **`sel` is asynchronous to both clocks** — it comes from control logic in some *third* domain and can change at any instant. Suppose the mux is passing `clk_a` (currently high) and `sel` flips to select `clk_b` (currently low) partway through `clk_a`'s high phase. The output is yanked low the instant `sel` changes, cutting `clk_a`'s high phase short and manufacturing a pulse whose width is "time from `sel` change until now" — **anywhere from 0 to a full half-period:**
 
-```text
-clk_a    ‾‾|__|‾‾|__|‾‾|__
-sel      __________|‾‾‾‾‾‾‾   ← async, flips mid-high-phase
-clk_out  ‾‾|__|‾|________     ← RUNT: high phase chopped to 0…½ period
-```
+![With clock A high and clock B low, changing sel truncates the high pulse at the output.](../figures/illustrations/clock-runt.svg)
 
 That runt (§1) is delivered to the whole domain, and on the next edge of `clk_b` it may stitch onto a partial `clk_b` pulse and double-clock. The mux did nothing *logically* wrong — it faithfully selected — but "faithfully select, instantly" is precisely what a clock net cannot survive. (Logic_Building_Blocks §2.3 shows the same glitch from the mux's side.)
 
@@ -346,14 +339,11 @@ During the dead time the output simply holds low — **no edges, which is always
 **In one line: two clocks, each AND-gated by an enable that is re-timed onto *its own* clock (a 2-flop synchronizer) and cross-coupled so it can arm only while the other branch is fully off; OR the two gated clocks together.** The AND-with-a-clock and the OR are **structural** gated-clock nodes — CTS and STA treat them as clock elements, not ordinary logic. The second synchronizer flop is on `negedge` so each enable changes only while its clock is *low*, which is exactly what stops the AND from chopping a pulse (§6.1).
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     SEL["sel<br/>async"]
-    subgraph GA["branch A on clk_a"]
-        S1A["FF1<br/>posedge"] --> ENA["FF2 negedge<br/>en_a"]
-    end
-    subgraph GB["branch B on clk_b"]
-        S1B["FF1<br/>posedge"] --> ENB["FF2 negedge<br/>en_b"]
-    end
+    S1A["FF1<br/>clk_a rise"] --> ENA["FF2 negedge<br/>en_a"]
+    S1B["FF1<br/>clk_b rise"] --> ENB["FF2 negedge<br/>en_b"]
     SEL --> S1A
     SEL --> S1B
     ENB -->|"~en_b arms A"| S1A
@@ -446,7 +436,8 @@ The naive version, `gated = clk & en`, has the identical §6.1 disease. If `en` 
 **The behavioral model vs the real cell — the distinction to hold.** The RTL below is a *model* of what the ICG does (a negative-level latch feeding an AND), fine for simulation and for *understanding* the enable timing. The *implementation* is an **explicit instantiation of the vendor ICG cell**, never inferred glue — because only the library cell is characterised for the clock-gating check and laid out to balance the clock arc.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     EN["en"] --> LAT["level latch<br/>transparent while clk low"]
     TE["test_en"] --> LAT
     CLK["clk"] --> LAT

@@ -5,7 +5,8 @@
 **What input exposes the full carry path of a four-bit ripple adder?**
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
   ADD["N-bit addition"] --> RIP["ripple carry<br/>O(N) latency"]
   ADD --> CLA["lookahead /<br/>carry select"] --> PRE["parallel-prefix tree<br/>O(log N) latency"]
   MUL["multiplication"] --> PP["partial products<br/>Booth recoding"] --> RED["carry-save reduction<br/>Wallace / Dadda"] --> CPA["final carry-<br/>propagate adder"]
@@ -233,52 +234,9 @@ $$
 
 Intuitively a prefix-sum is a **parallel running total**: instead of sweeping a list left-to-right accumulating as you go, you compute *every* running total at once with a tree of combines — depth $\log_2 n$, not $n$. The carry network is that tree with $\circ$ as the accumulator. For $n=8$ it produces all eight carries $c_1{\dots}c_8$ in three levels, each level combining spans twice as wide as the last:
 
-```mermaid
-flowchart TB
-  A0["0"] --> B0["0"]
-  A1["1"] --> B1["1:0"]
-  A2["2"] --> B2["2:1"]
-  A3["3"] --> B3["3:2"]
-  A4["4"] --> B4["4:3"]
-  A5["5"] --> B5["5:4"]
-  A6["6"] --> B6["6:5"]
-  A7["7"] --> B7["7:6"]
-  A0 --> B1
-  A1 --> B2
-  A2 --> B3
-  A3 --> B4
-  A4 --> B5
-  A5 --> B6
-  A6 --> B7
-  B0 --> C0["0"]
-  B1 --> C1["1:0"]
-  B2 --> C2["2:0"]
-  B3 --> C3["3:0"]
-  B4 --> C4["4:1"]
-  B5 --> C5["5:2"]
-  B6 --> C6["6:3"]
-  B7 --> C7["7:4"]
-  B0 --> C2
-  B1 --> C3
-  B2 --> C4
-  B3 --> C5
-  B4 --> C6
-  B5 --> C7
-  C0 --> D0["c1"]
-  C1 --> D1["c2"]
-  C2 --> D2["c3"]
-  C3 --> D3["c4"]
-  C4 --> D4["c5"]
-  C5 --> D5["c6"]
-  C6 --> D6["c7"]
-  C7 --> D7["c8"]
-  C0 --> D4
-  C1 --> D5
-  C2 --> D6
-  C3 --> D7
-```
+![The eight columns combine spans at distances one, two and four. With carry-in zero the final generate bits give carries c1 through c8.](../figures/illustrations/kogge-stone-8.svg)
 
-Each node is labeled by the bit span it has reduced (`5:2` = the combined $(G,P)$ of bits 5..2); the bottom row's `i:0` spans *are* the carries. This particular shape — every node fan-out 2, exact $\log_2 n$ depth — is **Kogge-Stone**. Read off its cost: the last level's diagonal wires reach from bit $i$ back to $i{-}4$ (in general $i{-}n/2$), a dense mat of long wires. That is the "max wiring" corner §5.1 quantifies; other shapes trade depth or fan-out to thin those wires out.
+Each node is labeled by the bit span it has reduced (`5:2` = the combined $(G,P)$ of bits 5..2); the bottom row's `i:0` spans *are* the carries. This particular shape — maximum fan-out 2, exact $\log_2 n$ depth — is **Kogge-Stone**. Read off its cost: the last level's diagonal wires reach from bit $i$ back to $i{-}4$ (in general $i{-}n/2$), a dense mat of long wires. That is the "max wiring" corner §5.1 quantifies; other shapes trade depth or fan-out to thin those wires out.
 
 ### 5.1 The prefix family is one trade-off surface
 
@@ -338,6 +296,7 @@ The carry wire moves **diagonally to the next column at the next reduction level
 The accountant's trick makes it concrete: rather than tallying each number into a single total as it arrives (a carry-propagate every time), keep the partial result as **two piles** — a sum pile and a carry pile — and fold in new operands with carry-free CSAs. Stacking CSAs funnels any number of operands down to those two piles in logarithmic depth; only then does one real adder tally them:
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
   PP0 --> A["3:2 CSA"]
   PP1 --> A

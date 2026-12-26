@@ -5,7 +5,8 @@
 Use this index to find a reference. The learning path selects a smaller sequence from 169 chapters across nine areas. Architecture has four specialist books. Power and cross-cutting engineering apply throughout the design flow.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     F["fundamentals<br/>devices + logic + arithmetic"] --> A["architecture + PPA<br/>CPU / GPU / NPU / SoC"]
     A --> LP["power architecture<br/>domains + intent"]
     A --> RTL["RTL + verification"]

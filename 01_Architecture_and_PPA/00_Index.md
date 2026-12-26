@@ -20,7 +20,8 @@ A topic lives with the architecture whose design decisions give it meaning:
 - AI-stack implementation blueprints live **inside each architecture's AI subdomain**. They reconstruct framework/compiler/runtime, serving state, distributed execution, validation, observability, deployment, and operations with architecture-specific contracts.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     Need["workload + product goal"] --> CM["CPU methods"] --> CPU["CPU architecture"]
     Need --> GM["GPU methods"] --> GPU["GPU architecture"]
     Need --> NM["NPU methods"] --> NPU["NPU architecture"]
@@ -35,6 +36,7 @@ flowchart LR
 The books are not four unrelated feature catalogs. They make different trade-offs in response to the same physical fact: computation, storage, and communication have unequal latency, bandwidth, energy, and regularity.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     W["workload exposes latency,<br/>bandwidth, locality,<br/>and parallelism"] -->|"motivates"| CPU["CPU response<br/>predict and dynamically schedule<br/>a small number of<br/>general instruction streams"]
     W -->|"motivates"| GPU["GPU response<br/>replicate thread state and switch<br/>among many SIMT warps<br/>to hide latency"]

@@ -2,14 +2,17 @@
 \usepackage{circuitikz}
 \begin{document}
 \begin{circuitikz}[scale=0.8, american]
-  \draw (0,-4) node[ground]{} to[battery1,invert, l=$V_{nom}$] (0,0);
+  \draw (0,-5.8) node[ground]{} to[battery1,invert, l=$V_{nom}$] (0,0);
   \draw (0,0) to[L=$L_{brd}$] (3.5,0);
   \draw (3.5,0) to[L=$L_{pkg}$] (7.5,0);
   \draw (7.5,0) to[R=$R_{grid}$] (11,0);
-  \draw (3.5,0) to[C=$C_{brd}$] (3.5,-1.6) to[R=$R_{b}$] (3.5,-2.8) to[L=$L_{b}$] (3.5,-4) node[ground]{};
-  \draw (7.5,0) to[C=$C_{pkg}$] (7.5,-1.6) to[R=$R_{p}$] (7.5,-2.8) to[L=$L_{p}$] (7.5,-4) node[ground]{};
-  \draw (11,0) to[C=$C_{die}$] (11,-1.8) to[R=$R_{d}$] (11,-4) node[ground]{};
+  \draw (3.5,0) to[C=$C_{brd}$] (3.5,-1.7) to[R=$R_{b}$] (3.5,-3.7) to[L=$L_{b}$] (3.5,-5.8) node[ground]{};
+  \draw (7.5,0) to[C=$C_{pkg}$] (7.5,-1.7) to[R=$R_{p}$] (7.5,-3.7) to[L=$L_{p}$] (7.5,-5.8) node[ground]{};
+  \draw (11,0) to[C=$C_{die}$] (11,-2.3) to[R=$R_{d}$] (11,-5.8) node[ground]{};
   \draw (11,0) -- (13,0);
-  \draw (13,0) to[I=$i(t)$] (13,-4) node[ground]{};
+  \draw (13,0) to[I=$i(t)$] (13,-5.8) node[ground]{};
+  \node[circ] at (3.5,0) {};
+  \node[circ] at (7.5,0) {};
+  \node[circ] at (11,0) {};
 \end{circuitikz}
 \end{document}

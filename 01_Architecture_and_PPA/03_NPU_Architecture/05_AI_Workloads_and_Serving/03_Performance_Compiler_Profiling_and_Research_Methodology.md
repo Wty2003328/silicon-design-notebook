@@ -121,17 +121,9 @@ Quoting 25% from row occupancy alone misses fill/drain. Batching four independen
 
 **Start with a single roof.** A roofline plot answers one question for a kernel: *is it limited by doing arithmetic or by moving bytes?* Plot attainable performance $P$ (ops/s) against **operational intensity** $I$ (useful ops per delivered byte). Two ceilings bound every kernel: a flat **compute roof** at peak throughput $P_{peak}$ (you cannot out-run the ALUs), and a slanted **memory roof** $P\le I\cdot BW$ (you cannot compute on bytes faster than they arrive). They meet at the **ridge point** $I_{ridge}=P_{peak}/BW$. Left of the ridge a kernel is memory-bound (raise reuse or bandwidth); right of it, compute-bound (add ALUs or drop precision).
 
-```text
- attainable P (log)
-   |                _______________  P_peak  (compute roof)
-   |               /
-   |              /  ridge  I = P_peak / BW
-   |             /
-   |            /   (memory roof, slope = BW)
-   |           /
-   +----------+---------------------> operational intensity I (log)
-      memory-bound  |  compute-bound
-```
+![Decode · 2 TOPS. The memory and compute ceilings meet at 200 operations per byte.](../../../figures/illustrations/tile-roofline.svg)
+
+The sloping limit is intensity × bandwidth. The flat limit is 200 TOPS.
 
 **Worked single-level example.** Let $P_{peak}=200$ TOPS $=2\times10^{14}$ ops/s and delivered HBM bandwidth $BW=1$ TB/s $=10^{12}$ B/s, so $I_{ridge}=2\times10^{14}/10^{12}=200$ ops/byte. Now place single-token INT8 decode through a $d\times d$ weight matrix on this roofline. Every weight (1 byte) feeds exactly one MAC (2 ops), so intensity is $\approx 2$ ops/byte *independent of $d$* — far left of the ridge. Attainable performance is $\min(P_{peak},\,I\cdot BW)=\min(200,\,2)=2$ TOPS, only **1% of peak**, and runtime is set purely by streaming the weights ($d=4096\Rightarrow 16.8$ MB at $1$ TB/s $=16.8\,\mu s$). Reuse is the cure: batching $B$ tokens through the same resident weights lifts weight-side intensity to $\approx 2B$, crossing the ridge near $B\approx100$ — only past that point can the kernel approach the compute roof. This is exactly why §1 aggregates prefill (high reuse, compute regime) and decode (low reuse, memory regime) as separate rooflines.
 

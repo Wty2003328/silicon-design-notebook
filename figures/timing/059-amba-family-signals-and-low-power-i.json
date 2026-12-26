@@ -67,6 +67,7 @@
     "text": "AtomicLoad ADD: one write-channel request produces BOTH an R response and a B response, sharing one ID"
   },
   "config": {
-    "hscale": 2
+    "hscale": 2,
+    "stepPx": 58
   }
 }

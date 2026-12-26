@@ -25,7 +25,7 @@ $$
 where the terms include gateway/tokenization work, scheduler waiting, input preparation, prompt processing, per-token autoregressive decoding, sampling, and first/subsequent response transport. A real implementation may overlap CPU preparation, device execution, collectives, and output emission. Its general latency is therefore the longest weighted path in the measured dependency directed acyclic graph (DAG), not the sum of every profiler duration. The first responsibility of an experiment is to name the timestamp and dependency at every boundary.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     Store["Object store / NVMe<br/>checkpoint shards"]
     Host["CPU host + DDR<br/>load, validate, tokenize"]
@@ -274,20 +274,14 @@ Intuitively the package is a team of specialists passing a single baton. Each en
 Placement matters because no single engine is best at every operator. Tokenization, sampling, stop-rule checks, and scheduler control are branch-heavy and latency-bound, which suits the CPU. Dense low-precision matrix multiplies such as vision or audio encode map onto an NPU's systolic arrays. Large, dynamically shaped attention and flexible custom kernels favor the GPU. Pinning every stage to one engine idles the others and serializes work that could pipeline; but moving a tensor to the "better" engine spends D2D bandwidth and latency. Placement is therefore an optimization against movement cost, not a free upgrade.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 60, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
+flowchart TD
     Req["Request in"]
-    subgraph CPUC["CPU chiplet"]
-      Tok["Tokenize + admit<br/>build batch"]
-      Smp["Sample + detokenize<br/>stop rules"]
-    end
-    subgraph NPUC["NPU chiplet"]
-      Enc["Vision / audio encode<br/>dense low-precision"]
-    end
-    subgraph GPUC["GPU chiplet"]
-      PF["Prefill<br/>matrix-matrix"]
-      DC["Decode step<br/>matrix-vector + KV"]
-    end
+    Tok["CPU<br/>Tokenize + admit<br/>build batch"]
+    Smp["CPU<br/>Sample + detokenize<br/>stop rules"]
+    Enc["NPU<br/>Vision / audio encode<br/>dense low-precision"]
+    PF["GPU<br/>Prefill<br/>matrix-matrix"]
+    DC["GPU<br/>Decode step<br/>matrix-vector + KV"]
     SM["Shared memory pool<br/>activations + KV + logits"]
     Out["Stream out"]
     Req --> Tok

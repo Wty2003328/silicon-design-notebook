@@ -75,7 +75,7 @@ is dominated by the base-layer term, so any design practice that *moves a fix fr
 When parts arrive, bring-up walks a fixed sequence. The order is not arbitrary: each step is a **precondition for observing the next**, so the flow is forced by an observability dependency chain — you cannot debug function before clocks run, cannot read internal state without scan access, cannot run a workload before the chip boots.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     P["Parts arrive<br/>(packaged)"]:::a --> POW["Power-on<br/>(currents sane? shorts?)"]:::b
     POW --> CLK["Clocks / PLL lock<br/>resets release"]:::b

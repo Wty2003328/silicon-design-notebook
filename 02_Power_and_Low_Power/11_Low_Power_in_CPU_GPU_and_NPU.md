@@ -5,7 +5,7 @@
 **Why might the same gating threshold fail on a CPU and an NPU?**
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     W["what the machine is for"]:::q
     C["CPU<br/>irregular control,<br/>latency-critical,<br/>speculation"]:::cpu
@@ -188,7 +188,7 @@ The last row generalizes into the GPU's most characteristic power idea: **the ex
 ### 4.4 The gating hierarchy of a shader core
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 40, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     CHIP["chip / cluster level<br/>power-gate whole cores when the<br/>workload does not fill the GPU;<br/>gate unused fixed-function blocks"]:::l1
     CORE["shader core level<br/>clock-gate the core when it has<br/>no resident warps; gate the tensor<br/>unit in a memory-bound phase"]:::l2

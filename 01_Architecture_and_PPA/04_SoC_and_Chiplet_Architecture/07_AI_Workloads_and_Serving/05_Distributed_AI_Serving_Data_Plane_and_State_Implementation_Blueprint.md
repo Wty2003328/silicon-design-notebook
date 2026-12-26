@@ -11,7 +11,8 @@ This chapter reconstructs the request and state data plane across heterogeneous 
 ## 1. End-to-end component and request schema
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     CLI["client"] --> GW["gateway + auth + limits"]
     GW --> ROUTE["model/phase/locality router"]
     ROUTE --> PRE["preprocess / prefill worker group"]

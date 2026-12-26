@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 345" width="780" height="345" font-family="Arial, sans-serif" font-size="17">
+<title>Kernel · 30 TOPS. The memory and compute ceilings meet at 40 operations per byte.</title>
+<rect width="780" height="345" fill="white"/>
+<text x="26" y="30" text-anchor="start" font-size="18" font-weight="700" fill="#132e44">Performance · TOPS</text>
+<text x="748" y="30" text-anchor="end" font-size="16" font-weight="400" fill="#435e72">Logarithmic axes</text>
+<line x1="94" y1="51" x2="94" y2="257" stroke="#435e72" stroke-width="2" stroke-dasharray="none" />
+<line x1="94" y1="257" x2="748" y2="257" stroke="#435e72" stroke-width="2" stroke-dasharray="none" />
+<line x1="94" y1="257" x2="94" y2="264" stroke="#435e72" stroke-width="2" stroke-dasharray="none" />
+<text x="94" y="284" text-anchor="middle" font-size="17" font-weight="700" fill="#132e44">2</text>
+<line x1="294.42" y1="257" x2="294.42" y2="264" stroke="#435e72" stroke-width="2" stroke-dasharray="none" />
+<text x="294.42" y="284" text-anchor="middle" font-size="17" font-weight="700" fill="#132e44">10</text>
+<line x1="467.052" y1="257" x2="467.052" y2="264" stroke="#435e72" stroke-width="2" stroke-dasharray="none" />
+<text x="467.052" y="284" text-anchor="middle" font-size="17" font-weight="700" fill="#132e44">40</text>
+<line x1="726" y1="257" x2="726" y2="264" stroke="#435e72" stroke-width="2" stroke-dasharray="none" />
+<text x="726" y="284" text-anchor="middle" font-size="17" font-weight="700" fill="#132e44">320</text>
+<text x="82" y="90" text-anchor="end" font-size="16" font-weight="700" fill="#132e44">120</text>
+<line x1="94" y1="84" x2="467.052" y2="84" stroke="#d4e0e6" stroke-width="1.5" stroke-dasharray="5 4" />
+<text x="82" y="170.057" text-anchor="end" font-size="16" font-weight="700" fill="#132e44">30</text>
+<line x1="94" y1="164.057" x2="294.42" y2="164.057" stroke="#d4e0e6" stroke-width="1.5" stroke-dasharray="5 4" />
+<text x="82" y="263" text-anchor="end" font-size="16" font-weight="700" fill="#132e44">6</text>
+<line x1="94" y1="257" x2="94" y2="257" stroke="#d4e0e6" stroke-width="1.5" stroke-dasharray="5 4" />
+<line x1="467.052" y1="84" x2="467.052" y2="257" stroke="#435e72" stroke-width="1.6" stroke-dasharray="6 5" />
+<line x1="94" y1="257" x2="467.052" y2="84" stroke="#007468" stroke-width="4" stroke-dasharray="none" />
+<line x1="467.052" y1="84" x2="726" y2="84" stroke="#255f9e" stroke-width="4" stroke-dasharray="none" />
+<circle cx="467.0518137532779" cy="84" r="6" fill="#132e44" stroke="white" stroke-width="2"/>
+<text x="467.052" y="66" text-anchor="middle" font-size="17" font-weight="700" fill="#132e44">Ridge</text>
+<circle cx="294.4196895887965" cy="164.05686175327668" r="7" fill="#ae430f" stroke="white" stroke-width="2"/>
+<line x1="294.42" y1="172.057" x2="294.42" y2="257" stroke="#ae430f" stroke-width="1.5" stroke-dasharray="4 4" />
+<text x="312.42" y="173.057" text-anchor="start" font-size="17" font-weight="700" fill="#ae430f">Kernel · 30 TOPS</text>
+<text x="280.526" y="108" text-anchor="middle" font-size="17" font-weight="700" fill="#007468">Memory bound</text>
+<text x="596.526" y="114" text-anchor="middle" font-size="17" font-weight="700" fill="#255f9e">Compute bound</text>
+<text x="415" y="324" text-anchor="middle" font-size="17" font-weight="700" fill="#132e44">Intensity · operations/byte</text>
+</svg>

@@ -49,7 +49,7 @@
       "data": [
         "idle",
         "load 4 ms",
-        "expire"
+        "0"
       ]
     }
   ],

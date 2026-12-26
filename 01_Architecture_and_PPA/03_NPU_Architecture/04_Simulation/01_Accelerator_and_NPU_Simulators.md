@@ -317,6 +317,7 @@ The load-bearing point: **the dataflow changes cycles only modestly (via utiliza
 **The loop as a picture.** The paragraph above *is* a feedback loop, and seeing it whole makes the rest of §4 legible: the *problem* (a layer's loop nest) and the *architecture template* fix the mapspace; a search samples one mapping; an analytical model turns it into access counts and idealized cycles; Accelergy prices those counts against its reference table; the objective keeps the best survivor and asks the search for the next. The division of labor is the load-bearing part — **Timeloop owns the activity (which accesses happen); Accelergy owns the physics (what each costs)** — and every later box in §4 just quantifies one node of this diagram.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     P["Problem<br/>layer loop nest + shapes"] --> MS["Mapspace<br/>legal tile + order + spatial"]
     H["Arch template<br/>capacity + fanout + bandwidth"] --> MS
@@ -422,25 +423,21 @@ NeuSim is **analytical and operator-level, not RTL, transaction-level, or cycle-
 ### 7.1 The complete modeled machine
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 34, "rankSpacing": 44, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TD
     CFG["model + chip + system JSON"] --> GEN["model-specific graph generator"]
     HLO["standalone HLO text parser"] -. "not wired into the main run path" .-> IR
     GEN --> IR["ordered Operator IR<br/>shape, dtype, axes, count, TP/PP/DP/EP"]
-
-    subgraph CHIP["one analytical NPU chip"]
-        HBM["HBM<br/>capacity, bandwidth, fixed latency"]
-        DMA["DMA effect<br/>bytes moved + assumed overlap"]
-        VM["Vmem / SRAM<br/>capacity, ports, analytical bandwidth"]
-        SA["N systolic arrays<br/>D by D PEs"]
-        VU["N vector units<br/>8 by 128 SIMD lanes"]
-        ICI["ICI / DCN / PCIe fields<br/>bandwidth + latency"]
-        HBM --> DMA --> VM
-        VM --> SA
-        VM --> VU
-        ICI <--> VM
-    end
-
+    HBM["HBM<br/>capacity, bandwidth, fixed latency"]
+    DMA["DMA effect<br/>bytes moved + assumed overlap"]
+    VM["Vmem / SRAM<br/>capacity, ports, analytical bandwidth"]
+    SA["N systolic arrays<br/>D by D PEs"]
+    VU["N vector units<br/>8 by 128 SIMD lanes"]
+    ICI["ICI / DCN / PCIe fields<br/>bandwidth + latency"]
+    HBM --> DMA --> VM
+    VM --> SA
+    VM --> VU
+    ICI <--> VM
     IR --> TILE["axis decode + tile search"]
     TILE --> SA
     TILE --> VU

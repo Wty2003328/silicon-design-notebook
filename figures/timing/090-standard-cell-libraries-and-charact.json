@@ -8,25 +8,40 @@
     {
       "name": "D trial 1",
       "wave": "x.3.........",
-      "node": "..b"
+      "node": "..b",
+      "data": [
+        "stable"
+      ]
     },
     {
       "name": "Q trial 1",
-      "wave": "x.......3..."
+      "wave": "x.......3...",
+      "data": [
+        "stable"
+      ]
     },
     {
       "name": "D trial 2",
-      "wave": "x....4......",
-      "node": ".....c"
+      "wave": "x...4.......",
+      "node": "....c.......",
+      "data": [
+        "stable"
+      ]
     },
     {
       "name": "Q trial 2",
-      "wave": "x........4.."
+      "wave": "x........4..",
+      "data": [
+        "stable"
+      ]
     },
     {
       "name": "D trial 3",
-      "wave": "x.....5.....",
-      "node": "......d"
+      "wave": "x....5......",
+      "node": ".....d......",
+      "data": [
+        "stable"
+      ]
     },
     {
       "name": "Q trial 3",
@@ -34,11 +49,11 @@
     }
   ],
   "edge": [
-    "b->a wide separation: nominal clk-to-Q",
-    "c->a declared t_su: clk-to-Q up 10 percent",
-    "d->a inside the aperture: no resolution"
+    "b->a 200 ps separation, nominal clock-to-Q",
+    "c->a 36 ps separation, clock-to-Q up 10%",
+    "d->a 24 ps separation, no resolution in the test window"
   ],
   "head": {
-    "text": "Setup characterization: shrink the D-to-clock separation and watch clock-to-Q degrade"
+    "text": "Setup characterization: shrink the D-to-clock separation and watch clock-to-Q degrade (timing is schematic)"
   }
 }

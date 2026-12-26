@@ -15,19 +15,16 @@ Read [AI Workload and Graph Mapping](01_AI_Workload_and_Graph_Mapping_to_NPUs.md
 The three nouns in this chapter's title are three *times*: the compiler runs offline, emits one frozen executable, and the runtime consumes it online. The diagram groups the stack by that boundary.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     FW["framework model + parameters"] --> IMP
-    subgraph CT["compile time (offline)"]
-        IMP["importer + semantic validator"] --> IR["typed tensor/graph IR"]
-        IR --> PART["capability partition + fallback"]
-        PART --> OPT["precision / fusion / layout / tile / schedule"]
-        OPT --> MEM["buffer lifetime + DMA/event plan"]
-    end
+    IMP["Compile time<br/>importer + semantic validator"] --> IR["typed tensor/graph IR"]
+    IR --> PART["capability partition + fallback"]
+    PART --> OPT["precision / fusion / layout / tile / schedule"]
+    OPT --> MEM["buffer lifetime + DMA/event plan"]
     MEM --> EXE["versioned NPU executable (frozen artifact)"]
-    subgraph RUN["run time (online)"]
-        RT["runtime: contexts / queues / memory / events"] --> NPU["firmware + device commands"]
-        HOST["CPU/GPU fallback runtime"]
-    end
+    RT["Run time<br/>runtime: contexts / queues / memory / events"] --> NPU["firmware + device commands"]
+    HOST["CPU/GPU fallback runtime"]
     EXE --> RT
     PART --> HOST
 ```
@@ -157,7 +154,8 @@ The compiler's candidate object must be reproducible: tile sizes; loop/order; ar
 Assume two scratchpad input buffers `A0/A1`, two packed-weight buffers `B0/B1`, accumulator `ACC`, vector temporary `V`, and residual tile `R`. The executable encodes dependencies such as:
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
     DX0["DMA X tile -> A0"] --> E0["event a0_ready"]
     DW0["DMA W tile -> B0"] --> E1["event b0_ready"]
     E0 --> MM0["matrix accumulate k0"]
@@ -186,25 +184,26 @@ At load time the runtime verifies target/firmware versions, signature/integrity,
 Invocation `I52` follows a precise path:
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 116, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant H as Host runtime
-    participant Q as Submission queue
-    participant F as Firmware scheduler
+    participant Q as Submission<br/>queue
+    participant F as Firmware<br/>scheduler
     participant D as DMA / IOMMU
     participant E as NPU engines
-    H->>H: choose profile, validate X/Y bindings + generations
-    H->>H: reserve workspace and invocation epoch
-    H->>Q: write descriptor I52 and command-list pointer
-    H->>Q: release-store producer index / ring doorbell
-    Q->>F: consume descriptor after visibility check
-    F->>D: issue first tile DMAs
-    D-->>F: completion events or translation fault
-    F->>E: issue ready matrix/vector commands
+    H->>H: choose profile,<br/>validate<br/>X/Y bindings<br/>+ generations
+    H->>H: reserve<br/>workspace and<br/>invocation epoch
+    H->>Q: write descriptor<br/>I52 and<br/>command-list<br/>pointer
+    H->>Q: release-store<br/>producer index<br/>/ ring doorbell
+    Q->>F: consume<br/>descriptor after<br/>visibility check
+    F->>D: issue first<br/>tile DMAs
+    D-->>F: completion<br/>events or<br/>translation<br/>fault
+    F->>E: issue ready<br/>matrix/vector commands
     E-->>F: command completion + counters
-    F->>D: write output tiles
-    D-->>F: output-visible completion
-    F->>Q: terminal record(I52, epoch, status)
-    Q-->>H: interrupt/poll, acquire completion, publish Y
+    F->>D: write<br/>output tiles
+    D-->>F: output-visible<br/>completion
+    F->>Q: terminal<br/>record(I52,<br/>epoch, status)
+    Q-->>H: interrupt/poll,<br/>acquire<br/>completion,<br/>publish Y
 ```
 
 The release/acquire operations in this trace are memory-ordering operations: the producer publishes a fully initialized descriptor before advancing the queue index, and the host reads a terminal record only after firmware makes output and status visible. A doorbell alone does not make stale cache lines coherent.

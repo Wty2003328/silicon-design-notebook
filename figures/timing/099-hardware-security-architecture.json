@@ -51,5 +51,8 @@
   ],
   "head": {
     "text": "identical address, two AxPROT values: the filter is the entire difference"
+  },
+  "config": {
+    "stepPx": 56
   }
 }

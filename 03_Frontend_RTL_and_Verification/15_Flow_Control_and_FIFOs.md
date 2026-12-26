@@ -229,8 +229,8 @@ The structure is a memory array plus two pointers. The write side stores `wr_dat
 To distinguish full from empty (which both make the low address bits equal) each pointer carries **one extra MSB, a wrap bit**: pointer width is $\lceil\log_2 \text{DEPTH}\rceil + 1$. Equal pointers *including* the wrap bit means empty; equal low bits but *opposite* wrap bit means full. Occupancy is the pointer difference, $\text{count}=\text{wr\_ptr}-\text{rd\_ptr}$, which also drives the **almost-full / almost-empty** threshold flags that let control logic react a few entries early (deassert an upstream request before the FIFO truly fills, prefetch before it truly drains). `DEPTH` is a power of two so the pointers wrap naturally.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
+flowchart TD
     subgraph WR["Write side (clk)"]
         WEN["wr_en and not full"] --> WP["wr_ptr = wrap bit plus addr"]
         WP --> WA["addr = wr_ptr low bits"]
@@ -459,20 +459,20 @@ endmodule
 The composition rule is local and identical at every stage: a stage may advance its output only on a `m_valid & m_ready` beat; when its downstream deasserts `ready`, the stage's output register holds, its skid slot catches the word its *own* upstream was mid-delivering, and only then does it deassert `ready` to that upstream. So a stall at the tail does not teleport to the head — it *propagates*, one stage per cycle, each stage buying one more cycle of slack from its skid slot. When the stall clears, `ready` re-asserts and the bubble drains back out the same way.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 136, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
-    autonumber
     participant S0 as Stage 0 (head)
     participant S1 as Stage 1
     participant S2 as Stage 2 (tail)
     participant DN as Downstream
     Note over S0,DN: cycle t: downstream stalls
     DN-->>S2: ready=0
-    Note over S2: S2 output holds, skid catches S1 word
+    Note over S2: S2 output holds,<br/>skid catches S1 word
     S2-->>S1: ready=0 (cycle t+1)
-    Note over S1: S1 output holds, skid catches S0 word
+    Note over S1: S1 output holds,<br/>skid catches S0 word
     S1-->>S0: ready=0 (cycle t+2)
-    S0-->>S0: in_ready=0, producer told to wait (cycle t+3)
-    Note over S0,DN: stall has rippled head-ward, 1 stage/cycle, no drops
+    S0-->>S0: in_ready=0<br/>at t+3
+    Note over S0,DN: stall has rippled head-ward,<br/>1 stage/cycle, no drops
 ```
 
 ```systemverilog

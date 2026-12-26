@@ -88,14 +88,14 @@ The generation tag prevents an old result from clearing a new warp that reused t
 ```mermaid
 stateDiagram-v2
     [*] --> Free
-    Free --> Pending: issue reserves destination and records producer tag
-    Pending --> Partial: one of several fragments returns
-    Partial --> Partial: another matching fragment returns
+    Free --> Pending: reserve destination<br/>and record producer tag
+    Pending --> Partial: first fragment
+    Partial --> Partial: next fragment
     Pending --> Ready: single-result producer completes
-    Partial --> Ready: final required fragment returns
-    Ready --> Free: wake dependent instruction / retire bookkeeping
-    Pending --> Canceled: fault, kill, or context teardown
-    Partial --> Canceled: fault, kill, or context teardown
+    Partial --> Ready: last fragment
+    Ready --> Free: wake consumer<br/>and retire tag
+    Pending --> Canceled: fault or kill
+    Partial --> Canceled: fault or kill
     Canceled --> Free: matching late responses drained or discarded
 ```
 
@@ -114,7 +114,8 @@ For 2,048 threads at 64 registers/thread, this is 512 KiB before error protectio
 GPU RFs therefore use many banks and time/space multiplexing. Register mapping spreads lane/register combinations across banks. If several requests target the same bank in the same service slot, some must wait unless the hardware can broadcast one shared value.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     I["issued warp instruction<br/>src A, src B, src C"] --> EXP["expand logical sources into<br/>bank-service requests"]
     EXP --> MAP["bank mapping<br/>function(register, lane segment)"]
     MAP --> B0["bank 0"]
@@ -154,6 +155,7 @@ They also let bank arbitration interleave operands from several instructions. Wh
 Structurally the collectors are an *array* of units that share the banks through one arbiter, so the datapath is a loop: request the banks, catch returning values into operand slots, and dispatch a unit only once it is full.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     ISS["scheduler issue<br/>allocate a collector unit"] --> CUA
     subgraph CUA["operand collector units"]
@@ -201,24 +203,25 @@ using Little's law, then add headroom for bank-conflict bursts.
 The control protocol can be reconstructed cycle by cycle:
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 116, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant S as Scheduler
-    participant C as Free collector entry
-    participant A as Per-bank arbiters
+    participant C as Free collector<br/>entry
+    participant A as Per-bank<br/>arbiters
     participant R as RF banks
-    participant X as Execution pipeline
-    S->>C: allocate {warp, op, mask, sources, destination}
-    C->>A: present pending source-segment requests
-    A->>R: grant at most each bank's port capacity
+    participant X as Execution<br/>pipeline
+    S->>C: allocate {warp,<br/>op, mask,<br/>sources,<br/>destination}
+    C->>A: present pending<br/>source-segment<br/>requests
+    A->>R: grant at most<br/>each bank's<br/>port capacity
     R-->>C: return tagged operand segments
-    Note over C: set valid bits, keep ungranted requests pending
+    Note over C: set valid bits,<br/>keep ungranted<br/>requests pending
     loop until every required segment is valid
-        C->>A: retry only pending requests
+        C->>A: retry only<br/>pending requests
         R-->>C: capture additional segments
     end
     C->>X: dispatch assembled operands + control
     X-->>C: accept
-    Note over C: entry becomes free only after acceptance
+    Note over C: entry becomes<br/>free only after<br/>acceptance
 ```
 
 Backpressure must be lossless at both boundaries. If no collector is free, the scheduler must not advance the warp PC or reserve a destination as though issue succeeded. If the target pipeline refuses a fully collected instruction, the collector must retain its operands and identity; rereading the RF wastes energy and can be wrong if the architectural source is overwritten after the original read under a different execution model.
@@ -320,6 +323,7 @@ Replay may occur for a cache miss, translation miss, structural conflict, or fai
 This is a distributed transaction: scheduler, coalescer, cache, translation unit, and writeback path all hold pieces of its state. Transaction identity is as important in a GPU as in a CPU MSHR.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     L["warp load issues<br/>reserve destination"] --> C["coalescer creates sector requests<br/>pending mask = all sectors"]
     C --> T["translation + cache lookup"]
@@ -441,6 +445,7 @@ At $k=p$ every $G_p(i)=\{0,\dots,W-1\}$, so **every** lane holds the full reduct
 A block of $T_b$ threads is $T_b/W$ warps. A whole-block reduction composes the warp primitive with a single shared-memory hop:
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     subgraph WR["per-warp all-reduce (registers only, depth log2 W)"]
       W0["warp 0 -> partial"]

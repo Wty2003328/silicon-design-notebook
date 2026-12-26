@@ -109,7 +109,7 @@ where $S$ = predictor storage and $\rho$ = mispredict-rate reduction factor. So 
 The predictor family did not grow by accumulating unrelated algorithms. Each generation kept the previous generation as a fallback and added state for the class of misses that remained:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A["Wait for execute<br/>correct; every branch stalls"]
     B["Static direction<br/>no learned state"]
@@ -154,21 +154,18 @@ The organizing idea of the whole front end is one sentence: **every predictor is
 - "Where does this return go" is a property of **call context**, and is *not* a function of the branch PC at all. → RAS (return address stack).
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart TD
-    PC["Fetch PC"]
-    subgraph BPU["Branch Prediction Unit — all from PC, in parallel, one cycle"]
-        BTB["BTB<br/>(branch? type? direct target?)"]
-        DIR["Direction predictor<br/>(TAGE: taken?)"]
-        RAS["RAS<br/>(return target)"]
-        ITT["ITTAGE<br/>(indirect target?)"]
-    end
+    PC["Parallel prediction<br/>Fetch PC"]
+    BTB["BTB<br/>(branch? type? direct target?)"]
+    DIR["Direction predictor<br/>(TAGE: taken?)"]
+    RAS["RAS<br/>(return target)"]
+    ITT["ITTAGE<br/>(indirect target?)"]
     NPC["next-PC select"]
     FTQ["FTQ<br/>(decouples predict from fetch)"]
     IC["I-cache"]
     DEC["Decode / rename"]
     EXE["Execute<br/>(branch resolves)"]
-
     PC --> BTB
     PC --> DIR
     PC --> RAS
@@ -192,28 +189,29 @@ The loop `PC → predict → next-PC → PC` closes every cycle; the FTQ (§7) l
 A block diagram shows ownership; a lifecycle shows why each metadata field exists. Assume a conditional branch at PC `B` is fetched under speculative global history `Hspec`. “Speculative” means the history already contains predicted outcomes of older branches that have not resolved. The frontend must use it to predict far ahead, but also be able to undo it.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 116, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
-    participant F as Fetch / next-PC
-    participant P as BTB + direction predictor
+    participant F as Fetch<br/>/ next-PC
+    participant P as BTB +<br/>direction<br/>predictor
     participant Q as FTQ metadata
-    participant X as Execute / branch resolve
+    participant X as Execute /<br/>branch resolve
     participant R as Recovery + ROB
 
     F->>P: lookup(B, Hspec)
-    P-->>F: type, predicted direction, predicted target
-    P->>Q: save B, prediction, provider ID, indices, history checkpoint
-    F->>P: shift predicted outcome into speculative history
-    F->>F: fetch predicted successor
-    Q->>X: carry prediction metadata with branch
-    X->>X: compute actual direction and target
+    P-->>F: type, predicted<br/>direction,<br/>predicted target
+    P->>Q: save B,<br/>prediction,<br/>provider ID,<br/>indices, history<br/>checkpoint
+    F->>P: shift predicted<br/>outcome into<br/>speculative<br/>history
+    F->>F: fetch predicted<br/>successor
+    Q->>X: carry prediction<br/>metadata<br/>with branch
+    X->>X: compute actual<br/>direction<br/>and target
     alt prediction correct
-        X->>P: train provider/alternate with actual outcome
-        X->>R: mark branch complete
+        X->>P: train provider/alternate<br/>with actual outcome
+        X->>R: mark branch<br/>complete
         R->>Q: release checkpoint when safe
     else direction or target wrong
-        X->>R: identify branch age, kill all younger work
-        R->>P: restore pre-branch history, then append actual outcome
-        X->>P: train using saved lookup metadata
+        X->>R: identify branch<br/>age, kill all<br/>younger work
+        R->>P: restore pre-branch history,<br/>then append actual outcome
+        X->>P: train using saved<br/>lookup metadata
         R->>F: redirect to actual successor
     end
 ```
@@ -274,25 +272,19 @@ The state machine this names is small enough to draw in full — a taken outcome
 
 ```mermaid
 stateDiagram-v2
-    direction LR
-    SN: SN 00 Strongly Not-Taken (predict NT)
-    WN: WN 01 Weakly Not-Taken (predict NT)
-    WT: WT 10 Weakly Taken (predict T)
-    ST: ST 11 Strongly Taken (predict T)
-    SN --> SN: Not-Taken (saturate)
-    SN --> WN: Taken
-    WN --> SN: Not-Taken
-    WN --> WT: Taken
-    WT --> WN: Not-Taken
-    WT --> ST: Taken
-    ST --> WT: Not-Taken
-    ST --> ST: Taken (saturate)
-    note right of ST
-      Hysteresis buffer = the two weak states (WN, WT).
-      From a saturated state one surprise only steps into
-      the buffer (still the same prediction); two in a row
-      are needed to flip, so a lone anomaly cannot punch through.
-    end note
+    SN: 00 · Strong NT<br/>predict not taken
+    WN: 01 · Weak NT<br/>predict not taken
+    WT: 10 · Weak T<br/>predict taken
+    ST: 11 · Strong T<br/>predict taken
+    SN --> SN: NT limit
+    SN --> WN: taken
+    WN --> SN: not taken
+    WN --> WT: taken
+    WT --> WN: not taken
+    WT --> ST: taken
+    ST --> WT: not taken
+    ST --> ST: T limit
+    note right of WN: From either extreme, two opposite outcomes in a row flip the prediction.
 ```
 
 The prediction is just the high bit — the right pair predicts taken, the left pair not-taken — and the middle pair **WN**/**WT** is the **hysteresis buffer**: a lone surprising outcome out of a saturated end (SN or ST) only lands *inside* that buffer and keeps the prediction, so flipping it takes *two* consecutive surprises — a single anomaly cannot punch through. The Markov chain below quantifies this exact walk.
@@ -436,7 +428,7 @@ All components are conceptually accessed in parallel. Among the tagged hits, the
 "Longest matching entry" therefore means **the matching entry from the table with the longest history**, not the entry with the longest matching tag prefix. Basic TAGE uses the provider counter's direction. Many later implementations add a small `use-alt-on-new-allocation` policy: if the provider counter is still in a weak state after allocation, a meta-counter may temporarily choose the alternate. This is separate from the per-entry `u` counter.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     C["PC + speculative GHR"] --> F["Per-table folded histories"]
     F --> B["T0 base<br/>PC index; always available"]
@@ -633,8 +625,8 @@ $$
 Because each $x_i$ is only $\pm1$, multiplication is just **add $w_i$ or subtract $w_i$**. Hardware needs a weight-table read, conditional sign inversion, an adder tree, and a sign test—not a general multiplier.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     PC["Branch PC"] --> IDX["hash / index"]
     IDX --> WT["Perceptron table row<br/>w0, w1 ... wN"]
     GHR["Global history<br/>x1 ... xN in ±1"] --> AS["For each i:<br/>xi=+1 add wi<br/>xi=-1 subtract wi"]

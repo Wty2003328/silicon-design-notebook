@@ -19,7 +19,7 @@ An engineer who treats routing as "press the button and check the DRC count" shi
 Afterwards you should be able to: read a metal stack table and say which tier a given net belongs on and why; compute the Elmore delay of an RC ladder by hand and state its error bar; estimate a wire's ground and coupling capacitance from geometry; read a SPEF file field by field and check its internal arithmetic; explain why four RC corners exist and which one is worst for a given path; and state the criteria that release a routed database to signoff.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     IN["Clocked, optimized, legalized netlist<br/>RC is still an estimate<br/>slack is still fiction"] --> GR["Global routing<br/>gcell paths and layer tiers<br/>congestion is decided here"]
     GR --> TA["Track assignment<br/>one specific track per long segment<br/>neighbor choice fixes coupling"]
@@ -31,8 +31,8 @@ flowchart TD
     RED --> SPEF["SPEF per RC corner<br/>the quantitative product<br/>of this entire page"]
     SPEF --> STA["Signoff STA plus SI<br/>slack becomes real"]
     SPEF --> REL["EM and IR analysis<br/>current density per segment"]
-    classDef commit fill:#e8f0fe,stroke:#3b5bdb
-    classDef measure fill:#fff4e6,stroke:#e8590c
+    classDef commit fill:#e8f0fe,stroke:#3b5bdb,color:#10283d
+    classDef measure fill:#fff4e6,stroke:#e8590c,color:#10283d
     class GR,TA,DR,SR,POST commit
     class EX,RED,SPEF measure
 ```
@@ -131,7 +131,7 @@ A secondary consequence, easy to miss: **preferred direction determines which ne
 Routing a modern block is a search over roughly $10^{6}$ nets and $10^{10}$ candidate grid points, under $10^{3}$–$10^{4}$ design rules. Solving it as one optimization is not merely slow, it is not formulable — the objective (timing, after extraction) is not computable until the answer exists. So the flow does what placement does: relax, solve coarsely, then refine under the coarse solution as a constraint.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     S["Steiner topology per net<br/>FLUTE or similar<br/>a tree, not yet a path"] --> G["GLOBAL ROUTE<br/>decides: which gcells, which tier<br/>metric: overflow<br/>cannot move cells or change netlist"]
     G --> T["TRACK ASSIGN<br/>decides: which track, which neighbors<br/>metric: coupling and jog count<br/>cannot change gcell path or layer"]
@@ -179,8 +179,8 @@ Global routing runs on a three-dimensional grid graph. A vertex is (gcell $x$, g
 - **Via edges** connect the same gcell on adjacent layers. Capacity is the number of legal via sites, which is large but not infinite — a gcell fully occupied by wires on both layers has nowhere to put a via, and this is a real failure mode inside dense macro channels.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     A4["M4 gcell 3,4<br/>horizontal<br/>capacity 14"] -- "lateral edge<br/>base cost 1.0" --> B4["M4 gcell 4,4"]
     A4 -- "via edge<br/>cost 8 units" --> A5["M5 gcell 3,4<br/>vertical<br/>capacity 14"]
     A5 -- "lateral edge<br/>base cost 1.0" --> A5N["M5 gcell 3,5"]
@@ -396,7 +396,7 @@ When the required pitch is below what one exposure can print, the layer is **dec
 **LELE** (litho-etch-litho-etch) prints half the shapes with mask A, etches, then prints the other half with mask B and etches again. Shapes closer together than the single-exposure minimum must land on *different* masks. Build a **conflict graph**: one vertex per shape, an edge between any two shapes closer than the single-exposure limit. Decomposition is exactly a **2-coloring** of this graph — and a graph is 2-colorable if and only if it contains no odd cycle.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart LR
     A["shape A"] --- B["shape B"]
     B --- C["shape C"]
@@ -404,13 +404,13 @@ flowchart LR
     A --- D["shape D"]
     D --- E["shape E"]
     E --- F["shape F"]
-    classDef bad fill:#ffe3e3,stroke:#c92a2a,stroke-width:2px
-    classDef ok fill:#e6fcf5,stroke:#0ca678
+    classDef bad fill:#ffe3e3,stroke:#c92a2a,stroke-width:2px,color:#10283d
+    classDef ok fill:#e6fcf5,stroke:#0ca678,color:#10283d
     class A,B,C bad
     class D,E,F ok
 ```
 
-The contract of this figure: an edge means "these two shapes are too close to print on the same mask." Trace the right-hand chain A–D–E–F: color A red, D blue, E red, F blue — legal, four shapes on two masks. Now trace the triangle A–B–C: color A red, B must be blue, C must differ from both B and A, and there is no third color. The cycle has length 3, which is odd, so it is uncolorable. The trade-off it illustrates: the router cannot simply place shapes where the path-finding wants them, because a locally reasonable choice can create a global coloring conflict several shapes away. The fixes are to jog one shape further from its neighbor (breaking an edge), to move a shape to another layer, or to insert a **stitch** — split one shape across both masks at an overlap region, which is legal but costs overlay margin and is therefore restricted.
+The contract of this figure: an edge means "these two shapes are too close to print on the same mask." Trace the open chain A–D–E–F: color A red, D blue, E red, F blue — legal, four shapes on two masks. Now trace the triangle A–B–C: color A red, B must be blue, C must differ from both B and A, and there is no third color. The cycle has length 3, which is odd, so it is uncolorable. The trade-off it illustrates: the router cannot simply place shapes where the path-finding wants them, because a locally reasonable choice can create a global coloring conflict several shapes away. The fixes are to jog one shape further from its neighbor (breaking an edge), to move a shape to another layer, or to insert a **stitch** — split one shape across both masks at an overlap region, which is legal but costs overlay margin and is therefore restricted.
 
 **SADP** (self-aligned double patterning) works differently and is more restrictive. A **mandrel** pattern is printed at relaxed pitch, a conformal spacer is deposited on its sidewalls, the mandrel is removed, and the spacers become the etch mask. The result is a grating at half the mandrel pitch in which colors *strictly alternate by position* — track $n$ is mandrel, track $n+1$ is non-mandrel, and so on. Color is therefore not a free variable the router can assign; it is determined by which track you chose. SAQP repeats the trick for quarter pitch. This is precisely why advanced-node routing is on-grid and unidirectional: the process, not the tool, dictates where lines can be.
 
@@ -541,10 +541,6 @@ Ground capacitance is a fixed load. Coupling capacitance is not, because the vol
 
 One victim, one driver, three neighbor behaviors: effective load swings 2x
 
-- `a~>c` 60 ps
-- `a~>b` 90 ps
-- `a~>d` 119 ps
-
 The contract: all four rows share the same driver, the same wire, and the same extracted $C_g$ and $C_c$. Only the neighbors differ. Trace the numbers, which come from worked problem 2: the same 250 µm net presents 43.7 fF when its neighbors switch with it, 65.1 fF when they are quiet, and 86.5 fF when they switch against it — a **1.98× swing in load, and 59 ps of delay spread on a 90 ps nominal stage**. The trade-off it illustrates is why extraction and timing cannot be separated: the extractor writes one number for $C_c$, and something downstream must decide which multiplier to apply to it. Two mechanisms do that — the **RC corner** applies a blunt, per-net-blind multiplier (§11), and **SI-aware STA** computes switching windows per arc and applies the right one. The full crosstalk delay and noise analysis is owned by [Signal Integrity Reliability](02_Signal_Integrity_Reliability.md) §1; extraction's job is to hand it a *coupled* network with $C_c$ kept as an explicit two-terminal element rather than lumped to ground.
 
 ---
@@ -561,7 +557,7 @@ Solving for capacitance exactly means solving Laplace's equation $\nabla^2\phi =
 Accuracy is 1–2 % against silicon. Runtime is the problem: a field solve of one net takes seconds to minutes, and a block has $10^6$ nets. Full-chip field solving is not on the table.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     FS["Foundry runs a field solver<br/>over thousands of test patterns<br/>once per technology"] --> TF["RC technology file<br/>ITF, ICT, or QRC techfile<br/>one skew set per RC corner"]
     LAY["Routed layout<br/>DEF plus LEF, or GDSII"] --> EXT["Extractor<br/>pattern match local geometry<br/>width, space, layer, density, coverage"]

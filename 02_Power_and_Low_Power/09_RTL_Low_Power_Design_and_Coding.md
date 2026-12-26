@@ -5,25 +5,17 @@
 **A disabled register holds its value while its multiplier inputs toggle. Which power remains?**
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
-flowchart LR
-    SPEC["architecture hands down:<br/>domains, rails, budget"]:::arch
-    EN["1 · derive the enable<br/>valid / decode / stall /<br/>mode / observability-don't-care"]:::rtl
-    CG["2 · spend it on the clock<br/>ICG inference, gating tree,<br/>enable timing"]:::rtl
-    DG["3 · spend it on the data<br/>operand isolation,<br/>memory CE, bank select"]:::rtl
-    ST["4 · spend it on structure<br/>encoding, counters,<br/>mux trees, precision"]:::rtl
-    MEAS["measure: activity -><br/>RTL power -> CGE and<br/>wasted-toggle reports"]:::meas
-    FLOW["downstream:<br/>STA clock-gating checks,<br/>CTS, DFT, CDC, LEC"]:::flow
-    SPEC --> EN --> CG --> MEAS
-    EN --> DG --> MEAS
-    EN --> ST --> MEAS
-    MEAS -->|"gap still open"| EN
-    CG --> FLOW
-    DG --> FLOW
-    classDef arch fill:#bbf7d0,stroke:#15803d,color:#000
-    classDef rtl fill:#bae6fd,stroke:#0369a1,color:#000
-    classDef meas fill:#fde68a,stroke:#b45309,color:#000
-    classDef flow fill:#e5e7eb,stroke:#4b5563,color:#000
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
+    SPEC["Domains, rails and power budget"] --> EN["Derive the enable<br/>Decode, valid, stall and mode"]
+    EN --> C["Clock<br/>Gate inference and enable timing"]
+    EN --> D["Data<br/>Operand isolation and memory enables"]
+    EN --> S["Structure<br/>Encoding, muxes and precision"]
+    C --> M["Measure activity, power and wasted toggles"]
+    D --> M
+    S --> M
+    M -->|"Budget missed"| EN
+    M --> V["Check gating, CTS, DFT, CDC and equivalence"]
 ```
 
 > **Prerequisites** · [Power Reduction Techniques](04_Power_Reduction_Techniques.md) §2 (the ICG cell derived from the glitch requirement, the $CGE$ saving formula, granularity, and the operand-isolation break-even — this page *uses* that mechanism and re-derives none of it), [Power Fundamentals](01_Power_Fundamentals.md) §2 (the $\alpha C V_{DD}^2 f$ split and the clock-tree share), [Block Activity and Power](02_Block_Activity_and_Power.md) §§5, 8–9 (glitch power, occupancy-to-$\alpha$, and SAIF/FSDB annotation — the measurement half of §8 below), [RTL Design Methodology](../03_Frontend_RTL_and_Verification/01_RTL_Design_Methodology.md) (the coding-style baseline this page adds a power axis to), [Low-Power Architecture](03_Low_Power_Architecture_and_Domain_Partitioning.md) (the domain boundaries you are handed, and may not redraw).
@@ -117,8 +109,8 @@ This is the highest-value habit on the page, because it costs nothing and it app
 **(e) Observability-don't-care (ODC) enables — the earned ones.** The register updates, but nobody will ever read the result. A destination register written by an instruction that will be squashed; a prefetch buffer entry whose consumer has already moved on; a partial sum in a MAC array during the drain phase. These enables are *derived* rather than found, which is why they are the ones that separate a low-power designer from a designer. They are also the ones that break combinational equivalence checking (§9.5), because the gated design genuinely produces different values on those don't-care cycles.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart LR
     Q["is there a cycle where this<br/>register's new value is pointless?"]:::q
     A["handshake:<br/>no valid data arriving"]:::src
     B["decode:<br/>this unit is not selected"]:::src
@@ -315,7 +307,7 @@ Every ICG in the design has four obligations, and an RTL engineer who forgets th
 Synthesis inserts leaf gates. Leaf gates capture idleness precisely and reduce almost none of the clock *network* — the buffers above the leaf still toggle. Getting the network requires gating nearer the root, which requires enables that arrive earlier and cover longer. The answer is not one or the other; it is a deliberate three-level tree.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     ROOT["clock root (PLL / clock controller)"]:::src
     L1["L1 · block gate<br/>enable: firmware / mode bit<br/>CGE: 0 or ~1, changes every ms<br/>saves: the whole subtree incl. all buffers"]:::l1
@@ -457,8 +449,8 @@ Note the latch version is exactly the construct RTL style guides ban ("no inferr
 Isolate at the **consumer's inputs**, not at the producer's outputs, unless the producer's output feeds only that consumer. The reason is arithmetic: a bus with $K$ consumers, one of which is idle, should have $1$ gating layer at the idle consumer, not a gating layer at the producer that would starve the other $K-1$. The exception — one producer, one consumer, long wire — flips it, because gating at the source also stops the *wire* from toggling, and on a long route the wire is most of the capacitance.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 45, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     SRC["operand bus<br/>(shared, always toggling)"]:::src
     G1["mask"]:::gate
     G2["mask"]:::gate
@@ -649,8 +641,8 @@ Every number in §§4–7 was an estimate. The loop that turns estimates into ev
 ### 8.1 The chain
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 40, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     RTL["RTL"]:::a
     SIM["simulation of a<br/>representative workload<br/>(not a directed test)"]:::a
     ACT["activity file<br/>FSDB / VCD / SAIF"]:::b

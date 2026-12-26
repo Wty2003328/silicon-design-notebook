@@ -146,25 +146,25 @@ Three readings of these tables carry the rest of the page.
 **Average hop count is not the same as average distance.** The CMesh at $N=256$ has $\bar h=5.25$ router hops but each hop is $2p$ long, so the average *physical* distance travelled is $10.5p$ — essentially identical to the flat mesh's $10.63p$. On a planar die with minimal routing, physical distance is a floorplan property that topology cannot change; what topology changes is **how many routers that distance is chopped into**. Hold that thought; it is the whole content of §11's energy model.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart TD
-    P["Parameters<br/>N, k, n, w, c"]:::param --> M1["Degree d<br/>router crossbar size"]:::met
-    P --> M2["Diameter D and mean hops h<br/>latency floor"]:::met
-    P --> M3["Bisection channels Bc<br/>wire demand at the midline"]:::met
-    P --> M4["Total channels C and length"]:::met
+    P["Parameters<br/>N, k, n, w, c"]:::param --> M1["Degree d"]:::met
+    P --> M2["Diameter D<br/>Mean hops h"]:::met
+    P --> M3["Bisection links Bc"]:::met
+    P --> M4["Link count C<br/>and length"]:::met
     M1 --> COST["Router cost<br/>area, power, critical path"]:::cost
     M4 --> COST2["Wire cost<br/>tracks, layers, repeaters"]:::cost
     M3 --> COST2
     M2 --> PERF["Zero-load latency T0"]:::perf
-    M3 --> GAM["Channel load gamma-max<br/>under a stated traffic pattern"]:::perf
-    GAM --> PERF2["Ideal throughput<br/>Theta = b / gamma-max"]:::perf
+    M3 --> GAM["Peak channel load<br/>γmax for this traffic"]:::perf
+    GAM --> PERF2["Ideal throughput<br/>Θ = b / γmax"]:::perf
     classDef param fill:#e0e7ff,stroke:#4338ca,color:#000
     classDef met fill:#bae6fd,stroke:#0369a1,color:#000
     classDef cost fill:#fecaca,stroke:#b91c1c,color:#000
     classDef perf fill:#bbf7d0,stroke:#15803d,color:#000
 ```
 
-The figure's contract: parameters on the left are chosen by the architect, metrics in the middle are computed with §1.3's closed forms, and the two right-hand columns are the only things anyone outside the interconnect team cares about. Trace one path concretely — choosing $k=16, n=2, w=256, c=1$ fixes $d=4$ (a 5-port router, cheap), $\bar h=10.63$ (which at 3 cycles per hop is a 32-cycle latency floor before any contention), and $B_c=32$ (which §2 will show costs 8,192 midline wires). The trade-off the figure illustrates is that no arrow crosses from the cost column to the performance column: **you cannot buy throughput without paying wire, and you cannot buy latency without paying degree.** Every remaining section is an instance of that.
+Choose the topology parameters first. Compute the intermediate metrics with §1.3’s formulas, then follow the arrows to the resulting hardware costs and performance limits. Trace one path concretely — choosing $k=16, n=2, w=256, c=1$ fixes $d=4$ (a 5-port router, cheap), $\bar h=10.63$ (which at 3 cycles per hop is a 32-cycle latency floor before any contention), and $B_c=32$ (which §2 will show costs 8,192 midline wires). The trade-off the figure illustrates is that no arrow crosses from the cost column to the performance column: **you cannot buy throughput without paying wire, and you cannot buy latency without paying degree.** Every remaining section is an instance of that.
 
 ---
 
@@ -341,17 +341,11 @@ $$
 
 *Check it.* At $k=8$: $\gamma_{max}=2$, $\Theta=0.5b$. Average bound: $\bar h = 5.25$, $C=224$, so $\gamma_{avg} = 64 \times 5.25/224 = 1.5 \le 2$ ✓, and $\eta_{LB}=0.75$. Cut bound: $64/4 = 16$ units cross left-to-right over $k=8$ left-to-right channels $= 2$ ✓ — **the bisection bound is tight here**, which tells you the mesh under UR with XY is bisection-limited and the 25 % imbalance lives entirely in the underused edge channels.
 
-```text
-  channel load along one mesh row, uniform random, XY routing, k = 8
+| Link x | 0 | 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Load | 0.88 | 1.50 | 1.88 | **2.00** | 1.88 | 1.50 | 0.88 |
 
-  gamma(x) = (x+1)(7-x)/8       x = 0    1     2     3     4     5     6
-                                    0.88 1.50  1.88  2.00  1.88  1.50  0.88
-                                                      ^
-   [R]--[R]--[R]--[R]--[R]--[R]--[R]--[R]            gamma_max = k/4 = 2
-     0    1    2    3    4    5    6                  at the midline channel
-                       |
-                  the halving cut
-```
+For uniform random traffic and XY routing, link x joins routers x and x + 1. Its normalized load is (x + 1)(7 − x)/8. The central link 3 → 4 crosses the bisection and carries the maximum of k/4 = 2.
 
 The figure's contract: every $+x$ channel of every row carries the load printed above it, by the parabola. Trace one concrete packet — a flit from $(1,3)$ to $(6,0)$ traverses the $x=1,2,3,4,5$ channels of row 3, contributing $1/64$ to each. The trade-off it illustrates: the *edge* channels at $x=0$ and $x=6$ carry 44 % of the peak, so 25 % of the mesh's row bandwidth is structurally unusable under XY — a load-balance loss no amount of buffering recovers, and the exact loss the torus's wraparound removes.
 
@@ -418,7 +412,7 @@ $\Theta_{ideal}$ is an upper bound and a real fabric misses it for four reasons,
 Empirically a well-built wormhole fabric delivers **0.6 to 0.9 of $\Theta_{ideal}$**. Use 0.7 for planning. And note the diagnostic value of the ratio: if a simulation reports 0.4, the problem is in the router, not the topology, and changing topology will not help.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     TM["Traffic matrix<br/>lambda-sz from workload<br/>or synthetic pattern"]:::in
     RT["Routing function R<br/>minimal, ROMM, O1TURN,<br/>Valiant, UGAL"]:::in
@@ -561,21 +555,18 @@ $$
 and end-to-end latency is $T(\alpha) \approx T_0 + \sum_{c \in \text{path}} W(\rho_c)$. Below about $\rho = 0.5$ the sum is a small additive constant and the curve is flat. As $\rho \to 1$ the $1/(1-\rho)$ pole dominates and latency diverges *at the busiest channel only* — which is why the knee is sharp rather than gradual, and why the position of the knee is $\Theta_{ideal}$ (times the derate of §3.6) rather than anything about the average channel.
 
 ```text
-   mean       |                                       ||
-   packet     |                                       ||  <- vertical asymptote
-   latency    |                                       ||     at Theta_sat
-              |                                      /|
-              |                                    _/ |
-              |                              _____/   |
-              |    T0 -----------------_____/         |
-              |___________________________            |
-              |                                       |
-              +---------------------------------------+---> offered load alpha
-              0            0.6 Theta_sat        Theta_sat
-
-     operate here ^                      never here ^
-     T ~ T0, tail bounded                T unbounded, tail unpredictable
+Mean packet latency
+  ^                                  :
+  |                                / :  saturation limit
+  |                              _/  :
+  |                           __/    :
+  |                     _____/       :
+T0|____________________/             :
+  +---------------------+------------+--> Offered load
+  0                 0.6 x limit    limit
 ```
+
+This is a schematic queueing curve. Read the low-load intercept as the zero-load latency T₀. Near saturation the mean delay grows steeply and tail latency becomes difficult to bound.
 
 The figure's contract: the flat region is set by $T_0$ (§5.1) and the asymptote by $\Theta_{ideal}$ (§3.1). Trace it with the mesh numbers above at $\alpha = 14$ GB/s against $\Theta_{ideal}=32$ GB/s: $\rho = 0.44$, $W = 0.44/(2\times0.56) \times 5 = 2.0$ cycles at the hot channel and about 1.2 cycles at an average channel, so $T \approx 19.75 + 5.25\times1.2 \approx 26$ cycles — a 32 % rise over $T_0$. Push to $\alpha = 28$ GB/s and $\rho = 0.875$ gives $W = 17.5$ cycles at the hot channel alone. The trade-off it illustrates is the standard provisioning rule: **size for 60–70 % of saturation**, because the region above it converts a 10 % traffic increase into a 3× latency increase.
 
@@ -644,21 +635,7 @@ These are the topologies that ship on dies today. Each is presented as parameter
 
 **What it costs, and why folding exists.** The wrap channel of an unfolded $k$-node ring spans $(k-1)$ tile pitches — across the whole die. **Folding** reorders the nodes physically as $0,\,k{-}1,\,1,\,k{-}2,\,2,\,\ldots$ so that every logical link becomes a physical span of one or two pitches:
 
-```text
-  unfolded ring, k = 8 : one link spans the whole die
-
-    [0]--[1]--[2]--[3]--[4]--[5]--[6]--[7]
-     |                                   |
-     +-----------------------------------+     wrap = 7 pitches
-
-  folded ring, physical order 0 7 1 6 2 5 3 4 : no link spans more than 2
-
-    [0]  [7]  [1]  [6]  [2]  [5]  [3]  [4]
-     |    |    |    |    |    |    |    |
-     +----|----+    +----|----+    +----+      0-1, 1-2, 2-3 : 2 pitches
-          +---------+    +---------+           7-6, 6-5, 5-4 : 2 pitches
-     +----+                        (3-4 and 7-0 : 1 pitch)
-```
+![Nodes 7 and 0 move next to each other after folding. Every logical ring edge remains intact.](../../../figures/illustrations/folded-ring.svg)
 
 The figure's contract: the folded row implements the same graph as the unfolded row — node $j$ is still adjacent to $j\pm1 \bmod 8$ — using only short wires. Trace the link $2\!-\!3$: node 2 sits at physical position 4 and node 3 at position 6, a span of two pitches, versus the unfolded wrap $7\!-\!0$ which spanned seven. The trade-off it illustrates: folding converts one catastrophic wire into a *uniform* doubling of every wire, and that doubling is the torus's real on-chip cost.
 
@@ -729,22 +706,7 @@ The counter-argument, which is why on-die fabrics did not all convert: high radi
 
 **Construction.** Take a conventional $k$-ary $n$-fly (butterfly) and collapse each *row* of switches into one router. The result: routers arranged in a $k^n$ grid, each fully connected to the $k-1$ others in **every** dimension. On chip it is drawn as a grid where each row and each column is a complete graph.
 
-```text
-   2-D flattened butterfly, k = 4, concentration c = 4  (N = 64 terminals)
-   Each router R is fully connected within its row AND within its column.
-
-        R00 ==== R01 ==== R02 ==== R03      "====" : direct channel
-         |\\      |\\      |\\      |               every pair in the
-         | \\____ | \\____ | \\____ |               row is joined, not
-         |  \\    |  \\    |  \\    |               only neighbors
-        R10 ==== R11 ==== R12 ==== R13
-         |        |        |        |
-        R20 ==== R21 ==== R22 ==== R23      degree d = 2n(k-1) = 12 unidirectional
-         |        |        |        |       (6 bidirectional links per router)
-        R30 ==== R31 ==== R32 ==== R33      radix  r = d + c = 16 ports
-                                            diameter = n = 2 hops
-                                            C = n k^n (k-1) = 96 channels
-```
+![The highlighted router has a direct link to each peer in its row and column. Other routers are two hops away.](../../../figures/illustrations/flattened-butterfly.svg)
 
 Note the counting convention, which §1.2 fixes and which is the usual source of a factor-of-two dispute here: each router has $2(k-1) = 6$ *bidirectional* links, hence $d = 2n(k-1) = 12$ *unidirectional* channels and $r = d + c = 16$ ports — the §1.4 table's numbers, and the degree §2.1 divides the pin budget $P$ by.
 
@@ -772,24 +734,14 @@ Note the counting convention, which §1.2 fixes and which is the usual source of
 
 **The idea, stated as an economic argument.** Global channels — cables, package traces, optical links — are expensive per bit and long. Local channels are cheap. The dragonfly builds a **virtual high-radix router** out of a *group* of $a$ cheap routers connected locally, so that the group presents $a\cdot h$ global ports. With $g \le ah+1$ groups the global layer can be fully connected, and **any group reaches any other group in one global hop**. The expensive resource is used at the minimum possible count.
 
-```text
-   Dragonfly: g groups, a routers/group, c terminals/router, h global ports/router
-   Example: g = 8, a = 8, c = 4, h = 4  ->  N = a*c*g = 256 terminals
-            group global ports = a*h = 32, over 7 other groups -> m = floor(32/7) = 4
-            channels each, with 4 ports left spare
+| Scale | Example | Consequence |
+| --- | --- | --- |
+| Router | 4 terminal ports and 4 global ports | 8 routers provide 32 global ports per group |
+| Group | 8 locally interconnected routers | 32 terminals per group |
+| Network | 8 groups | 256 terminals |
+| Group pair | 32 ports divided among 7 peers | 4 direct links per pair, 4 spare ports per group |
 
-     +---- group 0 ----+       +---- group 1 ----+
-     | R0 R1 R2 ... R7 |=======| R0 R1 R2 ... R7 |     "=" : global channels
-     | fully connected |       | fully connected |           4 per group pair
-     +--------|--------+       +--------|--------+
-              \\                        //
-               \\      +---- group 2 ----+
-                \\=====| R0 R1 ... R7    |    every group pair directly joined
-                       +-----------------+
-
-   minimal route: local hop -> global hop -> local hop   (<= 3 hops)
-   Valiant route: local -> global -> local -> global -> local  (<= 5 hops)
-```
+A minimal path uses at most three hops, local → global → local. A Valiant path adds an intermediate group and can take five hops, local → global → local → global → local.
 
 The figure's contract: local channels inside a group are short and numerous; global channels between groups are few and long, and there is at least one direct channel between every pair of groups. Trace a minimal packet from a terminal on group 0's router R2 to a terminal on group 5's router R6: R2 hops locally to whichever of group 0's routers owns a channel to group 5, crosses one global channel into group 5, then hops locally to R6 — at most three hops for 256 terminals. The failure it illustrates is in the next paragraph.
 
@@ -832,21 +784,15 @@ No SoC ships one flat network. The reason is in §4: a real traffic matrix is no
 ### 8.1 The canonical partition
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart TD
-    subgraph COH["coherent fabric — CHI on a mesh"]
-        CPU["CPU clusters<br/>RN-F requesters"] --> MESH["2-D mesh routers<br/>wide, 4 virtual networks"]
-        HNF["LLC slices plus<br/>snoop filter, HN-F"] --> MESH
-        MESH --> SNF["memory controllers<br/>SN-F"]
-    end
-    subgraph IOF["I/O fabric — AXI on a hierarchical crossbar"]
-        DMA["DMA engines, display,<br/>camera, codecs"] --> XBAR["partial crossbar<br/>narrow, QoS regulated"]
-        PCIE["PCIe and USB<br/>root complexes"] --> XBAR
-    end
-    subgraph CFG["configuration fabric — APB tree"]
-        DBG["debug and trace"] --> APB["low-bandwidth tree<br/>always-on power domain"]
-        PMU["power and clock control"] --> APB
-    end
+    CPU["CPU clusters<br/>RN-F requesters"] --> MESH["Coherent CHI<br/>2-D mesh routers<br/>wide, 4 virtual networks"]
+    HNF["LLC slices plus<br/>snoop filter, HN-F"] --> MESH
+    MESH --> SNF["memory controllers<br/>SN-F"]
+    DMA["DMA engines, display,<br/>camera, codecs"] --> XBAR["AXI I/O<br/>partial crossbar<br/>narrow, QoS regulated"]
+    PCIE["PCIe and USB<br/>root complexes"] --> XBAR
+    DBG["debug and trace"] --> APB["APB control<br/>low-bandwidth tree<br/>always-on power domain"]
+    PMU["power and clock control"] --> APB
     XBAR -->|"bridge, protocol conversion,<br/>IO coherency"| MESH
     APB -.->|"registers of every block,<br/>works when the mesh is gated"| MESH
     APB -.-> XBAR
@@ -1231,7 +1177,7 @@ The generator reports slack per flow: for each initiator–target pair, the achi
 Everything above assembles into a procedure. It is deliberately ordered so the cheapest rejections happen first.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 42, "rankSpacing": 46, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     S1["1. Traffic matrix<br/>per-flow bandwidth, latency,<br/>ordering class"]:::in
     S2["2. Node count and concentration<br/>keep router radix under about 10"]:::in

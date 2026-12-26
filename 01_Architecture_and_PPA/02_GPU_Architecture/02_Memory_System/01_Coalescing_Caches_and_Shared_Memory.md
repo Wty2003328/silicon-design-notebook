@@ -108,25 +108,26 @@ Stores merge byte masks/data from lanes. Conflicting lanes writing the same addr
 Trace an eight-lane example (shortened from a 32-lane warp) in which the lanes touch three sectors and one sector cannot allocate an MSHR on its first attempt:
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 136, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
-    participant W as Warp / scoreboard
-    participant C as Coalescer + replay entry
-    participant L as L1 cache / MSHRs
+    participant W as Warp<br/>scoreboard
+    participant C as Coalescer<br/>+ replay entry
+    participant L as L1 cache<br/>/ MSHRs
     participant M as Lower memory
-    W->>C: load {8 lane addresses, active mask, destination, generation g}
-    C->>C: form sectors S0, S1, S2 and lane-byte return maps
+    W->>C: load {8 lane<br/>addresses, active<br/>mask, destination,<br/>generation g}
+    C->>C: form sectors S0,<br/>S1, S2 and lane-byte<br/>return maps
     C->>L: request S0
     C->>L: request S1
     C->>L: request S2
-    L-->>C: S0 hit, return lanes 0..2
-    L-->>C: S1 miss accepted, MSHR allocated
-    L-->>C: S2 rejected, MSHR full
-    Note over C: pending = {S1, S2}, retain S2 for replay
-    C->>L: replay S2 after resource-ready signal
+    L-->>C: S0 hit, return<br/>lanes 0..2
+    L-->>C: S1 miss accepted,<br/>MSHR allocated
+    L-->>C: S2 rejected,<br/>MSHR full
+    Note over C: pending = {S1, S2},<br/>retain S2 for replay
+    C->>L: replay S2 after<br/>resource-ready signal
     L->>M: misses for S1 and S2
     M-->>C: S2 data returns first, write mapped lanes
     M-->>C: S1 data returns, pending becomes empty
-    C-->>W: clear destination only for matching generation g
+    C-->>W: clear destination<br/>only for matching<br/>generation g
 ```
 
 Replay is a resource protocol, not permission to duplicate architectural effects. The coalescer must retry only unaccepted work (or explicitly suppress duplicate accepted responses), merge out-of-order fragments into the right lane bytes, and wake the warp exactly once. A killed warp leaves its lower-level transactions in flight; the generation tag lets returning data be discarded instead of corrupting a newly admitted warp that reused the slot.
@@ -150,7 +151,8 @@ sets the idealized service multiplier. Padding a 2D tile changes row stride and 
 **Worked example — column access of a $32\times32$ tile.** Declare `__shared__ float tile[32][32]` (32 banks, 4-byte words, so bank $=\text{word index}\bmod 32$). A warp reads down one column, lane $i$ taking `tile[i][k]` for a fixed $k$. Its word index is $32i+k$, so its bank is $(32i+k)\bmod 32 = k$ — **every lane hits bank $k$**. That is a 32-way conflict: the request serializes into 32 bank cycles instead of 1. Pad the row to 33 words, `__shared__ float tile[32][33]`: now `tile[i][k]` sits at word index $33i+k$ with bank $(33i+k)\bmod 32 = (i+k)\bmod 32$, distinct for every lane $i$ — conflict-free, back to a single cycle. The pad wastes one word per row (32 floats, 128 B per tile) and converts a $32\times$ slowdown into none. The diagram below traces exactly this stride-32 versus stride-33 mapping.
 
 ```mermaid
-flowchart TB
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart LR
     subgraph Bad["stride 32 words: distinct addresses, same bank"]
         L0["lane 0: word 0"] --> B0["bank 0 queue"]
         L1["lane 1: word 32"] --> B0
@@ -199,7 +201,8 @@ Merge same-line requests but retain per-warp/lane completion. A single missing s
 The full miss path is a chain of independently backpressured ownership transfers:
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     C["coalescer subrequest"] --> A{"L1 tag lookup"}
     A -->|"hit"| R["return sector"]
     A -->|"miss and free MSHR"| M["allocate/merge MSHR<br/>record dependents"]
@@ -372,12 +375,8 @@ Is `r == 42` guaranteed? It depends entirely on the scope `S`:
 
 ```mermaid
 flowchart TD
-    subgraph SM0["SM 0 — block P"]
-      P["data=42; release flag"] --> L1a["L1 (P)"]
-    end
-    subgraph SM1["SM 1 — block C"]
-      L1b["L1 (C)"] --> C["acquire flag; read data"]
-    end
+    P["SM 0 · Producer<br/>data=42; release flag"] --> L1a["L1 (P)"]
+    L1b["L1 (C)"] --> C["SM 1 · Consumer<br/>acquire flag; read data"]
     L1a -->|"device release pushes to L2"| L2["shared L2 — device coherence point"]
     L2 -->|"device acquire re-reads from L2"| L1b
     L2 -->|"system release pushes past L2"| IC["interconnect — peer GPU + CPU"]

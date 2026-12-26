@@ -140,7 +140,7 @@ Every interrupt architecture in this page — GICv3, the PLIC, the AIA, the loca
 8. **End of interrupt, then deactivate.** When the handler is done it tells the controller. This may be one operation or two: a **priority drop**, which lowers the PE's running priority so that lower-priority interrupts can preempt again, and a **deactivate**, which returns the interrupt to inactive so it can fire again.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TD
     SRC["1 source condition<br/>level, pulse, or a posted write"] --> DET["2 synchronize plus<br/>level or edge detect"]
     DET --> PEND["pending bit set"]
@@ -157,8 +157,8 @@ flowchart TD
     DEACT --> PEND
     MSI["a device posted write<br/>to a translation register"] --> XLAT["translate device identity<br/>plus event to an ID and a target"]
     XLAT --> PEND
-    classDef hw fill:#eef5ff,stroke:#3a6ea5
-    classDef sw fill:#fff4e6,stroke:#b06a00
+    classDef hw fill:#eef5ff,stroke:#3a6ea5,color:#10283d
+    classDef sw fill:#fff4e6,stroke:#b06a00,color:#10283d
     class SRC,DET,PEND,EN,SEL,RT,IFACE,WIRE,MSI,XLAT hw
     class TRAP,ACK,HND,DROP,DEACT sw
 ```
@@ -287,9 +287,6 @@ This is the failure mode that makes edge triggering dangerous, and it has two in
 
 A pulse shorter than one controller clock period can fall entirely between two sampling edges and is lost with no trace
 
-- `a~>c` capture costs three sampling edges
-- `b` pulse missed
-
 Read it left to right. The first pulse is two clock periods wide, so it is present at a sampling edge, propagates through the synchronizer, produces a one-cycle `rise`, and sets `pending_q` three sampling edges after it began. The second pulse is half a clock period wide and lands between two edges: `meta_q` never moves, so no `rise` is generated and no pending bit is set. There is no error, no status bit, and no counter anywhere in the system that records this. The event simply did not happen, as far as every piece of logic downstream is concerned. This is the defining property of edge triggering and the reason it must be chosen deliberately rather than by default.
 
 The fixes, in order of preference: **make the source hold the pulse for at least two destination clock periods** (a "pulse stretcher" of two or three flops in the source domain); or **convert the pulse to a toggle** — the source inverts a level on each event, the destination synchronizes it and XORs against the previous value, which is width-independent because the level persists until the next event; or **use level signaling with an explicit clear**, which removes the problem entirely.
@@ -299,8 +296,6 @@ The fixes, in order of preference: **make the source hold the pulse for at least
 ![Clear-after-service: an event arriving between the device read and the pending clear is destroyed](../../../figures/timing/070-interrupt-architecture.svg)
 
 Clear-after-service: an event arriving between the device read and the pending clear is destroyed
-
-- `x~>y` one clear erases two events
 
 The handler reads the device's data at cycle 5, a second event arrives at cycle 8, and the handler clears the pending bit at cycle 9. The second event's data was never read and its pending bit is now gone. The miss rate scales with the handler's duration, which is why this bug is load-dependent and why adding a print statement to the handler makes it worse — a diagnostic detail that is often the first real clue. **The rule that removes it: clear the pending bit before servicing the device, not after.** A spurious extra handler invocation (because you cleared a bit for an event you then serviced) is harmless; a lost event is not. Worked problem 6 diagnoses a case where both causes are present at once.
 
@@ -437,7 +432,7 @@ The conventional PPI assignment on Arm application cores is worth memorizing bec
 ### 5.2 Distributor, redistributor, CPU interface: three components, three reasons
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":35,"rankSpacing":50,"padding":11,"wrappingWidth":185,"diagramPadding":12}}}%%
 flowchart TD
     subgraph SRC["interrupt sources"]
         WIRE["wired SPI inputs<br/>from peripherals"]
@@ -487,15 +482,15 @@ A failure mode worth naming: if IRM = 1 and *every* PE has set its DPG bit for t
 ```mermaid
 stateDiagram-v2
     [*] --> Inactive
-    state "Active and Pending" as AP
-    Inactive --> Pending : source asserts, edge detected, SGI write, LPI translated, or software sets pending
-    Pending --> Inactive : software clears pending, or a level source deasserts before acknowledge
-    Pending --> Active : a PE acknowledges and the source is no longer asserting
-    Pending --> AP : a PE acknowledges while a level source is still asserting
-    Active --> Inactive : deactivate
-    Active --> AP : the source asserts again while the handler is running
-    AP --> Pending : deactivate
-    AP --> Active : software clears pending
+    state "Active and pending" as AP
+    Inactive --> Pending: event or software<br/>sets pending
+    Pending --> Inactive: clear pending<br/>or level drops
+    Pending --> Active: acknowledge<br/>source quiet
+    Pending --> AP: acknowledge<br/>level held
+    Active --> Inactive: deactivate
+    Active --> AP: new event
+    AP --> Pending: deactivate
+    AP --> Active: clear pending
 ```
 
 The contract of this machine is that **exactly one PE can hold an interrupt in the Active state at a time, and while it is Active that INTID will not be signaled to anyone.** That single property is what makes an interrupt handler safe to write: it cannot be re-entered on its own interrupt, and no other core can be running it concurrently.
@@ -600,7 +595,7 @@ The **Interrupt Translation Service (ITS)** is the block that turns a device's p
 Its job, in one line: translate **(DeviceID, EventID)** into **(LPI INTID, Interrupt Collection ID)**, then translate the collection into a **target redistributor**.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     W["device posted write<br/>address = GITS_TRANSLATER<br/>data = EventID"] --> ID["DeviceID arrives as a fabric sideband,<br/>derived by hardware from the requester identity"]
     ID --> DT["Device Table<br/>indexed by DeviceID<br/>gives ITT base address and size"]
@@ -672,7 +667,7 @@ The cost is now visible: **list registers are a fixed-size hardware queue, and e
 Delivery then splits on residency. If the target vPE is **resident** — the hypervisor has set `GICR_VPENDBASER.Valid` on that redistributor — the incoming message sets the virtual LPI's pending bit and the hardware signals the guest directly, with **no hypervisor trap at all**. If the vPE is **not resident**, the pending bit is still set in the vPE's memory-resident table, and the hardware raises the *doorbell* physical LPI to the hypervisor, which schedules the vCPU and, on the next `VMAPP`, finds the pending bits already waiting.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     MSG["device message translated<br/>to a virtual LPI for vPE k"] --> RES{"is vPE k resident?<br/>GICR_VPENDBASER.Valid"}
     RES -->|"yes"| DIR["set the pending bit in the<br/>resident virtual pending table<br/>signal the guest directly<br/>zero hypervisor traps"]
@@ -778,7 +773,7 @@ CLIC's answer is to move the controller into the core's control-and-status regis
 The AIA is RISC-V's answer for platforms that need what a GICv3 provides: thousands of sources, message signaling, per-hart steering, and virtualization without a trap per interrupt. It is two devices, and the split is along the wired/message line rather than the global/local line.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     WIRE["wired interrupt sources"] --> APLIC["APLIC<br/>source modes, delegation<br/>between interrupt domains"]
     APLIC -->|"direct mode"| IDC["per-hart interrupt delivery control<br/>idelivery, ithreshold, topi, claimi<br/>behaves like a PLIC"]
@@ -1164,7 +1159,7 @@ Three structural consequences follow:
 - The wake must be *fast enough*, which is a budget with a floor four orders of magnitude above ordinary interrupt latency.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     SRC["wake-capable source<br/>RTC alarm, pad, PMIC, modem"] --> AON["always-on wake logic<br/>mirrors the enable mask<br/>runs from a low-power oscillator"]
     AON --> PWR["power controller<br/>sequence the domain on"]
@@ -1323,7 +1318,7 @@ The rule the matrix encodes: **every interrupt has exactly one owner, and the ow
 ### 14.1 The structure
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     IN["N asynchronous source inputs"] --> FE["per-source front end<br/>2-flop synchronizer<br/>level or edge detector"]
     FE --> PA["pending array<br/>N flops"]

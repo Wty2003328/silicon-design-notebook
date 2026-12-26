@@ -41,5 +41,8 @@
   ],
   "head": {
     "text": "A wait state stretches the data phase and freezes the following address phase"
+  },
+  "config": {
+    "stepPx": 76
   }
 }

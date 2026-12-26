@@ -40,6 +40,7 @@
     "text": "a peer's write between LDXR and STXR fails the store-exclusive"
   },
   "config": {
-    "hscale": 2
+    "hscale": 2,
+    "stepPx": 68
   }
 }

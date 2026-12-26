@@ -38,7 +38,8 @@ Also state non-goals. A research core may omit simultaneous multithreading (SMT)
 ## 2. Decompose the machine by state ownership
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     PC["next-PC selection"] --> FTQ["fetch-target queue"]
     FTQ --> IF["I-TLB + instruction cache"]
     IF --> FQ["fetch byte/instruction queue"]

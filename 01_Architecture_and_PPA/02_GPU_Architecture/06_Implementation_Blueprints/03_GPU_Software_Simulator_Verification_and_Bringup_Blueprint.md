@@ -27,7 +27,8 @@ flowchart TD
 ## 1. Complete software-to-hardware contract
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     SRC["framework / kernel source"] --> IR["compiler intermediate representation"]
     IR --> ISA["target instructions + metadata"]
     ISA --> BIN["code object"]

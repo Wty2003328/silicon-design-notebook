@@ -52,7 +52,7 @@ This model is efficient when divergence is structured and short. It is awkward w
 
 ```mermaid
 sequenceDiagram
-    participant Stack as Classical reconvergence stack
+    participant Stack as Reconvergence<br/>stack
     participant C as Consumer lanes
     participant P as Producer lanes
     Stack->>C: choose consumer path first
@@ -133,24 +133,25 @@ The dependency is no longer “instruction B waits for register r7.” It become
 The baseline and the added mechanism differ in where the wait occurs:
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 136, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant L as SIMT lanes
-    participant A as Async copy engine
-    participant M as Memory / shared memory
+    participant A as Async copy<br/>engine
+    participant M as Memory /<br/>shared memory
     participant X as Matrix pipeline
-    rect rgb(245,245,245)
+    rect rgba(130,130,130,0.10)
         Note over L,X: synchronous baseline, tile n
-        L->>M: many lane address + load/store instructions
+        L->>M: many lane address<br/>+ load/store instructions
         M-->>L: data returns through registers
         L->>X: compute tile n
     end
-    rect rgb(230,245,255)
+    rect rgba(60,140,210,0.12)
         Note over L,X: asynchronous double-buffered steady state
-        L->>A: launch descriptor for tile n+1
-        A->>M: autonomous multidimensional transfer
+        L->>A: launch descriptor<br/>for tile n+1
+        A->>M: autonomous<br/>multidimensional<br/>transfer
         L->>X: compute tile n while transfer runs
-        M-->>A: tile n+1 complete, signal phase token
-        L->>L: wait only before first use of tile n+1
+        M-->>A: tile n+1 complete,<br/>signal phase token
+        L->>L: wait only before<br/>first use of tile n+1
     end
 ```
 
@@ -162,19 +163,13 @@ Two GPU generations realize this pattern differently, and the single "async copy
 
 Double buffering pays off only when successive tiles *overlap in time*. Software pipelining stages the loop so that while the copy engine fills tile $n{+}1$, the cores compute tile $n$ from the other buffer. Placing the copy stage (global→shared, cost $T_m$) and the compute stage (cost $T_c$) on a common time axis shows the overlap directly:
 
-```text
-Depth-2 double buffer. Each column is one steady-state interval
-of length max(T_m, T_c). cp = copy (global->shared), mm = compute.
+| Interval | t0 | t1 | t2 | t3 | t4 |
+| --- | --- | --- | --- | --- | --- |
+| Copy to shared memory | Tile 0 | Tile 1 | Tile 2 | Tile 3 | — |
+| Compute | — | Tile 0 | Tile 1 | Tile 2 | Tile 3 |
+| Phase | Fill | Steady | Steady | Steady | Drain |
 
-          t0       t1       t2       t3       t4
- copy   : cp 0     cp 1     cp 2     cp 3      .
- compute:  .       mm 0     mm 1     mm 2     mm 3
-          | fill |   <----- steady ----->   | drain |
-
-At t1 the copy engine fills tile 1 while the cores compute tile 0.
-Double buffering keeps the copy target and the compute source in
-different buffers, so the two stages never touch the same tile.
-```
+In t1, the copy engine fills the buffer for tile 1 while the cores consume tile 0 from the other buffer. Each steady interval lasts $\max(T_m,T_c)$.
 
 The unpipelined ends — one copy with nothing yet to compute (fill), one compute with nothing left to copy (drain) — are the $T_{fill}$ and $T_{drain}$ terms of the timing bound in §10.1; the interior retires one tile every $\max(T_m,T_c)$ rather than $T_m+T_c$. Adding the epilogue stage $T_e$ of §6 simply adds a third row and widens the steady interval to $\max(T_m,T_c,T_e)$.
 
@@ -205,13 +200,11 @@ Generation identity is essential. If a double-buffered loop reuses barrier slot 
 ```mermaid
 stateDiagram-v2
     [*] --> Free
-    Free --> Armed: initialize generation g and expected arrivals/bytes
-    Armed --> InFlight: producer launches transaction tagged g
-    InFlight --> InFlight: matching arrival or byte completion decrements count
-    InFlight --> Released: arrivals == 0 and bytes == 0
-    Released --> Free: every consumer releases buffer
-    Free --> Armed: reuse slot with generation g+1
-    InFlight --> InFlight: stale completion with generation != g is rejected
+    Free --> Armed: initialize generation g<br/>and expected counts
+    Armed --> InFlight: issue transaction<br/>tagged g
+    InFlight: InFlight<br/>Matching arrivals or bytes reduce the counts.<br/>Ignore stale generations.
+    InFlight --> Released: arrivals = 0<br/>and bytes = 0
+    Released --> Free: consumers release slot<br/>advance to g+1
 ```
 
 The barrier must define atomicity between arming and launching. If completion can race ahead of expected-count initialization, the counter may underflow or a waiter may observe a false release. A robust protocol either initializes before the engine can complete, or uses a combined arrive-and-expect operation whose ordering is guaranteed by the interface.

@@ -99,35 +99,22 @@ Reading the seams as consequences of the principle:
 - **Env vs test is composition vs policy.** The env wires a fixed topology of agents and scoreboards, reused across a whole project; the test configures that env and selects stimulus, varying per run. Keeping them apart is why one env supports hundreds of tests.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
-flowchart TB
-    TEST["uvm_test<br/>configure and select stimulus"]:::build
-    ENV["uvm_env<br/>compose topology"]:::build
-    SB["scoreboard<br/>ref model and compare"]:::chk
-    COV["coverage subscriber"]:::chk
-    subgraph AGT_A["agent A, active"]
-        SQR["sequencer"]:::build
-        DRV["driver"]:::build
-        MON["monitor"]:::build
-    end
-    subgraph AGT_B["agent B, passive"]
-        MON2["monitor only"]:::build
-    end
-    DUT["DUT<br/>via virtual interface"]:::dut
-    LEG["Legend: solid border builds or drives;<br/>dashed border observes and judges;<br/>thick border is the design under test"]:::leg
-    TEST --> ENV
-    ENV --> AGT_A & AGT_B & SB & COV
-    SQR -->|"seq_item"| DRV -->|"pin wiggles"| DUT
-    DUT --> MON & MON2
-    MON -->|"analysis port"| SB & COV
-    MON2 -->|"analysis port"| SB
+flowchart TD
+    TEST["uvm_test<br/>Configure stimulus"]:::build --> ENV["uvm_env<br/>Build and connect components"]:::build
+    ENV --> SQR["Active agent A<br/>Sequencer"]:::build
+    SQR -->|"Sequence item"| DRV["Driver A"]:::build
+    DRV -->|"Virtual interface"| DUT["DUT"]:::dut
+    DUT --> MON["Agent A monitor"]:::build
+    DUT --> MON2["Passive agent B<br/>Monitor only"]:::build
+    MON -->|"Analysis port"| SB["Scoreboard<br/>Predict and compare"]:::chk
+    MON -->|"Analysis port"| COV["Coverage subscriber"]:::chk
+    MON2 -->|"Analysis port"| SB
     classDef build fill:#bae6fd,stroke:#0369a1,color:#000,stroke-width:1px
     classDef chk fill:#ddd6fe,stroke:#6d28d9,color:#000,stroke-width:2px,stroke-dasharray:6 3
     classDef dut fill:#fecaca,stroke:#b91c1c,color:#000,stroke-width:4px
-    classDef leg fill:#ffffff,stroke:#666,color:#000
 ```
 
-**Contract.** Border style repeats what colour says, so the classes survive greyscale: **construction and stimulus** (thin solid), **checking and coverage** (dashed), and **the DUT** (thick). Downward arrows are build-time composition; the labelled arrows are run-time data — a transaction object on `seq_item`, real signal activity on `pin wiggles`, and a broadcast on `analysis port`.
+**Follow a transaction.** The test configures the environment. The active agent’s sequencer hands an item to its driver, which drives pins through the virtual interface. Both monitors observe the DUT and broadcast transactions. The passive agent never drives the interface. Thin outlines identify stimulus and monitors, dashed outlines identify checking and coverage, and the thick border identifies the DUT.
 
 **Trace one transaction.** The test configures the env; the env builds both agents plus the scoreboard and coverage subscriber. At run time a sequence hands a `seq_item` to the sequencer, which passes it to the driver; the driver converts it into `AWVALID`/`AWREADY` activity on the DUT pins. The monitor reconstructs a transaction from *those pins only* and broadcasts it; the scoreboard and coverage subscriber each receive a copy. Note that agent B contributes a monitor and nothing else — nothing in the figure lets it drive.
 
@@ -366,7 +353,7 @@ AXI4-Lite's write is three independent VALID/READY handshakes — **AW** (addres
 sequenceDiagram
     participant D as axil_driver
     participant S as DUT slave
-    Note over D,S: write = AW + W + B, three VALID/READY handshakes
+    Note over D,S: One write uses AW, W and B.<br/>Each has a VALID/READY handshake.
     D->>S: AWVALID, AWADDR
     D->>S: WVALID, WDATA, WSTRB
     S-->>D: AWREADY

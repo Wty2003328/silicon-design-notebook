@@ -12,8 +12,8 @@ Folders `00 → 07` answer *how a chip is built*. This folder answers four quest
 - **How is it assembled rather than written?** — 70–90% of an SoC's gates are IP the team did not author (04).
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
+flowchart TD
     ARCH["01 · Architecture"]:::s
     RTL["03 · RTL and verification"]:::s
     IMPL["04-05 · Synthesis and backend"]:::s

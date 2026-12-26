@@ -5,6 +5,7 @@
 **Doubling resident warps needs a much larger register file. Which result could reverse that decision?**
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     ARCH["GPU parameters"] --> SM["replicated SM clusters"]
     ARCH --> L2["L2 slices + NoC"]
@@ -134,39 +135,14 @@ These blocks are not free to place, and three placement facts drive the whole fl
 The figure below is a **connectivity graph, not a floorplan**: it shows which blocks must exchange traffic, and therefore what the NoC has to carry. It deliberately makes no claim about where anything sits on the die — automatic graph layout cannot express geometry, and the edge-placement and scattering arguments above are made in words for exactly that reason.
 
 ```mermaid
-flowchart LR
-    subgraph INTP["silicon interposer and package"]
-      direction LR
-      HBM0["HBM stacks<br/>group 0"]
-      subgraph DIE["monolithic GPU die"]
-        direction TB
-        MC0["mem controllers<br/>plus HBM PHYs<br/>group 0"]
-        subgraph FAB["SM array with distributed L2 slices"]
-          direction TB
-          ROWA["SM cluster row"]
-          L2A["L2 slice band"]
-          ROWB["SM cluster row"]
-          NOC["on-chip network, NoC"]
-          ROWC["SM cluster row"]
-          L2B["L2 slice band"]
-          ROWD["SM cluster row"]
-        end
-        MC1["mem controllers<br/>plus HBM PHYs<br/>group 1"]
-        IOP["host and<br/>inter-GPU PHYs"]
-      end
-      HBM1["HBM stacks<br/>group 1"]
-    end
-    HBM0 --- MC0
-    MC0 --- FAB
-    FAB --- MC1
-    MC1 --- HBM1
-    ROWA --- NOC
-    ROWB --- NOC
-    ROWC --- NOC
-    ROWD --- NOC
-    L2A --- NOC
-    L2B --- NOC
-    FAB --- IOP
+flowchart TD
+    H0["Interposer · HBM group 0"] --- MC0["Controller + HBM PHY 0"]
+    H1["Interposer · HBM group 1"] --- MC1["Controller + HBM PHY 1"]
+    MC0 --- N["GPU die<br/>On-chip network"]
+    MC1 --- N
+    N --- L2["Distributed L2<br/>Two slice bands"]
+    N --- SM["SM array<br/>Four cluster rows"]
+    N --- IO["Host and inter-GPU PHYs"]
 ```
 
 **Contract.** Every undirected edge means "these two blocks exchange memory traffic, and the wiring between them is a resource somebody must budget." No edge means causality or direction, and no position means location.

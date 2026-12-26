@@ -2,26 +2,29 @@
   "signal": [
     {
       "name": "clock A",
-      "wave": "p........."
+      "wave": "01.0.1.0.1.0.1.0."
     },
     {
       "name": "clock B",
-      "wave": "0..p......"
+      "wave": "0..1.0.1.0.1.0.1."
     },
     {
       "name": "select B",
-      "wave": "0...1....."
+      "wave": "0.....1.........."
     },
     {
       "name": "direct mux",
-      "wave": "p...10p..."
+      "wave": "01.0.101.0.1.0.1."
     },
     {
       "name": "safe switched",
-      "wave": "p....0.p.."
+      "wave": "01.0.1.0...1.0.1."
     }
   ],
   "head": {
     "text": "Qualitative clock switch: direct selection can create a runt edge; break-before-make inserts dead time"
+  },
+  "config": {
+    "stepPx": 34
   }
 }

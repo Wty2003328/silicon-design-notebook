@@ -6,22 +6,23 @@
     },
     {
       "name": "psel",
-      "wave": "01...0."
+      "wave": "0.1.0.."
     },
     {
       "name": "penable",
-      "wave": "0.1..0."
+      "wave": "0..10.."
     },
     {
       "name": "pwrite",
-      "wave": "01...0."
+      "wave": "0.1.0.."
     },
     {
       "name": "pwdata[0]",
-      "wave": "x1...x.",
-      "data": [
-        "clear ch0"
-      ]
+      "wave": "x.1.x.."
+    },
+    {
+      "name": "pready",
+      "wave": "1......"
     },
     {
       "name": "i_ch_done_set0",
@@ -30,12 +31,16 @@
     },
     {
       "name": "irq_ch_done_q0",
-      "wave": "0...1..",
+      "wave": "1......",
       "node": "....b.."
     },
     {
       "name": "o_irq",
-      "wave": "0...1.."
+      "wave": "1......"
+    },
+    {
+      "name": "if clear won",
+      "wave": "1...0.."
     }
   ],
   "edge": [

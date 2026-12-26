@@ -33,12 +33,13 @@
       "Supply",
       {
         "name": "VDD_ACC_SW",
-        "wave": "=.....=0.....=.=....",
+        "wave": "=.....==.....=.=....",
         "data": [
-          "FULL_ON 0.72",
-          "PARTIAL_ON",
-          "PARTIAL_ON",
-          "FULL_ON 0.72"
+          "0.72 V",
+          "↓",
+          "OFF",
+          "↑",
+          "0.72 V"
         ]
       },
       {
@@ -103,5 +104,8 @@
   ],
   "head": {
     "text": "PD_ACC power-down and power-up: corruption, clamping, retention"
+  },
+  "config": {
+    "stepPx": 34
   }
 }

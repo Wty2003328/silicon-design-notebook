@@ -5,8 +5,8 @@
 **A change cuts active power 15% but raises runtime 25%. Does it save active energy?**
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart LR
     P["power problem"] --> DYN["dynamic: alpha C V² f"]
     P --> LEAK["leakage"]
     P --> PEAK["peak current / thermal"]
@@ -166,8 +166,6 @@ That is a cycle-accurate rule, so here it is on a cycle-accurate figure. Each ti
 ![one tick = one half clock phase; EN changes mid-high-phase](../figures/timing/075-power-reduction-techniques.svg)
 
 one tick = one half clock phase; EN changes mid-high-phase
-
-- `a~>b` runt pulse: half-width edge, violates minimum pulse width
 
 Read the two `GCLK` rows against each other. The naive AND passes `EN`'s mid-phase rise straight through, producing a rising edge and then a falling edge inside a single high phase — an extra clock edge whose timing is set by a data path. Any flop below it may capture on that edge, may violate minimum pulse width and go metastable, and is in any case referenced to an edge that static timing analysis has no arc for. The ICG version holds `ENL` at 0 until the clock falls at tick 2, so the first gated pulse is the *whole* high phase at ticks 4–5: full width, full amplitude, aligned to the source clock. The cost of that guarantee is exactly one phase of latency on the enable — the enable takes effect at the next rising edge after the falling edge that latched it.
 
@@ -498,7 +496,7 @@ $$T_{breakeven} = \frac{49\ \mu\text{J}}{3.1\ \text{mW}} \approx \mathbf{16\ ms}
 — and that ignores the cost of re-fetching the working set afterwards, which can be several times larger. Sixteen milliseconds is a *core has gone idle* timescale, not a *miss burst just ended* timescale, which is exactly why LLC resizing is driven by the power controller and not by the cache itself. It also lands the memory lever squarely on the same residency ladder as §4: the deeper the mode, the longer the window it needs.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     Q["how long is the idle window<br/>for this array"] --> A["nanoseconds<br/>between back-to-back accesses"]
     Q --> B["hundreds of ns to microseconds<br/>between bursts"]
@@ -509,7 +507,7 @@ flowchart TD
     B1 --> B2["cost: 1 to 3 cycles on a cold-way hit<br/>needs a dual-rail macro"]
     C --> C1["shutdown<br/>unit = bank or slice, drained by firmware"]
     C1 --> C2["cost: dirty write-back plus refill<br/>break-even in the tens of ms"]
-    classDef warn fill:#fde,stroke:#a44
+    classDef warn fill:#fde,stroke:#a44,color:#10283d
     class A1,B2,C2 warn
 ```
 

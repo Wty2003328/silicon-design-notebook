@@ -14,7 +14,8 @@
   \path (VM) node[nmos,anchor=D](M1){};
   \draw (M1.G) -- ++(-0.9,0) node[left]{$0$};
   \draw (M1.S) -- (5,-0.2) node[ground]{};
-  \draw (VM) -- ++(1.2,0) node[right,align=left]{$V_M$: floats up\\to 20--100 mV};
-  \node[align=center] at (5,-1.5) {two off devices in series\\leaks $I_{off}/2$ to $I_{off}/10$};
+  \draw (VM) -- ++(1.2,0) node[right,align=left]{$V_M$: floats up\\e.g. 20--100 mV};
+  \node[align=center] at (5,-1.5) {two off devices in series\\example: $I_{off}/10$ to $I_{off}/2$};
+  \node[circ] at (VM) {};
 \end{circuitikz}
 \end{document}

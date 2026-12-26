@@ -15,7 +15,8 @@ These mechanisms use different sources of parallel work. Simultaneous multithrea
 Wide machines go idle for different reasons. Scalar superscalar issue runs out of independent instructions; vector lanes run out of active elements; simultaneous multithreading (SMT) runs out of shared queues or fetch fairness. “More parallelism” is therefore not one technique but several contracts with distinct state, control, and utilization costs.
 
 ```mermaid
-flowchart TB
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart LR
     Work["Application parallelism"] --> ILP["ILP<br/>multiple scalar ops/cycle"]
     Work --> DLP["DLP<br/>same operation over elements"]
     Work --> TLP["TLP<br/>independent instruction streams"]
@@ -134,7 +135,8 @@ Lanes may be **element-partitioned** (each lane owns element indices modulo $L$)
 The datapath makes that cost asymmetry visible: each lane's arithmetic path is local and cheap to replicate, while operand supply (the banked register file plus collectors) and any cross-lane movement are *shared* structures that dominate area and energy. This is the picture the utilization factors above draw from — $\eta_{lane}$ lives in the lanes, $\eta_{issue}$ and the operand traffic of §4 live in the collectors and register file, and $\eta_{mask}$ gates individual lanes.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
+flowchart TD
     VRF["Vector RF (banked)"] --> OC["Operand collectors"]
     OC --> L0["Lane 0: FMA"]
     OC --> L1["Lane 1: FMA"]
@@ -233,17 +235,15 @@ flowchart TD
 
 That diagram shows *where* two threads merge; the value of SMT is in *when*. Below, a 4-wide issue window runs each thread alone, then both together. Neither thread alone has enough independent, ready instructions to fill four slots every cycle (dependencies and misses leave gaps); interleaving a second stream fills most of the idle slots with work that was already available.
 
-```text
-4-wide issue.   "." = idle slot (throughput lost).
+| Cycle | T0 only | T1 only | SMT |
+| --- | --- | --- | --- |
+| 1 | `A A · ·` | `B B B ·` | `A A B B` |
+| 2 | `A · · ·` | `B · · ·` | `A B B ·` |
+| 3 | `A A A ·` | `B B · ·` | `A A A B` |
+| 4 | `· · · ·` | `B · · ·` | `B B · ·` |
+| Idle slots | 10/16 | 9/16 | 3/16 |
 
-  Thread 0 alone         Thread 1 alone         SMT: T0 and T1 co-issue
-c1  a a . .            c1  b b b .            c1  a a b b
-c2  a . . .            c2  b . . .            c2  a a b b
-c3  a a a .            c3  b b . .            c3  a a b b
-c4  . . . .            c4  b . . .            c4  b . . .
-
-idle 10/16 (62%)       idle  9/16 (56%)       idle  3/16 (19%)
-```
+A and B identify the issuing threads. Each dot is an idle slot. When a ready instruction waits for space, it remains eligible in the next cycle.
 
 The combined column places all $6+7=13$ ready instructions from the two threads, leaving only $3$ idle slots — but that gain holds *only* while the shared queues and ports are not themselves the limit, which is exactly what the next bound quantifies.
 

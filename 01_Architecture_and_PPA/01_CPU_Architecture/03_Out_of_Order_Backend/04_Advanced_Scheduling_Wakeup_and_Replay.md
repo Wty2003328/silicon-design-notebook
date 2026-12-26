@@ -27,7 +27,8 @@ $$
 Selection and routing add wide priority and mux networks. Growing the window or width therefore increases both capacitance and logic depth on a loop that must complete every cycle. High-performance cores do not implement one ideal global scheduler; they decompose the problem.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     D["Dispatch<br/>renamed µops"] --> Q1["integer IQ"]
     D --> Q2["FP/vector IQ"]
     D --> Q3["memory IQ"]

@@ -9,8 +9,12 @@
       "wave": "0....1......"
     },
     {
-      "name": "P:release_flag",
-      "wave": "0.1..|.10..."
+      "name": "P:release allocated",
+      "wave": "0.1.....0..."
+    },
+    {
+      "name": "P:flag visible",
+      "wave": "0......1...."
     },
     {
       "name": "C:acquire_flag",

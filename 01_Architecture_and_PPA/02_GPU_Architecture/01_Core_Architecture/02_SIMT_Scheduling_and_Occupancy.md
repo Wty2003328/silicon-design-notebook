@@ -52,17 +52,17 @@ A GPU groups threads into warps. The warp scheduler chooses a warp whose next in
 ```mermaid
 stateDiagram-v2
     [*] --> Admitted: block fits every resource budget
-    Admitted --> Eligible: next instruction and operands available
-    Eligible --> Issued: selected and target pipe accepts
-    Issued --> Eligible: independent next instruction
-    Issued --> ScoreboardWait: produced value pending
-    Issued --> MemoryWait: load / atomic outstanding
-    Issued --> BarrierWait: arrival or fence not released
-    ScoreboardWait --> Eligible: writeback clears dependency
-    MemoryWait --> Eligible: final response / replay completes
-    BarrierWait --> Eligible: barrier generation releases
+    Admitted --> Eligible: next op and<br/>operands ready
+    Eligible --> Issued: issue
+    Issued --> Eligible: ready
+    Issued --> ScoreboardWait: await result
+    Issued --> MemoryWait: load or atomic
+    Issued --> BarrierWait: wait at barrier
+    ScoreboardWait --> Eligible: writeback
+    MemoryWait --> Eligible: response or<br/>replay completes
+    BarrierWait --> Eligible: barrier release
     Eligible --> Retired: thread exits
-    Retired --> [*]: whole block completes and frees resources
+    Retired --> [*]: release block resources<br/>after last exit
 ```
 
 “Ready” is often used loosely; this state model forces precision. A warp can be dependency-ready but not **issue-eligible for a particular slot** because the required load/store, special-function, or matrix pipeline cannot accept it. Performance counters should preserve these distinctions rather than collapse them into a single stall bucket.
@@ -147,6 +147,7 @@ $$
 and occupancy is resident warps divided by $W_{max}$. Allocation granularities round register/shared-memory use upward, producing occupancy cliffs.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     K["candidate block<br/>threads, warps, registers/thread,<br/>shared memory/block"] --> Q["round each request to<br/>hardware allocation quantum"]
     Q --> R{"RF capacity remains?"}
@@ -178,22 +179,23 @@ For a memory latency of 400 cycles, 32 resident warps do not hide latency if eve
 Trace the intended overlap. Warp 0's miss is not accelerated; its empty cycles are filled with other warps whose next operations are independent:
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 116, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant S as Warp scheduler
     participant W0 as Warp 0
     participant W1 as Warp 1
     participant W2 as Warp 2
     participant M as Memory system
-    S->>W0: issue load at cycle 0
+    S->>W0: issue load<br/>at cycle 0
     W0->>M: coalesced requests
-    Note over W0,M: W0 becomes ineligible, data is still hundreds of cycles away
+    Note over W0,M: W0 becomes ineligible, data is<br/>still hundreds of cycles away
     S->>W1: issue independent ALU work
     S->>W2: issue independent load / ALU work
     loop while W0 waits
-        S->>S: select another compatible eligible warp
+        S->>S: select another<br/>compatible<br/>eligible warp
     end
     M-->>W0: final response writes destination
-    W0-->>S: scoreboard clears, W0 re-enters eligible set
+    W0-->>S: scoreboard<br/>clears,<br/>W0 re-enters<br/>eligible set
 ```
 
 This succeeds only if the other warps do not encounter the same correlated stall. If every warp misses on the same memory partition, waits at the same barrier, or targets a saturated load/store pipe, resident count is high but the eligible set still empties.
@@ -222,7 +224,8 @@ Operand collectors decouple register-bank reads from execution issue. A warp sel
 For each scheduler partition, the implementation can be understood as mask construction followed by priority selection:
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
     R["resident warp bits"] --> AND["legal-candidate AND tree"]
     D["decoded next instruction<br/>sources ready"] --> AND
     B["not waiting on barrier,<br/>fence, replay, or exception"] --> AND
@@ -309,32 +312,13 @@ The paragraph above lists three multi-tenant options — partition SMs, time-sli
 **Mechanism — a static spatial partition of the datapath.** Multi-Instance GPU (MIG) carves one physical GPU into up to seven **instances**, each a self-contained small GPU. The partition follows the physical hierarchy: SMs are grouped into GPU Processing Clusters (GPCs); the L2 is sliced; and HBM sits behind several memory controllers, each owning channels. An instance is assigned *dedicated* GPCs (hence SMs), *dedicated* L2 slices, and *dedicated* memory-controller channels — so it owns a fixed fraction of both HBM capacity and HBM bandwidth — plus a separate address space and fault domain. The on-chip crossbar routes each instance's traffic only to its own slices and channels; no path exists from one instance's SMs to another's L2 or DRAM. Bandwidth and faults are therefore contained *by construction*, not by scheduling policy.
 
 ```mermaid
-flowchart TB
-    XBar["work distributor + on-chip crossbar<br/>routes each instance only to its own slices"]
-    subgraph GPU["one physical GPU under MIG<br/>static spatial partition, up to 7 instances"]
-      direction LR
-      subgraph I0["instance 0 — isolated fault + address domain"]
-        direction TB
-        G0["GPC group 0<br/>dedicated SMs"] --> L0["dedicated L2 slices"]
-        L0 --> M0["dedicated mem-controller channels"]
-        M0 --> H0["HBM sites 0"]
-      end
-      subgraph I1["instance 1"]
-        direction TB
-        G1["GPC group 1<br/>dedicated SMs"] --> L1["dedicated L2 slices"]
-        L1 --> M1["dedicated mem-controller channels"]
-        M1 --> H1["HBM sites 1"]
-      end
-      subgraph Ik["instance k …"]
-        direction TB
-        Gk["GPC group k<br/>dedicated SMs"] --> Lk["dedicated L2 slices"]
-        Lk --> Mk["dedicated mem-controller channels"]
-        Mk --> Hk["HBM sites k"]
-      end
-    end
-    XBar --> G0
-    XBar --> G1
-    XBar --> Gk
+flowchart TD
+    X["One physical GPU<br/>Work distributor and crossbar"] --> G0["Instance 0<br/>Dedicated SMs"]
+    X --> G1["Instance 1<br/>Dedicated SMs"]
+    X --> Gk["Instance k<br/>Dedicated SMs"]
+    G0 --> L0["L2 slices 0"] --> M0["Memory channels 0"] --> H0["HBM partition 0"]
+    G1 --> L1["L2 slices 1"] --> M1["Memory channels 1"] --> H1["HBM partition 1"]
+    Gk --> Lk["L2 slices k"] --> Mk["Memory channels k"] --> Hk["HBM partition k"]
 ```
 
 Each instance owns a private GPC→L2-slice→channel→HBM path; no arc crosses an instance boundary, and *that missing arc is the isolation*. Place the three options on one axis, sharing versus isolation:

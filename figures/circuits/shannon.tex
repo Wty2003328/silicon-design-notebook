@@ -6,19 +6,19 @@
   \node[and port] (P0) at (2.6,2.45) {};
   \node[and port] (P1) at (2.6,-0.4) {};
   \node[or port] (O) at (5.4,1.0) {};
-  \draw (I.in) -- ++(-0.8,0) coordinate (A) node[circ]{} node[left]{$A$};
+  \draw (I.in) -- ++(-0.8,0) coordinate (A) node[circ]{} -- ++(-0.45,0) node[left]{$A$};
   \draw (A) |- (P0.in 1);
   \draw (I.out) -| (P1.in 1) node[pos=0.25,above]{$\overline A$};
   \draw (P0.in 2) -- ++(-0.8,0) node[left]{$B$};
   \draw (P1.in 2) -- ++(-0.8,0) node[left]{$C$};
   \draw (P0.out) -- (O.in 1); \draw (P1.out) -- (O.in 2);
   \draw (O.out) -- ++(1.0,0) node[right]{$F$};
-  \node[below,align=center] at (2.7,-1.4) {SOP\\gate\\network};
+  \node[below,align=center] at (2.7,-1.4) {SOP gate network};
   \node[draw,rounded corners,minimum width=1.7cm,minimum height=1.7cm,align=center] (M) at (11.4,1.0) {2:1\\MUX};
   \draw (M.west) ++(0,0.4) -- ++(-1.3,0) node[left]{$B=D_1$};
   \draw (M.west) ++(0,-0.4) -- ++(-1.3,0) node[left]{$C=D_0$};
   \draw (M.south) -- ++(0,-0.9) node[below]{$A$};
   \draw (M.east) -- ++(0.9,0) node[right]{$F$};
-  \node[below,align=center] at (11.4,-1.4) {Shannon\\form};
+  \node[below,align=center] at (11.4,-1.4) {Shannon form};
 \end{circuitikz}
 \end{document}

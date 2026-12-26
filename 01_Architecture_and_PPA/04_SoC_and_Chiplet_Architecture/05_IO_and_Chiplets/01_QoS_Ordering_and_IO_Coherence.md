@@ -74,7 +74,8 @@ Monitoring identity should be separable from control identity: several cores may
 Every arbitration point shares one anatomy: each traffic class has its own queue, an optional **regulator** shapes how large a burst that class may release (the token bucket of §4), and an **arbiter** applies exactly one policy to pick a single winner per cycle. The schemes below differ only in the rule inside that arbiter box — fixed priority, round-robin, weighted/deficit, or age/deadline are alternative policies, not alternative structures.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
     Q0["class 0 queue: control / latency"] --> R0["regulator (r,b)"]
     Q1["class 1 queue: bandwidth"] --> R1["regulator (r,b)"]
     Q2["class 2 queue: best effort"] --> R2["regulator (r,b)"]
@@ -178,7 +179,8 @@ Coherence scope may be inner, outer, system, or device-specific. “Coherent” 
 **Protocol names for the three modes.** In Arm AMBA terms the taxonomy above has standard names, and naming the snoop *direction* is the quickest way to keep them straight. Noncoherent DMA is a **no-snoop** access (plain AXI, or ACE-Lite with coherency disabled): the device reaches memory directly and software does the cache maintenance. I/O coherent is **one-way (unidirectional) snoop**, the domain of an **ACE-Lite** master (CHI RN-I): its read or write makes the home snoop the fully coherent CPU caches so the device always sees the current copy — but the device exposes no snoop input, so it is never snooped back. Coherence flows *toward* the device, not *from* it. Device cache coherent is **two-way snoop**, a full **ACE** master (CHI RN-F): its cache holds shareable lines and answers snoops like any CPU. The asymmetry is the whole point — one-way snoop buys correct visibility for a cacheless or write-through device without the writeback, eviction, and deadlock-avoidance burden of being a snoopable agent. The coherent read path is then just device → home → one-way snoop of the CPUs → LLC/memory → device:
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     DEV["I/O device read (ACE-Lite, no snoopable cache)"] --> HN["interconnect home / snoop filter"]
     HN -->|"one-way snoop"| CPU["fully coherent CPU caches"]
     CPU -->|"dirty data or clean ack"| HN
@@ -213,28 +215,29 @@ Both columns share one definition shape — the operand is an effective (virtual
 Use a network-interface controller (NIC) transmit descriptor as the concrete path. The CPU writes a packet buffer and descriptor in write-back cache, rings a memory-mapped doorbell, and the NIC reads the descriptor/data. A baseline noncoherent design can work only if software cleans every dirty cache line before the doorbell and invalidates completion lines afterward. Missing one maintenance operation exposes stale data. **I/O coherence removes that manual visibility step by letting the home snoop CPU caches; it does not remove ordering, translation, QoS, or fault state.**
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 116, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
-    participant CPU as "CPU + cache"
-    participant DEV as "coherent NIC"
-    participant IOM as "IOMMU"
-    participant FAB as "NoC/QoS fabric"
-    participant H as "home/directory"
-    CPU->>CPU: "write packet + descriptor D52"
-    CPU->>DEV: "release/fence, doorbell D52"
-    DEV->>IOM: "ReadShared(IOVA, RID=9, context, class=control)"
-    alt "translation/permission fault"
-        IOM-->>DEV: "fault(RID=9), retain D52 as fault-pending"
-        CPU->>IOM: "repair mapping, invalidate/fence"
-        DEV->>IOM: "bounded replay of D52 read"
+    participant CPU as CPU + cache
+    participant DEV as coherent NIC
+    participant IOM as IOMMU
+    participant FAB as NoC/QoS fabric
+    participant H as Home<br/>directory
+    CPU->>CPU: write packet<br/>+ descriptor D52
+    CPU->>DEV: release/fence,<br/>doorbell D52
+    DEV->>IOM: ReadShared IOVA,<br/>RID=9, context,<br/>control class
+    opt mapping fault
+        IOM-->>DEV: fault(RID=9),<br/>retain D52 as<br/>fault-pending
+        CPU->>IOM: repair mapping, invalidate/fence
+        DEV->>IOM: bounded replay<br/>of D52 read
     end
-    IOM->>FAB: "PA + requester/order/QoS/security/coherent attributes"
-    FAB->>H: "admit and arbitrate under control-class budget"
-    H->>CPU: "snoop dirty descriptor/cache line if needed"
-    CPU-->>H: "data + downgrade/ack"
-    H-->>FAB: "Data(RID=9, coherence state, poison status)"
-    FAB-->>DEV: "ordered response, retire RID=9 once"
-    DEV->>DEV: "fetch payload, transmit"
-    DEV->>CPU: "coherent completion write, interrupt after visibility point"
+    IOM->>FAB: PA, requester,<br/>order and QoS,<br/>security and<br/>coherence
+    FAB->>H: admit and<br/>arbitrate under<br/>control-class<br/>budget
+    H->>CPU: snoop dirty descriptor/cache<br/>line if needed
+    CPU-->>H: data + downgrade/ack
+    H-->>FAB: Data(RID=9,<br/>coherence state,<br/>poison status)
+    FAB-->>DEV: ordered response,<br/>retire RID=9 once
+    DEV->>DEV: fetch payload,<br/>transmit
+    DEV->>CPU: coherent<br/>completion<br/>write,<br/>interrupt after<br/>visibility point
 ```
 
 **1. Publish before notifying.** CPU stores may sit in a store buffer or cache and the interconnect may use independent channels. A release operation/fence orders the descriptor and payload writes before the doorbell. The doorbell's arrival tells the device that descriptor `D52` exists; it is not by itself proof that unordered older stores are visible. Coherence answers *which copy is current* when the device reads, while the fence answers *whether the producer was allowed to advertise the work yet*.
@@ -368,7 +371,8 @@ An interrupt is the fabric's asynchronous control plane: the mechanism that turn
 **Why routing must be architected.** A shared system-on-chip has hundreds of interrupt sources — per-device completion and error lines, timers, performance-counter overflows, mailboxes — and a handful to dozens of cores, each possibly hosting several virtual machines. Delivery must (a) select a target core by affinity or policy, (b) prioritize so an urgent source preempts a background one, (c) mask per core during critical sections, and (d) ideally reach a guest without a hypervisor trap. Software polling of every source wastes energy and destroys latency, so a dedicated **interrupt controller** performs the select/prioritize/mask decision in hardware. Its minimal structure is two-tier — a global **distributor** holding source→target routing, per-source priority, and pending state; and a per-core **interface/redistributor** holding the running-priority comparison that raises the core's interrupt pin. The split exists for the same reason a network-on-chip separates global routing from local arbitration (§3): affinity and priority are a chip-wide table, but the accept/preempt decision is per core and must be fast.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     DEVw["device wire (SPI, level or edge)"] --> DIST["distributor / PLIC (priority, affinity, pending)"]
     COREx["core issuing an IPI"] -->|"SGI or MSIP register write"| DIST
     DEVm["PCIe or coherent device"] -->|"MSI posted write (addr, data)"| ITS["ITS or IMSIC<br/>translate DeviceID and Event<br/>to INTID and target, IOMMU-checked"]

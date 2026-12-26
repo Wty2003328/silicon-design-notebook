@@ -82,7 +82,7 @@ endmodule
 The critical path drops to $\max(t_{mul},\ t_{add}) + t_{setup} + t_{skew}$ — roughly halved — while **throughput stays one result per cycle** once the pipe is full. The `valid` bit is not optional bookkeeping: without it, downstream cannot distinguish a real result from the garbage present during fill/flush, and any control that keys off the result must itself be delayed by the same +1.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart LR
   subgraph SC["Single cycle: one long path"]
     IA["a,b,c,d,e<br/>(from flops)"] --> M1["a*b"]
@@ -180,8 +180,8 @@ endmodule
 The FSMD trades **area for time**: one adder reused over $W$ cycles instead of $W$ adders in a combinational tree. That is the opposite trade to §1's pipeline — pick FSMD when the operation is infrequent or the operand is wide enough that a flat datapath would blow the area or the path; pick a pipeline when you need a result every cycle.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
   START["start"] --> FSM["Control FSM<br/>IDLE / RUN / FIN"]
   FSM -- "commands<br/>load, add, shift" --> DP["Datapath<br/>acc, mcand, mplier, cnt"]
   DP -- "status<br/>cnt==W-1, mplier[0]" --> FSM
@@ -192,8 +192,8 @@ flowchart LR
 ```mermaid
 stateDiagram-v2
   [*] --> IDLE
+    RUN: RUN<br/>shift and add
   IDLE --> RUN: start
-  RUN --> RUN: shift and add
   RUN --> FIN: last step
   FIN --> IDLE: done
 ```
@@ -557,7 +557,7 @@ endmodule
 ```
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
   REQ["req[N-1:0]"] --> MASK["mask AND req<br/>(eligible window)"]
   MASK --> PICK["any masked set?"]

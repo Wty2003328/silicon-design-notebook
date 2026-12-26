@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 291" width="780" height="291" font-family="Arial, sans-serif" font-size="17">
+<title>The packet starts at R00, travels east through R10 and R20, then turns north to R21. Each hop takes two cycles.</title>
+<rect width="780" height="291" fill="white"/>
+<line x1="98" y1="238" x2="223" y2="238" stroke="#ae430f" stroke-width="4" stroke-dasharray="none" />
+<line x1="98" y1="238" x2="98" y2="154" stroke="#d4e0e6" stroke-width="4" stroke-dasharray="none" />
+<line x1="98" y1="154" x2="223" y2="154" stroke="#d4e0e6" stroke-width="4" stroke-dasharray="none" />
+<line x1="98" y1="154" x2="98" y2="70" stroke="#d4e0e6" stroke-width="4" stroke-dasharray="none" />
+<line x1="98" y1="70" x2="223" y2="70" stroke="#d4e0e6" stroke-width="4" stroke-dasharray="none" />
+<line x1="223" y1="238" x2="348" y2="238" stroke="#ae430f" stroke-width="4" stroke-dasharray="none" />
+<line x1="223" y1="238" x2="223" y2="154" stroke="#d4e0e6" stroke-width="4" stroke-dasharray="none" />
+<line x1="223" y1="154" x2="348" y2="154" stroke="#d4e0e6" stroke-width="4" stroke-dasharray="none" />
+<line x1="223" y1="154" x2="223" y2="70" stroke="#d4e0e6" stroke-width="4" stroke-dasharray="none" />
+<line x1="223" y1="70" x2="348" y2="70" stroke="#d4e0e6" stroke-width="4" stroke-dasharray="none" />
+<line x1="348" y1="238" x2="348" y2="154" stroke="#ae430f" stroke-width="4" stroke-dasharray="none" />
+<line x1="348" y1="154" x2="348" y2="70" stroke="#d4e0e6" stroke-width="4" stroke-dasharray="none" />
+<rect x="66" y="219" width="64" height="38" rx="5" fill="#ffffff" stroke="#ae430f"/>
+<text x="98" y="244" text-anchor="middle" font-size="17" font-weight="700" fill="#ae430f">R00</text>
+<rect x="66" y="135" width="64" height="38" rx="5" fill="#ffffff" stroke="#435e72"/>
+<text x="98" y="160" text-anchor="middle" font-size="17" font-weight="700" fill="#435e72">R01</text>
+<rect x="66" y="51" width="64" height="38" rx="5" fill="#ffffff" stroke="#435e72"/>
+<text x="98" y="76" text-anchor="middle" font-size="17" font-weight="700" fill="#435e72">R02</text>
+<rect x="191" y="219" width="64" height="38" rx="5" fill="#ffffff" stroke="#ae430f"/>
+<text x="223" y="244" text-anchor="middle" font-size="17" font-weight="700" fill="#ae430f">R10</text>
+<rect x="191" y="135" width="64" height="38" rx="5" fill="#ffffff" stroke="#435e72"/>
+<text x="223" y="160" text-anchor="middle" font-size="17" font-weight="700" fill="#435e72">R11</text>
+<rect x="191" y="51" width="64" height="38" rx="5" fill="#ffffff" stroke="#435e72"/>
+<text x="223" y="76" text-anchor="middle" font-size="17" font-weight="700" fill="#435e72">R12</text>
+<rect x="316" y="219" width="64" height="38" rx="5" fill="#ffffff" stroke="#ae430f"/>
+<text x="348" y="244" text-anchor="middle" font-size="17" font-weight="700" fill="#ae430f">R20</text>
+<rect x="316" y="135" width="64" height="38" rx="5" fill="#ffffff" stroke="#ae430f"/>
+<text x="348" y="160" text-anchor="middle" font-size="17" font-weight="700" fill="#ae430f">R21</text>
+<rect x="316" y="51" width="64" height="38" rx="5" fill="#ffffff" stroke="#435e72"/>
+<text x="348" y="76" text-anchor="middle" font-size="17" font-weight="700" fill="#435e72">R22</text>
+<text x="425" y="65" text-anchor="start" font-size="20" font-weight="700" fill="#132e44">XY route · 3 hops</text>
+<text x="425" y="109" text-anchor="start" font-size="18" font-weight="400" fill="#132e44">Start at R00.</text>
+<text x="425" y="148" text-anchor="start" font-size="18" font-weight="700" fill="#ae430f">East twice → R10 → R20</text>
+<text x="425" y="187" text-anchor="start" font-size="18" font-weight="700" fill="#ae430f">North once → R21</text>
+<text x="425" y="239" text-anchor="start" font-size="17" font-weight="400" fill="#435e72">3 × 2 cycles = 6 transit cycles</text>
+</svg>

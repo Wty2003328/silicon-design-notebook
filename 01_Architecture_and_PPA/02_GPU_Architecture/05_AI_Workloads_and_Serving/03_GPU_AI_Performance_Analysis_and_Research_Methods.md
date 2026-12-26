@@ -100,23 +100,9 @@ $$P\le\min\left(P_{compute},\;I_{L1}BW_{L1},\;I_{L2}BW_{L2},\;I_{HBM}BW_{HBM},\;
 
 The shape is two straight lines on log-log axes: a diagonal memory roof that rises with intensity until it meets the flat compute roof at the **ridge point** $I^*$. Left of the ridge you are on the slope (memory-bound); right of it you are under the flat roof (compute-bound). The single point marked below is the worked kernel of §3.4:
 
-```text
-  attainable FLOP/s  (log-log axes)
-       |                          ______________  compute roof (990 TFLOP/s)
-       |                         /
-       |                        /  <-- ridge  I* = 990 / 3.35 = 296 FLOP/byte
-       |       memory roof     /
-       |       slope = BW     /
-       |                    _/
-   107 |- - - - - - - - -*_/          * = decode GEMM of 3.4
-       |              _/  :               I = 32 FLOP/byte -> memory-bound
-       |            _/    :               ceiling = 32 x 3.35 = 107 TFLOP/s
-       |          _/      :               (11% of compute peak)
-       |     ___/         :
-       |__/______________ :______________________________________
-                        I=32          I*=296     operational intensity
-       |<--------- memory-bound ------->|<----- compute-bound ----->|
-```
+![Decode · 107 TFLOP/s. The memory and compute ceilings meet at 296 operations per byte.](../../../figures/illustrations/decode-roofline.svg)
+
+The sloping limit is intensity × bandwidth. The flat limit is 990 TFLOP/s.
 
 Use **measured physical traffic** for each tier, not tensor sizes alone. Cache reuse means L2 and HBM bytes differ. Sector overfetch means physical bytes exceed useful tensor bytes. Collectives read/write local HBM in addition to fabric payload.
 

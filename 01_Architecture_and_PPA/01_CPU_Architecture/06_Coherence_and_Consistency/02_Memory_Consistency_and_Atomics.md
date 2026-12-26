@@ -17,7 +17,8 @@ Coherence concerns copies of one address; memory consistency constrains the orde
 Coherence guarantees a sensible order for writes to one cache line. Consistency constrains the order in which operations to **different** addresses may become visible. A coherent machine can still allow outcomes that surprise a programmer expecting sequential execution.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     Program["program order"] --> Core["store buffer / OoO loads / speculation"]
     Core --> Cache["coherent cache hierarchy"]
     Cache --> Fabric["ordering points + interconnect"]
@@ -69,20 +70,21 @@ The release store may allocate early, but its visibility permission remains bloc
 Now inject an invalidation for `data` after the consumer speculatively reads it but before the acquire is resolved. A conservative core delays the data load. An aggressive core marks the completed load as exposed to the invalidation and, if the acquire later establishes an ordering edge that makes the old observation illegal, kills the dependent instruction slice and replays from the load. The repair path must clear destination readiness, cancel or generation-tag dependent wakeups, preserve older retired state, and prevent the first value from reaching retirement or an external side effect.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 136, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
-    participant ROB as ROB / retirement
-    participant LSQ as LSQ + store buffer
+    participant ROB as ROB /<br/>retirement
+    participant LSQ as LSQ + store<br/>buffer
     participant L1 as coherent L1
-    participant H as home / ordering point
-    ROB->>LSQ: retire data=42 into store entry S0
-    LSQ->>L1: acquire write permission for data
-    ROB->>LSQ: release flag=1 with predecessor set {S0}
-    L1->>H: ownership/data transaction
+    participant H as home /<br/>ordering point
+    ROB->>LSQ: retire data=42<br/>into store entry S0
+    LSQ->>L1: acquire write<br/>permission for data
+    ROB->>LSQ: release flag=1 with<br/>predecessor set {S0}
+    L1->>H: ownership/data<br/>transaction
     H-->>LSQ: data store reaches required ordering point
-    LSQ->>LSQ: clear release predecessor bit
+    LSQ->>LSQ: clear release<br/>predecessor bit
     LSQ->>H: publish flag=1
     H-->>LSQ: release ordered
-    LSQ-->>ROB: release may retire/complete per ISA contract
+    LSQ-->>ROB: release may<br/>retire/complete<br/>per ISA contract
 ```
 
 ### Concrete trace: atomic increment under contention
@@ -141,6 +143,7 @@ To decode that cycle, name its two edge kinds. A store→load arrow *inside one 
 Neither load sees the other's store because that store is still private in a buffer — the store→load edge *to a different address* is exactly what TSO leaves unordered. This is the microarchitectural realization of the `fr` edges above.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     subgraph H0 ["Hart 0"]
         A0["store x=1"] --> B0["buffer holds x=1"]
@@ -254,7 +257,8 @@ epoch
 The fence's age divides memory operations into older predecessors and younger successors. An implementation then defines an **ordering point** for every class. Examples are “load value is irrevocably validated,” “store has reached the coherence serialization point,” “MMIO write response has returned from the device domain,” and “all invalidation acknowledgements have arrived.” “Request left the LSU” is usually too early; “data reached DRAM cells” is usually unnecessarily late.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
     D["Decode fence<br/>age, pred, succ, scope"] --> FQ["Fence/ordering queue entry"]
     FQ --> OL["Older-load ledger<br/>executed + validated?"]
     FQ --> OS["Older-store ledger<br/>committed + ordered?"]

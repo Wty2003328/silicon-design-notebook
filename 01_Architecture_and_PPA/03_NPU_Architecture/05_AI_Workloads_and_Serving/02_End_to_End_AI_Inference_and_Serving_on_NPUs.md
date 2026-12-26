@@ -25,7 +25,8 @@ Cold-start time can be minutes while one warm device execution is milliseconds. 
 ## 1. Deployment path: object storage to executable NPU state
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     A["object storage / checkpoint shards"] --> B["network + host page cache"]
     B --> C["host DRAM staging"]
     C --> D["deserialize / verify / transform"]
@@ -73,28 +74,29 @@ Warm-up must cover the executable variants used by production. Warming only the 
 ## 2. Request path from the network to the NPU
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 116, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant C as Client
-    participant F as Frontend / router
-    participant H as Host serving process
+    participant F as Frontend<br/>/ router
+    participant H as Host serving<br/>process
     participant R as NPU runtime
     participant N as NPU device(s)
     C->>F: RPC request
-    F->>H: route model/version/tenant
-    H->>H: parse, tokenize, validate
-    H->>H: admission + KV reservation
-    H->>R: enqueue prefill descriptor
-    R->>N: DMA inputs + launch executable
-    N-->>R: prefill completion + KV state
+    F->>H: route<br/>model/version/tenant
+    H->>H: parse, tokenize,<br/>validate
+    H->>H: admission + KV<br/>reservation
+    H->>R: enqueue prefill<br/>descriptor
+    R->>N: DMA inputs<br/>+ launch<br/>executable
+    N-->>R: prefill<br/>completion<br/>+ KV state
     loop each accepted output step
-        H->>R: enqueue decode batch
-        R->>N: launch decode + collectives
-        N-->>R: logits / selected token
+        H->>R: enqueue<br/>decode batch
+        R->>N: launch decode<br/>+ collectives
+        N-->>R: logits /<br/>selected token
         R-->>H: completion
-        H->>H: sample, stop check, schedule next
+        H->>H: sample,<br/>stop check,<br/>schedule next
         H-->>C: streamed token
     end
-    H->>H: release KV and accounting state
+    H->>H: release KV and<br/>accounting state
 ```
 
 This sequence is a logical view. Implementations may sample on-device, use persistent device loops, or let the runtime enqueue future steps. The invariant is that request state, device state, and returned tokens remain associated with the correct model/version/tenant through batching and cancellation.

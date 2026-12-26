@@ -15,6 +15,7 @@ Execution may happen speculatively and out of order; retirement is the ordered b
 Out-of-order execution is useful only because the machine can present the illusion of in-order completion. Hundreds of younger operations may execute, write physical registers, issue misses, and train predictors, yet an older fault must expose a state equivalent to sequential execution immediately before the faulting instruction.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     Dispatch["rename + ROB allocate"] --> Execute["out-of-order execute"]
     Execute --> Complete["complete + exception metadata"]
@@ -101,6 +102,7 @@ If multiple instructions fault, program age decides. If one instruction has seve
 The ROB head runs the same decision every cycle — commit, or recover — and the two recovery arms (a fault reaching the head, or a branch resolving wrong) differ only in the squash boundary and the map they restore from.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     Head["ROB head each cycle"] --> Done{"head complete<br/>and fault-free?"}
     Done -->|"incomplete"| Stall["stall commit<br/>head-of-line block"]
@@ -295,17 +297,18 @@ Detection lives at each source — cache and register arrays, the memory control
 The essential move is that the "fault" is carried by a *data value* and realized at the precise boundary of whichever instruction consumes it — the §4 discipline with the error riding a datum instead of being raised by decode or execute.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 136, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
-    participant MC as memory / ECC source
-    participant LSQ as load-store queue
-    participant ROB as ROB / retirement
+    participant MC as memory /<br/>ECC source
+    participant LSQ as load-store<br/>queue
+    participant ROB as ROB /<br/>retirement
     participant Trap as trap vector
-    MC-->>LSQ: return data plus poison (uncorrectable)
-    LSQ->>ROB: complete load, tag entry pending-MCE
-    Note over ROB: continue speculatively, not yet an exception
-    ROB->>ROB: load becomes oldest and would retire
-    ROB->>ROB: commit older, squash load and younger
-    ROB->>Trap: raise precise MCE with cause, address, PC
+    MC-->>LSQ: return data<br/>plus poison<br/>(uncorrectable)
+    LSQ->>ROB: complete load, tag<br/>entry pending-MCE
+    Note over ROB: speculate<br/>defer exception
+    ROB->>ROB: load becomes oldest<br/>and would retire
+    ROB->>ROB: commit older, squash<br/>load and younger
+    ROB->>Trap: raise precise<br/>MCE with cause,<br/>address, PC
 ```
 
 Two invariants follow directly from the rest of this page. First, **a mis-speculated consumer raises nothing**: a load that read poison but is squashed before retirement carries its pending-MCE bit into the discarded epoch and delivers no exception — the §4/§9 rule that killed epochs cannot raise ghost exceptions applies unchanged, and the MCE fires only on a load that would architecturally retire. Second, **poison is contained to the consumer**: a single bad bit faults exactly one thread or virtual machine — which the operating system or hypervisor can terminate or repair — rather than the whole machine. Poison travels with the data — a forwarded value, or one a device wrote by direct memory access (DMA), stays flagged until someone consumes it — and byte/granule-level poison lets a load of the clean bytes of a partially-poisoned line proceed without faulting. This is what converts an SDC risk into a precise, contained, recoverable exception — the entire purpose of the architecture.

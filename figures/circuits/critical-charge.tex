@@ -1,14 +1,14 @@
 \documentclass[border=6pt]{standalone}
 \usepackage{circuitikz}
 \begin{document}
-\begin{circuitikz}[scale=1.0]
+\begin{circuitikz}[american,scale=1.0]
   \draw (0,0) node[not port](INV){};
   \draw (INV.out) -- (2.4,0);
   \draw (2.4,0) node[circle,fill,inner sep=1.5pt]{};
   \draw (2.4,0.4) node{$Q$};
   \draw (2.4,0) to[C=$C_{node}$] (2.4,-2.2) node[ground]{};
-  \draw (2.4,0) -- (4.4,0);
-  \draw (4.4,0) to[I=$i_{strike}$] (4.4,-2.2) node[ground]{};
+  \draw (2.4,0) -- (4.75,0);
+  \draw (4.75,0) to[I=$i_{strike}$] (4.75,-2.2) node[ground]{};
   \draw (INV.in) -- (-1.6,0);
   \draw (-1.6,0.4) node{$\overline{Q}$};
 \end{circuitikz}

@@ -47,7 +47,8 @@ The same person may own several stages at a small company; a large company may s
 "Chip power: 250 W" says almost nothing unless we identify who crosses that 250 W boundary. A chip may have multiple dies, static random-access memory (SRAM), high-bandwidth memory (HBM), input/output (I/O) physical-layer interfaces (PHYs), always-on islands, analog oscillators and internal regulators. A server adds fans, host cores, network interface controllers (NICs), external memory and power supply losses. Start with a rail map and a schematic, not an assumed subtraction.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
     AC["AC wall inlet"] --> PSU["AC/DC supply"]
     PSU --> B["Board DC inlet"]
     B --> VR1["Core VRM"]
@@ -294,24 +295,25 @@ Construct directed microbenchmarks to decouple correlated activity for fitting, 
 A useful minimal experimental sequence is:
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 136, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant H as Harness
-    participant D as Device / workload
-    participant C as Hardware counters
+    participant D as Device<br/>/ workload
+    participant C as Hardware<br/>counters
     participant A as Acquisition
-    H->>D: Apply approved config, initialize, warm up
+    H->>D: Apply approved<br/>config,<br/>initialize, warm up
     H->>A: Arm buffer and marker capture
     A-->>H: Armed, range and timebase valid
-    H->>D: Start marker at defined state
-    D->>C: Snapshot/latch start counters
+    H->>D: Start marker<br/>at defined state
+    D->>C: Snapshot/latch<br/>start counters
     D-->>A: Timestamped start marker
-    D->>D: Execute known useful work
-    D->>C: Snapshot/latch end counters
+    D->>D: Execute known<br/>useful work
+    D->>C: Snapshot/latch<br/>end counters
     D-->>A: End marker after completion/drain contract
     C-->>H: Counter deltas and validity flags
     A-->>H: Samples, times and faults
-    D-->>H: Output digest, completion/error/throttle status
-    H->>H: Align ROI, integrate, validate, publish
+    D-->>H: Output digest,<br/>completion/error/throttle<br/>status
+    H->>H: Align ROI, integrate,<br/>validate, publish
 ```
 
 This is conceptual order with explicit start/end edges; actual interfaces may differ. The marker and counter latching must be designed to limit or quantify their skew relative to work. If hardware initialization/launch and post-processing count in one metric, they must count in the reference too. For GPU asynchronous work, host API return may precede execution; use device completion/stream events or a workload-specific hardware-actual marker. Include required drains and final writebacks or state explicitly excluded. Never compare device-only energy with a host-timed ROI that includes idle launch overhead.

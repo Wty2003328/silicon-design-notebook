@@ -38,5 +38,8 @@
   ],
   "head": {
     "text": "Denied quiescence: the device refuses, the clock never stops, and the channel returns to Q_RUN"
+  },
+  "config": {
+    "stepPx": 54
   }
 }

@@ -40,7 +40,7 @@ where $I_{\text{base}}$ = base instruction forms, $I_e$ = forms added by extensi
 The structure is a frozen core that every implementation carries, an opt-in pool that each design draws from by area, and a *profile* that re-freezes a chosen bundle so software has one target to compile against:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk"}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     BASE["Frozen base RV32I / RV64I<br/>~40 integer instr, guaranteed never to change"]
     BASE -->|"add M A F D Zicsr Zifencei"| G["RV64G<br/>general-purpose bundle"]
@@ -133,15 +133,16 @@ where the length $\ell(\cdot)$ is itself a function of the bytes at $s_k$ (prefi
 
 The layout that makes decode cheap is best shown once, then reasoned about — this is the *only* bit-field figure this page keeps, because the placement **is** the design argument:
 
-```text
-        31          25 24    20 19    15 14  12 11     7 6      0
-R-type: |  funct7     |  rs2   |  rs1   | fn3 |  rd     | opcode |
-I-type: |  imm[11:0]           |  rs1   | fn3 |  rd     | opcode |
-S-type: | imm[11:5]   |  rs2   |  rs1   | fn3 | imm[4:0]| opcode |
-                        ^^^^^^   ^^^^^^         ^^^^^^
-                        rs2      rs1            rd   ← always these columns
-        ^ imm[31] is the immediate's sign bit in EVERY format that has one
-```
+| Instruction bits | R-type | I-type | S-type |
+| --- | --- | --- | --- |
+| 31–25 | funct7 | imm[11:5] | imm[11:5] |
+| 24–20 | rs2 | imm[4:0] | rs2 |
+| 19–15 | rs1 | rs1 | rs1 |
+| 14–12 | funct3 | funct3 | funct3 |
+| 11–7 | rd | rd | imm[4:0] |
+| 6–0 | opcode | opcode | opcode |
+
+A register field stays in the same bit positions whenever it is present. In the signed immediate formats shown, instruction bit 31 supplies the sign.
 
 Two hardware wins fall out of this:
 
@@ -324,7 +325,7 @@ $$
 where 12 = page-offset bits, 9 = VPN (virtual page number) index bits per level, $L$ = levels. $L=3 \Rightarrow$ **Sv39** (39-bit VA, 512 GB reach), $L=4 \Rightarrow$ **Sv48**, $L=5 \Rightarrow$ **Sv57**. You buy one more level of reach at the cost of **one more dependent memory access per walk** — the reach-vs-latency knee the TLB exists to hide (→ [TLB and Virtual Memory](../05_Virtual_Memory/01_TLB_and_Virtual_Memory.md)).
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A["satp.PPN<br/>(root table = 1 page)"] --> B["index level with VPN slice (9 bits)"]
     B --> C{"PTE valid?"}

@@ -15,21 +15,16 @@ This page gives the end-to-end flow, the hand-off contract at each boundary, the
 ## 1. The flow at a glance
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
 flowchart TD
     SPEC["Spec / PPA targets<br/>(power, perf, area, cost, schedule)"]:::s0
-    subgraph FRONT["Front end"]
-        ARCH["01 · Architecture + PPA<br/>µarch, perf model, early power"]:::s1
-        RTL["03 · Frontend RTL<br/>SystemVerilog, CDC, low-power intent"]:::s2
-        VER["03 · Verification<br/>sim, UVM, formal, lint/CDC"]:::s2
-    end
+    ARCH["Front end<br/>01 · Architecture + PPA<br/>µarch, perf model, early power"]:::s1
+    RTL["03 · Frontend RTL<br/>SystemVerilog, CDC, low-power intent"]:::s2
+    VER["03 · Verification<br/>sim, UVM, formal, lint/CDC"]:::s2
     SYN["04 · Synthesis<br/>RTL → gate netlist + SDC + scan"]:::s3
-    subgraph BACK["Back end (physical)"]
-        PD["05 · Physical Design<br/>floorplan → place → CTS → route"]:::s4
-        SI["05 · Signal Integrity<br/>crosstalk, EM, IR"]:::s4
-    end
+    PD["Back end<br/>05 · Physical Design<br/>floorplan → place → CTS → route"]:::s4
+    SI["05 · Signal Integrity<br/>crosstalk, EM, IR"]:::s4
     SIGN["06 · Signoff<br/>STA · power · DRC/LVS · DFT/ATPG"]:::s5
-    MFG["07 · Manufacturing + Bring-up<br/>fab → package → tapeout → silicon"]:::s6
+    MFG["07 · Manufacturing + Bring-up<br/>tapeout → fab → package → bring-up"]:::s6
     SPEC --> ARCH --> RTL --> VER --> SYN --> PD --> SI --> SIGN --> MFG
     VER -. bug .-> RTL
     SIGN -. timing/DRC fail .-> PD
@@ -74,13 +69,14 @@ The single most useful habit: **every stage writes down what it guarantees to th
 
 Loops get more expensive the further back they reach — the "cost of a late change" curve:
 
-```ascii-graph
- Stage a bug is found at →   relative cost to fix
- RTL sim                     1×      (edit RTL, re-sim)
- Gate sim / formal           ~3×     (re-synthesize)
- Post-route STA              ~10×     (ECO place+route+re-signoff)
- Post-silicon                ~1000×  (mask respin: $$$ + months)
-```
+| Where the bug is found | Illustrative cost | Work to repeat |
+| --- | --- | --- |
+| RTL simulation | 1× | Edit RTL and resimulate |
+| Gate simulation or formal check | ~3× | Resynthesize and verify |
+| Post-route timing | ~10× | Place, route and sign off the change |
+| After fabrication | ~1,000× | A mask respin can add months |
+
+These ratios illustrate the escalation. The actual cost depends on which artifacts must be rebuilt.
 
 - **RTL ↔ Verification** — the tight inner loop; you want *all* functional bugs caught here because it's the cheapest. (Stage 03.)
 - **Backend ↔ Signoff** — timing/IR/DRC failures trigger ECOs (Engineering Change Orders): a *functional ECO* edits the netlist (needs spare cells), a *timing ECO* resizes/buffers without changing logic. (Stages 05–06.)

@@ -159,6 +159,7 @@ The two structural pictures behind that trade:
 **Top view — where blocks sit, and where the partition cuts.** PHYs hug the die edge near their bumps, compute clusters and distributed last-level cache fill the interior on the NoC mesh, and the partition slices along low-traffic seams so each cut becomes a die-to-die (D2D) link.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
   subgraph MONO["monolithic floorplan (top view)"]
     direction TB
@@ -189,7 +190,7 @@ flowchart TB
   KEY["Edge key<br/>plain line: physical adjacency on one die<br/>double arrow: a bidirectional D2D link<br/>thick arrow: a design transformation, not traffic"]
 ```
 
-**Contract, stated because this figure uses three different kinds of edge.** A plain line (`N0 --- CORE0`) means *physical adjacency* — these blocks abut, and no transaction is implied. A double-headed arrow (`C0 <--> IO`) means a *bidirectional D2D link* carrying real traffic. The single thick arrow means neither: it is a *design transformation* taking the left-hand organisation to the right-hand one. Without that key, a reader reasonably assumes all three mean dataflow and concludes that the monolith somehow feeds the partition.
+**Contract, stated because this figure uses three different kinds of edge.** A plain line (`N0 --- CORE0`) means *physical adjacency* — these blocks abut, and no transaction is implied. A double-headed arrow (`C0 <--> IO`) means a *bidirectional D2D link* carrying real traffic. The single thick arrow means neither: it is a *design transformation* changing the monolithic organization into a chiplet design. Without that key, a reader reasonably assumes all three mean dataflow and concludes that the monolith somehow feeds the partition.
 
 **Trace the transformation.** In `MONO`, all PHYs sit in the north and south I/O rings and the compute clusters talk to them across the interior mesh. Cutting between `A0`/`LLC0` and `A1` — a seam chosen because little traffic crosses it — turns each severed mesh connection into a D2D link, and the PHYs migrate into a single `IO` die that every compute chiplet now reaches through those links.
 
@@ -198,6 +199,7 @@ flowchart TB
 **Side view — the chiplet-on-interposer stack.** Each cut costs a physical hop down through microbumps into a silicon interposer that carries the D2D wires and TSVs, then C4 bumps to the substrate and BGA to the board — the package resources a block diagram hides.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TB
   subgraph DIES["chiplet tier (side view)"]
     direction LR
@@ -229,7 +231,8 @@ Start with the minimum baseline: one rail, one clock, no power gating. It has al
 3. independent leakage shutdown derives a switchable power domain, isolation, retention or reinitialization, and an AON controller.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     Base["one rail + one clock"] --> CFail["idle clock tree and flops still toggle"]
     Base --> VFail["slow block pays fast-block voltage"]
     Base --> PFail["idle transistors still leak"]
@@ -258,13 +261,13 @@ Assume an NPU domain has an ingress queue, DMA engine, scratchpad, compute array
 ```mermaid
 stateDiagram-v2
     [*] --> ON
-    ON --> DRAIN: idle_request / admit_enable=0
-    DRAIN --> SAVE: queues_empty && outstanding=0
+    ON --> DRAIN: idle_request<br/>admit_enable=0
+    DRAIN --> SAVE: queues_empty<br/>and outstanding=0
     SAVE --> ISOLATE: retention_save_ack
-    ISOLATE --> OFF: outputs_clamped; clock_off; switch_off
-    OFF --> POWERING: wake_request / switch_on
-    POWERING --> RESTORE: power_good && clocks_stable
-    RESTORE --> ON: reset_released; restore_done; isolate=0; admit_enable=1
+    ISOLATE --> OFF: outputs_clamped<br/>clock_off<br/>switch_off
+    OFF --> POWERING: wake_request<br/>switch_on
+    POWERING --> RESTORE: power_good<br/>and clocks_stable
+    RESTORE --> ON: reset_released<br/>restore_done<br/>isolate=0<br/>admit_enable=1
     DRAIN --> ON: abort_before_isolation
     SAVE --> FAULT: save_timeout
     POWERING --> FAULT: power_good_timeout
@@ -279,6 +282,7 @@ The ordering is the mechanism: stop admission, drain accepted effects to their p
 A single-bit level that changes slowly can cross through a two-flop synchronizer, accepting latency and a nonzero metastability probability. A pulse needs pulse stretching, a toggle protocol, or request/acknowledge so it cannot disappear between destination edges. Multi-bit data needs a bundled-data handshake or an asynchronous FIFO; synchronizing each data bit independently can assemble a word that never existed. A reset crossing has a related rule: asynchronous assertion may force a safe state immediately, but deassertion is synchronized separately in every receiving clock domain so flops do not leave reset on different edges.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     S["source-domain event"] --> Q{"payload kind?"}
     Q -->|"stable one-bit level"| Sync["two-flop synchronizer"]
@@ -353,7 +357,8 @@ Every clock domain of §7.1 needs a stable clock at its operating frequency, but
 **Trade-off — when the simpler option wins.** A microcontroller or small SoC whose logic runs at one frequency and one voltage needs exactly one PLL and a few dividers; per-domain PLLs would add analog area, power, and lock events for nothing. Reach for per-domain PLLs only when domains genuinely need independent frequency/DVFS or fault isolation, and for SSC only when a radiated-emissions limit bites and every downstream consumer tolerates the modulation.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
     XTAL["crystal reference<br/>25-50 MHz, ppm-accurate"] --> RBUF["buffered reference tree<br/>slow net, low power"]
     RBUF --> P0["PLL: CPU domain<br/>xN0, 3.0 GHz"]
     RBUF --> P1["PLL: NPU domain<br/>xN1, 1.4 GHz"]

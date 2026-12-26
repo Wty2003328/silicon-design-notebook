@@ -38,19 +38,19 @@
     },
     {
       "name": "PE00 useful",
-      "wave": "11xxx"
+      "wave": "1.0.."
     },
     {
       "name": "PE01 useful",
-      "wave": "x11xx"
+      "wave": "01.0."
     },
     {
       "name": "PE10 useful",
-      "wave": "x11xx"
+      "wave": "01.0."
     },
     {
       "name": "PE11 useful",
-      "wave": "xx11x"
+      "wave": "0.1.0"
     }
   ]
 }

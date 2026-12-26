@@ -2,7 +2,7 @@
   "signal": [
     {
       "name": "CLK",
-      "wave": "hhllhhllhh"
+      "wave": "1.0.1.0.1."
     },
     {
       "name": "EN",

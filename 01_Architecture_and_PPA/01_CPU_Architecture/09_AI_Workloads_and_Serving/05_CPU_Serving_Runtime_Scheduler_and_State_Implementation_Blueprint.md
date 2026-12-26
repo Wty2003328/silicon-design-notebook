@@ -11,7 +11,8 @@ This chapter specifies the stateful service around CPU-only or CPU-coordinated i
 ## 1. Service components and interfaces
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     GW["network/RPC gateway"] --> ADM["validation + admission"]
     ADM --> Q["tenant/model queues"]
     Q --> SCH["batch/phase scheduler"]
@@ -66,6 +67,7 @@ The runtime is a single decision loop: one scheduler thread advances every reque
 Never form a batch and then discover that one request cannot allocate KV; reservation precedes publication or has a complete rollback. A delayed completion uses request/batch generation to avoid writing into a reassigned slot.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TD
     EPOCH(["epoch start"]) --> REAP["reap completions, faults, cancels<br/>free KV and output capacity"]
     REAP --> UPD["update phase, progress<br/>and deadline slack"]

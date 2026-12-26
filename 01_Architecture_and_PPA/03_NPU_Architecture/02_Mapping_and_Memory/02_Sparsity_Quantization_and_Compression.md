@@ -60,7 +60,8 @@ Now constrain each group of four weights to contain exactly two nonzeros (2:4 st
 | 1 | group 1 pattern → absolute positions 5,7 | gather `x[5]=4`, `x[7]=2` | $4\cdot3$, $2\cdot(-2)$ | 9 |
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     V["packed values<br/>2, -1, 3, -2"] --> ALIGN["value / metadata align FIFO"]
     M["pattern codes<br/>positions 0,2 and 1,3"] --> DEC["2:4 pattern decoder"]
     DEC --> G["activation gather / lane select"]
@@ -138,7 +139,7 @@ exactly half a tick — the worst case here, since $2.0$ fell on a tick boundary
 
 Because $s=\text{range}/\text{codes}$, both the numerator and the denominator move that $s/2$ error floor. Retargeting the same range to signed INT4 ($[q_{min},q_{max}]=[-8,7]$, 15 steps) spreads it over $255/15\approx17\times$ fewer ticks, enlarging $s$ and the error floor by that factor — which is why INT4 is reserved for error-tolerant tensors. The numerator is the case for *per-channel* scales: a weight channel spanning $[-0.1,0.1]$ must not share one $s$ with a channel spanning $[-8,8]$, or under the wide channel's scale the narrow one collapses onto a handful of codes.
 
-As a datapath, quantize runs this map left-to-right and dequantize runs it right-to-left:
+Follow the arrows from the real input to the stored code for quantization. Continue from the stored code to the reconstructed value for dequantization.
 
 ```mermaid
 flowchart TD

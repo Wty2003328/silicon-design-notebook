@@ -65,8 +65,8 @@ In gate terms the added mux is just $D_{\text{ff}} = (SI \wedge SE) \vee (D \wed
 With every flop a pseudo-PI and pseudo-PO, a test is exactly three steps: **shift in** a stimulus (many slow clocks), apply **one capture clock**, **shift out** the response (overlapped with shifting in the next stimulus). Between the flops there is now only the **combinational logic cloud** — and *that cloud is the only thing ATPG has to solve*.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     SI["scan_in"] --> CH["Scan chain: all flops<br/>SHIFT = load stimulus / unload response"] --> SO["scan_out"]
     CH -->|"capture edge:<br/>flops act as pseudo-PIs"| CL["Combinational cloud<br/>(the ONLY thing ATPG solves)"]
     CL -->|"response captured:<br/>flops act as pseudo-POs"| CH
@@ -194,7 +194,7 @@ External scan + ATE handles most random logic, but it has three limits: the ATE 
 The cheapest on-chip pattern source is a **linear-feedback shift register (LFSR)**: a shift register with XOR feedback whose taps form a **primitive polynomial**, which guarantees a **maximal-length** sequence cycling through all $2^n - 1$ nonzero states — a deterministic stream that *looks* random. The response side is a **multiple-input signature register (MISR)**, an LFSR fed by the circuit outputs that compacts an entire test session into one $n$-bit **signature**, compared against a precomputed golden value. Compaction is lossy — a faulty circuit can alias to the good signature — but only with probability $2^{-n}$, so a 32-bit MISR makes aliasing (≈0.23 ppb) negligible.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     L["LFSR<br/>(pseudo-random stimulus)"] --> CUT["Logic under test<br/>(scan chains)"] --> M["MISR<br/>(compacts to a signature)"]
     CT["BIST controller"] --> L
@@ -230,7 +230,7 @@ The same serial port has become the universal on-chip debug and instrument backb
 Full scan produces enormous test data. Uncompressed, the volume is (scan cells) × (patterns) × 2, which for a 2M-flop design and tens of thousands of patterns runs to *gigabits* — beyond ATE memory — while test time scales with chain length (§2.3). Both costs must come down together, and one observation makes it possible: **test cubes are almost entirely don't-cares.** ATPG typically specifies only **1–5%** of scan cells per pattern; the rest can be filled freely.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     ATE1["ATE<br/>(few channels)"] --> DEC["Decompressor<br/>(LFSR + phase shifter)"]
     DEC --> CH["Hundreds of short internal chains"]

@@ -23,7 +23,7 @@ Skipping this ships two defects: a block that times beautifully with an ideal cl
 Solving directly for legal integer positions is a quadratic assignment problem with $10^6$–$10^8$ variables whose constraint ("cells do not overlap") couples every variable to its neighbors — NP-hard, without benign practical structure. But the difficulty is not uniformly distributed. **Global** structure (which cells belong near which) is smooth and low-frequency; **local** structure (site 4,192 versus 4,193) is discrete, high-frequency, and barely affects global wirelength. Solving both at once pays combinatorial cost for the smooth part, so the flow splits by frequency band.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     IN["floorplan + gate netlist <br/> rows, macros, blockages, SDC"] --> GP
     subgraph GP["1 · GLOBAL PLACEMENT — continuous · 40-60% runtime"]
@@ -38,7 +38,7 @@ flowchart TD
       D1["window order, orientation, shifts <br/> objective: true HPWL, timing, pin access <br/> legality is an invariant"]
     end
     DP --> OUT["legal placement <br/> to CTS"]
-    classDef ph fill:#eef4ff,stroke:#5577aa
+    classDef ph fill:#eef4ff,stroke:#5577aa,color:#10283d
     class GP,LG,DP ph
 ```
 
@@ -82,20 +82,21 @@ Every 5–20 global iterations the placer runs a fast global route on a coarse *
 
 **Row height** $=T\times(\text{metal-2 pitch})$ for a $T$-track library: at 7 nm-class (M2 pitch $\approx40$ nm) a 6T library gives 240 nm. **Site width** $=$ **CPP** (contacted poly pitch), $\approx57$ nm at 7 nm-class, and every cell width is an integer number of CPP, so a 3-CPP inverter is 171 nm wide. Legal means $x$ an integer multiple of the site width from the row origin, $y$ a row origin, orientation matching the row's rails, and no overlap.
 
-```text
-   y                                        site pitch = 1 CPP  |<->|
-   |  VDD  ==========================================================  y = 4h
-   |       [ INV_X4 ][ NAND2_X1 ][  AOI21_X2  ][ FILL ][ DCAP ]        row 3 : MX
-   |  VSS  ==========================================================  y = 3h  shared
-   |       [ BUF_X8 ][    MUX2_X2    ][ TAP ][ INV_X1 ][  FILL  ]      row 2 : R0
-   |  VDD  ==========================================================  y = 2h  shared
-   |       [  DHFF_X2 -- double-height, occupies rows 0 AND 1;   ]
-   |       [  legal only where the base rail is VSS (even row)   ]     rows 0-1 : R0
-   |  VSS  ==========================================================  y = 0
-   +-----------------------------------------------------------------> x
-```
+| Height | Boundary or row | Rail or placement |
+| --- | --- | --- |
+| 4h | Top of row 3 | VSS |
+| 3h–4h | Row 3, MX | INV_X4, NAND2_X1, AOI21_X2, filler and decap |
+| 3h | Shared by rows 2 and 3 | VDD |
+| 2h–3h | Row 2, R0 | BUF_X8, MUX2_X2, tap, INV_X1 and filler |
+| 2h | Base of row 2 | VSS |
+| h–2h | Row 1, MX | Upper half of DHFF_X2 |
+| h | Boundary of rows 0 and 1 | VDD in the alternating row template |
+| 0–h | Row 0, R0 | Lower half of DHFF_X2 |
+| 0 | Base of row 0 | VSS |
 
-Rows alternate orientation so adjacent rows **share** a rail — row 2 (`R0`, VSS low) abuts row 3 (`MX`, mirrored, VDD low), sharing the VDD rail at $y=3h$ and recovering roughly one M1 track per row. The cost appears immediately: `DHFF_X2` is **double-height** with rails VSS-bottom/VDD-top, so it is legal only where the row below has VSS at its base — every other row. Its candidate row set is half the size and it moves in steps of $2h$, so legalizers place multi-height cells first on their restricted grid, then fit single-height cells around the holes.
+The horizontal site grid has pitch 1 CPP in this example. A double-height cell must match the actual library rail pattern wherever it spans two rows.
+
+Rows alternate orientation so adjacent rows **share** a rail — row 2 (`R0`, VSS low) abuts row 3 (`MX`, mirrored, VDD low), sharing the VDD rail at $y=3h$ and recovering roughly one M1 track per row. In this example, `DHFF_X2` spans two rows with VSS at the bottom and top boundaries and VDD at the shared middle rail. The cell requires an even starting row. Its candidate row set is half the size and it moves in steps of $2h$, so legalizers place multi-height cells first on their restricted grid, then fit single-height cells around the holes.
 
 ### 3.2 Row assignment: Tetris versus Abacus
 
@@ -254,8 +255,6 @@ Reordering drives scan wire length toward zero, and a zero-length wire has no de
 ![shift mode: reordering removes the wire delay that was holding the race open](../figures/timing/094-placement-legalization-and-optimiza.svg)
 
 shift mode: reordering removes the wire delay that was holding the race open
-
-- `a~>b` near-zero wire delay after reorder
 
 The contract: with `scan_en` high, each `Q` must reach the next flop's `SI` within one shift cycle. The race is **not** against the period — at 20 MHz there is 50 ns of setup slack — it is against the **same edge**, since `FF_i+1` must not capture `b1` on the very edge that launched it from `FF_i`. Before reordering the 667 µm wire contributed the ~400 ps of §8.1 and the race was safe by accident; after, the only defense is $t_{cq} > t_{\text{hold}}+t_{\text{skew}}$, which at 60 ps of shift skew it is not.
 

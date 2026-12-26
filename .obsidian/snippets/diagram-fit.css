@@ -11,6 +11,22 @@
     margin-inline: auto;
     height: auto;
 }
+/* Mermaid puts the natural drawing width in an inline max-width. Give
+   larger diagrams room to scroll instead of shrinking text to phone width. */
+:is(.markdown-rendered, .markdown-source-view) .mermaid svg[style*="max-width:"][style*="px"] {
+    width: max(100%, 760px);
+}
+/* Keep vertical lifelines behind the message text in sequence diagrams. */
+:is(.markdown-rendered, .markdown-source-view) .mermaid .actor-line {
+    stroke-dasharray: 5 4;
+    opacity: 0.5;
+}
+:is(.markdown-rendered, .markdown-source-view) .mermaid text.messageText {
+    paint-order: stroke fill;
+    stroke: var(--background-primary);
+    stroke-width: 3px;
+    stroke-linejoin: round;
+}
 .markdown-rendered img[src*="figures/"] {
     max-width: 100%;
     height: auto;

@@ -99,8 +99,8 @@ where $\alpha$ = **activity factor**, $C$ = total switched capacitance (gate + w
 Quoting "$\alpha\approx0.2$" without saying *which* population is the single most common way a power estimate goes wrong by 2× before any tool has run. How these are actually measured — vectored simulation, vectorless propagation, and the toggle-count formats behind them — is [Block Activity and Power](02_Block_Activity_and_Power.md)'s subject.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart LR
     P["Chip power budget"] --> DYN["Dynamic<br/>(flows only when nodes toggle)"]
     P --> STAT["Static<br/>(flows whenever powered)"]
     DYN --> SW["Switching<br/>alpha*C*Vdd^2*f"]
@@ -203,9 +203,6 @@ The gate itself must be glitch-free, and that requirement is cycle-accurate, so 
 ![integrated clock gating: the enable is latched transparent-low, so gclk never chops a pulse](../figures/timing/071-power-fundamentals.svg)
 
 integrated clock gating: the enable is latched transparent-low, so gclk never chops a pulse
-
-- `a~>c` enable sampled on the low phase
-- `b~>d` released on the low phase
 
 The contract of the waveform is that `gclk` contains only *whole* clock pulses. Trace the hazard it prevents: if `enable` were ANDed with `clk` directly and rose mid-high-phase, `gclk` would emit a runt pulse — a clock edge too narrow to meet the flop's minimum pulse width, which either fails to capture or captures metastably. Latching the enable on the **low phase** means it can only change while `clk` is low, so every `gclk` pulse is full width. The cost is the latch: an integrated clock-gating cell (ICG) is a transparent-low latch of ~8–12 transistors plus an AND plus a scan/test override, roughly **16–24 transistors, about 1–1.5× the area of a D flip-flop** — not a trivial cell, which is why gating granularity is an engineering choice (worked in Problem 2). The technique itself, its RTL inference rules, and its test implications belong to [Power Reduction Techniques](04_Power_Reduction_Techniques.md).
 
@@ -594,8 +591,8 @@ and the system is stable only for $G<1$; any injected power raises the junction 
 Calling all of it "leakage" is a modeling convenience that fails the moment you try to *reduce* it, because the four mechanisms respond to completely different actions. Reverse body bias cuts one and grows two. A thinner oxide grows one and helps another. Cooling the die cuts one and barely touches the rest. Here is the family, each with its own bias dependence, temperature behavior, and era of relevance.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart LR
     OFF["An off NMOS<br/>Vg=0, Vd=Vdd, Vs=0"] --> I1["1. Subthreshold<br/>source to drain<br/>through the channel"]
     OFF --> I2["2. Gate tunneling<br/>channel and overlap<br/>to gate, through oxide"]
     OFF --> I3["3. Junction / BTBT<br/>drain to body<br/>across the depletion region"]
@@ -790,7 +787,7 @@ Every power-reduction technique in existence is an attack on one term of the mas
 The map has a natural tree shape — the master equation, its four levers (one per multiplicand, plus leakage), and the technique that spends each — with the mechanism and cost/bound detail in the table just below:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 60, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart LR
     EQ["P_total = alpha*Ceff*Vdd^2*f  +  Vdd*I_leak<br/>planning form: Psc folded into Ceff"]
     EQ --> DYN["Dynamic term<br/>alpha*C*Vdd^2*f"]

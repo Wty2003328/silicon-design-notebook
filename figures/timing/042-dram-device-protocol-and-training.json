@@ -2,92 +2,92 @@
   "signal": [
     {
       "name": "CK_t",
-      "wave": "p........................."
+      "wave": "p...................."
     },
     {
       "name": "CS_n",
-      "wave": "101.......01.......01....."
+      "wave": "101.......01.......01"
     },
     {
       "name": "ACT_n",
-      "wave": "101......................."
+      "wave": "101.................."
     },
     {
       "name": "RAS_n/A16",
-      "wave": "x3x.......4x.......5x.....",
+      "wave": "x3x.......4x.......5x",
       "data": [
-        "RA16",
+        "A16",
         "H",
         "L"
       ]
     },
     {
       "name": "CAS_n/A15",
-      "wave": "x3x.......4x.......5x.....",
+      "wave": "x3x.......4x.......5x",
       "data": [
-        "RA15",
+        "A15",
         "L",
         "H"
       ]
     },
     {
       "name": "WE_n/A14",
-      "wave": "x3x.......4x.......5x.....",
+      "wave": "x3x.......4x.......5x",
       "data": [
-        "RA14",
+        "A14",
         "H",
         "L"
       ]
     },
     {
-      "name": "BG / BA",
-      "wave": "x3x.......4x.......5x.....",
+      "name": "BG / BA (B)",
+      "wave": "x3x.......4x.......5x",
       "data": [
-        "bg,ba",
-        "bg,ba",
-        "bg,ba"
+        "B",
+        "B",
+        "B"
       ]
     },
     {
       "name": "A10/AP",
-      "wave": "x3x.......4x.......5x.....",
+      "wave": "x3x.......4x.......5x",
       "data": [
-        "row bit",
-        "AP=0",
-        "L = one bank"
+        "row",
+        "0",
+        "0"
       ]
     },
     {
       "name": "A[9:0]",
-      "wave": "x3x.......4x.......5x.....",
+      "wave": "x3x.......4x.......5x",
       "data": [
-        "row addr",
-        "col addr",
+        "row",
+        "col",
         "V"
       ]
     },
     {
       "name": "decoded",
-      "wave": "x3x.......4x.......5x.....",
+      "wave": "x3x.......4x.......5x",
       "data": [
         "ACT",
         "RD",
         "PRE"
       ],
-      "node": ".a........b........c......"
+      "node": ".a........b........c."
     },
     {
       "name": "DQS_t",
-      "wave": "z.............0nnnn0zzzzzz"
+      "wave": "z............0p...lz."
     },
     {
-      "name": "DQ[7:0]",
-      "wave": "z.............====z.......",
+      "name": "DQ beats",
+      "wave": "z.............====z..",
       "data": [
-        "d0 d1",
-        "d2 d3",
-        "d4 d5",
-        "d6 d7"
+        "0,1",
+        "2,3",
+        "4,5",
+        "6,7"
       ]
     }
   ],
@@ -98,5 +98,8 @@
   ],
   "head": {
     "text": "DDR4 x8 at the pins: ACT, then RD, then PRE, with the guards between them"
+  },
+  "config": {
+    "stepPx": 40
   }
 }

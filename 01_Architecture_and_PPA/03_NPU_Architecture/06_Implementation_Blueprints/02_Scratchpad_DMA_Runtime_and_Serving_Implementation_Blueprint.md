@@ -5,6 +5,7 @@
 **A DMA engine starts overwriting the next tile while compute still reads it. Which ownership rule failed?**
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     HOST["host queue + protected descriptor"] --> DEP["dependency/event scheduler"]
     DEP --> DMA["address generation + IOMMU + DMA"]
@@ -30,6 +31,7 @@ Represent each allocated buffer with base, byte extent, logical shape/layout, ba
 For double buffering, phase 0 is filled while phase 1 computes/drains, then ownership swaps after events. A phase bit or generation travels with commands; otherwise a delayed completion from the previous iteration can release the wrong buffer. The value of the scheme is the *overlap*: one buffer is drained by compute while the other is filled by DMA, and the roles alternate every iteration, so fill latency hides behind the previous drain.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 136, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant DMA as DMA fill
     participant BufA as buffer A
@@ -38,13 +40,13 @@ sequenceDiagram
     DMA->>BufA: fill A first
     Note over BufA,CMP: event, ownership swap
     par iteration n
-        CMP->>BufA: drain A
+        BufA->>CMP: drain A
     and
         DMA->>BufB: fill B
     end
     Note over BufA,CMP: event, ownership swap
     par iteration n+1
-        CMP->>BufB: drain B
+        BufB->>CMP: drain B
     and
         DMA->>BufA: fill A
     end

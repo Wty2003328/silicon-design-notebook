@@ -63,7 +63,7 @@ The last row uses $\tau(k)=rcL^2/2k+k\,t_{buf}$, minimized at $k^\star=L\sqrt{rc
 Physically-aware synthesis (Synopsys *topographical* mode, Design Compiler Graphical, Fusion Compiler; Cadence physical Genus) replaces the WLM with a measurement taken inside the engine. It **reads a floorplan** — DEF (Design Exchange Format) for die/core outline, placed macros with orientations, blockages, and I/O pin locations; LEF (Library Exchange Format) for cell abstracts; a tech-LEF plus a parasitic tech file (TLU+, QRC techfile) for per-layer $r$, $c$, via resistance. It runs a **coarse virtual placement** (analytical quadratic + density), unlegalized because legality is not needed to estimate a length; a **virtual global route** on a coarse GCell grid giving per-net Steiner topology **and layer assignment** (the same 200 µm net has $r=5\ \Omega/\mu$m on M3 and $\approx0.25$ on wide M9); **extraction** of real $R$, $C$ per segment; and **re-optimization** whose moves are themselves physical — an inserted buffer has a location, so both segment lengths are known. These iterate to a fixed point and the tool writes **a netlist plus a DEF placement**.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A1["Synthesis<br/>minimizes cost under model M-s<br/>fanout-keyed wireload RC"] --> A2["netlist, no coordinates"]
     A2 --> A3["PnR<br/>minimizes cost under model M-p<br/>real geometry RC"]
@@ -222,16 +222,7 @@ The number-one silent failure of hierarchical design is three SDC files that eac
 
 **Three objectives that disagree.** For **timing**, pull the macro into the logic on its critical path and minimize pin-to-flop distance — which strews blockages and channels through the fabric, the fastest route to a macro maze. For **routability**, push macros to the periphery, keep the core one clean rectangle, and make every channel wide enough for what crosses it — lengthening the paths timing wanted short. For **power**, place under strap intersections, spread macros so peak read/write current does not co-locate, and ensure the dual rail (array VDDM plus periphery VDD) reaches every one. The order follows from which constraints are hard: **routability and power first, since an unroutable or IR-failing floorplan is not a design**; then timing, an optimization, since a timing-suboptimal floorplan is merely a slower chip. Channel width is the arithmetic: at 7 nm, **≥ 20–30 µm** for a channel carrying real routing, and **below ~10 µm it is a dead zone** — no useful placement, poor routing, an interrupted grid.
 
-```text
-   MACRO MAZE (bad)                    BANKED (good)
-   +--------------------------+        +--------------------------+
-   | [M] .. [M] ...... [M]    |        | [M][M][M][M][M][M][M][M] |
-   |  ... [M] .....  [M] ...  |        | [M][M][M][M][M][M][M][M] |
-   | .. [M] ..... [M] ... [M] |        |  pins v  v  v  v  v  v   |
-   |  [M] ..... [M] ......    |        |   standard-cell fabric   |
-   | ... [M] ....... ..  [M]  |        |   one connected region   |
-   +--------------------------+        +--------------------------+
-```
+![The same eight macros form a fragmented layout on the left and two inward-facing banks on the right.](../figures/illustrations/floorplan-access.svg)
 
 Contract: both floorplans hold the same macro area and the same cell area; only the arrangement differs. Trace one consequence on the left: a clock buffer needs a legal site near the middle to feed the sinks there, but the middle is a 6 µm channel with no placeable row — so CTS routes around it, insertion delay grows 100+ ps, and the skew across the maze becomes the block's worst number. Trade-off: the maze was *created by timing-driven macro placement*, each macro individually pulled toward its logic with an unimplementable emergent result. Five symptoms travel together — stranded pockets with one route in and out, channel congestion as all cross traffic funnels there, CTS insertion-delay and skew inflation, density spikes where the placer cannot spread, and IR hotspots where macro bodies interrupt the grid. The preventing rule: **the standard-cell region must be simply connected**, each connected sub-region a few hundred microns across.
 

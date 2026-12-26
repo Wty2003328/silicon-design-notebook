@@ -25,7 +25,7 @@ Afterwards you should be able to: write and defend the stage order of a synthesi
 A synthesis run is a pure function from a set of input files to a set of output files. That is the operational definition of reproducibility, and it is what first-time users get wrong, because two inputs — tool version and library release — are invisible unless deliberately recorded.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart LR
     RTL["RTL filelist<br/>block.f · defines · incdirs"]:::in
     LIBT["Timing libraries<br/>.db per corner<br/>cells · memories · IO"]:::in
@@ -344,8 +344,6 @@ The repair is **test-ready compile** (`compile -scan`), which maps to scan-equiv
 
 scan: load state serially, run one functional cycle, shift the result out
 
-- `a<->b` at-speed capture window
-
 **Contract:** with `scan_en = 1` the chain is one long shift register on the functional clock; dropping it for one or two cycles lets the combinational logic drive the flops — the actual test. **Trace:** a 4-bit chain takes 4 shift cycles to load, 1 to capture, 4 to unload (overlapped with the next load). **The trade-off:** `scan_en` must reach **every flop in the block** and switch cleanly between the last shift edge and the capture edge, making it one of the highest-fanout nets in the design — and it is created *after* the main compile, so it is a structurally guaranteed max-transition risk unless the incremental pass buffers it, and an impossible one to fix inside a `dont_touch` module.
 
 **Chain partitioning.** `set_scan_configuration` fixes four things that trade against each other. `-style multiplexed_flip_flop` is the cell above, the default because it needs no extra clocking. `-chain_count N` sets test time, proportional to the *longest* chain, $T_{test}\approx N_{pat}\,(L_{max}+1)$ cycles: doubling the count halves shift time and doubles the scan pin cost. Uncompressed chains run **1000–5000 flops**; with on-chip compression, internal chains are **100–500 flops** and there are hundreds. `-clock_mixing no_mix` keeps clock domains in separate chains, avoiding **lockup latches** (half-cycle-transparent latches that absorb shift-path skew between domains) at the cost of at least one chain per domain — which can blow the pin budget on a design with 12 clocks; `-add_lockup true` covers unavoidable mixing.
@@ -559,33 +557,25 @@ Read it in order. **(1) DRVs first.** `max_transition` and `max_capacitance` are
 ## 9. The QoR triage playbook
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart TD
-    S["Run finished.<br/>Read report_qor."]:::q --> DRV{"Max trans or<br/>max cap violations?"}:::q
-    DRV -->|yes| D1["Fix DRVs FIRST. Timing on<br/>those paths is unreliable."]:::act
-    D1 --> D2{"Why unfixed?"}:::q
-    D2 -->|dont_touch region| D3["Change dont_touch to<br/>size_only. Recompile."]:::fix
-    D2 -->|post-compile net| D4["Run incremental compile<br/>after insert_dft."]:::fix
-    D2 -->|dont_use too broad| D5["Restore drive strengths<br/>to the library."]:::fix
-    DRV -->|no| SET{"Setup WNS?"}:::q
-    SET -->|"worse than -5% of period"| C2{"Levels of logic<br/>vs period?"}:::q
-    SET -->|"within -5%"| C1["Closure problem: incremental<br/>compile, critical range, retime."]:::fix
-    C2 -->|"too many levels"| C3["Structural: pipeline,<br/>restructure RTL, retime."]:::fix
-    C2 -->|"levels OK"| C4{"Constraint sane?"}:::q
-    C4 -->|"period tight or<br/>exception missing"| C5["Fix the SDC.<br/>See Constraints page."]:::fix
-    C4 -->|"constraint correct"| C6["Library: all-HVT mapping,<br/>dont_use too broad,<br/>wrong corner."]:::fix
-    SET -->|"about zero"| AREA{"Area or leakage<br/>over budget?"}:::q
-    AREA -->|yes| A1["Over-constrained? Check<br/>critical range, Vt mix,<br/>false paths that are not false."]:::fix
-    AREA -->|no| CONG{"Pin density or<br/>net count high?"}:::q
-    CONG -->|yes| G1["Congestion risk: restructure<br/>crossbars, keep hierarchy,<br/>go physical."]:::fix
-    CONG -->|no| REL["Run LEC, then the<br/>release checklist."]:::ok
-    classDef q fill:#e2e8f0,stroke:#475569,color:#000
-    classDef act fill:#fde68a,stroke:#b45309,color:#000
-    classDef fix fill:#bbf7d0,stroke:#15803d,color:#000
-    classDef ok fill:#bae6fd,stroke:#0369a1,color:#000
+    S["Read report_qor"] --> D{"Slew or capacitance violation?"}
+    D -->|Yes| R["Check protected cells, post-scan nets<br/>and available drive strengths"]
+    R --> DR["Repair electrical limits and recompile"]
+    D -->|No| T{"Setup slack negative?"}
+    T -->|Yes| C{"Are the constraints valid?"}
+    C -->|No| SD["Correct clocks, I/O budgets or exceptions"]
+    C -->|Yes| P{"Too many logic levels?"}
+    P -->|Yes| RT["Restructure, retime or pipeline"]
+    P -->|No| LIB["Check drive, Vt and corner<br/>Try incremental optimization"]
+    T -->|No| A{"Within area and leakage budget?"}
+    A -->|No| F["Review sizing and Vt mix"]
+    A -->|Yes| G{"Congestion risk?"}
+    G -->|Yes| H["Inspect crossbars and pin density<br/>Try physical synthesis"]
+    G -->|No| L["Run equivalence and release checks"]
 ```
 
-**Contract:** the graph enforces one ordering — **DRVs before timing, timing before area, area before congestion.** **Trace:** the §8 run enters at the top, answers yes to DRVs, finds a `dont_touch` region, converts it to `size_only`, re-enters, and the remaining $-0.033$ WNS falls in the closure branch where one incremental compile finishes it. **The trade-off:** skip the DRV branch and attack the $-0.033$ by tightening the period, and you spend hours of runtime and a few percent of area optimizing a path whose reported delay was wrong to begin with.
+**Check electrical limits first.** A slew or capacitance violation can invalidate a timing estimate. In §8, inspect the protected cells before trying to close the reported −0.033 ns slack. If the protection allows sizing, make that change and recompile. Recheck the constraint and critical path before choosing an incremental change or a deeper restructuring. Then review area, leakage, congestion and equivalence.
 
 | Symptom | Likely root causes, in order | Diagnostic | Fix |
 |---|---|---|---|

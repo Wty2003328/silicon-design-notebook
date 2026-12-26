@@ -20,7 +20,7 @@ The foundational track answers eight questions; the specialist sequence then mak
 Chapters 09–11 are the low-power RTL implementation and proof layer of the foundational track. 01–08 answer *what is true about power*; 09–11 answer *what a front-end engineer does about it on Monday morning* — write the gated RTL, verify the intent, and know which lever the architecture in front of them actually rewards. Chapters 12–18 extend from modeling to qualified physical checks and silicon correlation: 12 fits the models, 13 establishes their electrical primitives, 14 produces the activity/power evidence, 15 solves rail integrity, 16 closes reliability/thermal/test cases, 17 reconciles silicon measurements, and 18 integrates the full workflow. The sequence is a dependency guide, not a universal organizational chart.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TD
     P1["01 · Power Fundamentals<br/>three currents, the V lever,<br/>the leakage lever, EDP"]:::phys
     P2["02 · Block Activity and Power<br/>where alpha comes from:<br/>glitch, annotation, power virus"]:::phys

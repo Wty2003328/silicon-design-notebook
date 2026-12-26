@@ -221,6 +221,7 @@ Three orthogonal choices, all decided by §1:
 - **Fabric — mux/LUT vs AOI cell.** The same choice at chip scale: an FPGA realizes logic as mux/LUT trees (Shannon, §2.1), while ASIC synthesis maps the same function onto AOI/NAND static cells for density and power. Same function, different atoms, different cost model.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart LR
   subgraph FLAT["flat: one wide select"]
     direction LR
@@ -291,7 +292,8 @@ with $w_L$ = left-block width and $w$ = total width. That is $\log_2 N$ levels �
 For request vector `00101000` with bit 7 highest priority, split into halves. The upper half `0010` is valid, so the lower half is ignored; inside the upper half, the `10` sub-block is valid; its leading one is global bit 5.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
   V["input<br/>00101000"] --> U["upper 0010<br/>valid = 1"]
   V --> L["lower 1000<br/>valid = 1"]
   U --> P["priority combine<br/>choose upper half"]
@@ -331,15 +333,14 @@ For $A=1010$ and $B=1001$, bits 3 and 2 are equal; bit 1 is the first mismatch a
 A fixed-priority encoder is combinational: if request 7 is continuously high, lower requests can starve forever. An **arbiter** adds a grant protocol and, for fairness, state. A round-robin arbiter stores the position after the last accepted grant, rotates the request vector so the next position has highest priority, runs a fixed-priority encoder, then rotates the one-hot result back.
 
 ```mermaid
-flowchart LR
-  REQ["request"] --> ROT["rotate"]
-  ROT --> PRI["fixed-priority<br/>encoder"]
-  PRI --> INV["inverse<br/>rotate"]
-  INV --> OWN["grant /<br/>owner hold"]
-  OWN --> G["one-hot grant"]
-  PTR["fairness<br/>pointer"] -->|rotation amount| ROT
-  OWN -->|accepted| PTR
-  OWN -->|stall: retain owner| OWN
+flowchart TD
+    REQ["Requests"] --> ROT["Rotate by pointer"]
+    ROT --> PRI["Fixed-priority encoder"]
+    PRI --> INV["Undo rotation"]
+    INV --> OWN["Hold owner during stalls"]
+    OWN --> G["One-hot grant"]
+    OWN -->|"Transfer accepted"| PTR["Advance fairness pointer"]
+    PTR --> ROT
 ```
 
 Trace one rotation. Four requesters, the fixed-priority core picks the lowest index, and the pointer records that requester 1 was served last — so this round's priority order is $2\!\to\!3\!\to\!0\!\to\!1$. Suppose `req = 1010` (requesters 3 and 1 asking). Walking the rotated order, requester 2 is idle and requester 3 is asking, so **3 wins** — even though the fixed-priority core alone would have handed it to requester 1. On acceptance the pointer advances past 3, making requester 0 highest priority next round, so a continuously asserting requester 3 cannot starve requester 1. That is the whole point of the rotate / fixed-priority / inverse-rotate sandwich above.
@@ -353,6 +354,7 @@ Update the pointer on an **accepted** grant, not merely an asserted grant; other
 Everything so far is a memoryless function of the present inputs. The one thing combinational logic cannot do is *remember* — and a synchronous machine must carry state from one cycle to the next. This section derives the storage element from that single requirement.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     C["combinational gates"] -->|"cannot retain a past value"| BI["cross-coupled feedback"]
     BI -->|"retains state but cannot command it"| SR["set–reset latch"]
@@ -414,18 +416,17 @@ For the NAND form, $Q=\overline{\overline S\,\overline Q}$ and $\overline Q=\ove
 
 ```mermaid
 stateDiagram-v2
-    state "RESET: Q=0" as RESET
-    state "SET: Q=1" as SET
-    state "forbidden command<br/>not a valid stored state" as BAD
+    state "NOR latch · RESET<br/>Q=0<br/>hold for S=R=0" as RESET
+    state "NOR latch · SET<br/>Q=1<br/>hold for S=R=0" as SET
+    state "Forbidden input<br/>S=R=1" as BAD
     [*] --> RESET
-    RESET --> RESET: S=0, R=0
-    SET --> SET: S=0, R=0
     RESET --> SET: S=1, R=0
     SET --> RESET: S=0, R=1
-    RESET --> BAD: S=1, R=1
-    SET --> BAD: S=1, R=1
-    BAD --> SET: release may resolve here
-    BAD --> RESET: or here
+    RESET --> BAD: S=R=1
+    SET --> BAD: S=R=1
+    BAD --> SET: R falls first
+    BAD --> RESET: S falls first
+    note right of BAD: Releasing both inputs together can leave either state.
 ```
 
 ![NOR latch with idealized propagation. Both outputs go low during simultaneous assertion. The state after release is uncertain.](../figures/timing/002-logic-building-blocks.svg)
@@ -480,7 +481,8 @@ The schematic abstracts away device sizing, the n/p pair inside each `TG` symbol
 The same construction viewed as **clock-phase ownership** — which phase is responsible for the live copy of the value, and which phase is merely holding it:
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
   D["D"] --> M["master latch<br/>owns the live value<br/>while CLK = 0"]
   M -->|"frozen sample M"| S["slave latch<br/>owns the live value<br/>while CLK = 1"]
   S --> Q["Q"]
@@ -572,7 +574,8 @@ The master–slave derivation spends two static latches to guarantee that no com
 | dual-edge flip-flop | topology-dependent, commonly two capture paths | samples on rising and falling edges | same edge rate with half the clock frequency | duty-cycle/two-edge timing, more state/control, difficult test and clock closure |
 
 ```mermaid
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart LR
     REQ["Required contract: expose one stable value per sampling event"] --> MS["master–slave<br/>separate two level windows"]
     REQ --> PL["pulsed latch<br/>make one narrow transparent window"]
     REQ --> SA["sense-amplifier cell<br/>regenerate input difference at edge"]
@@ -590,6 +593,7 @@ The correct topology depends on clock load, activity, required edge rate, low-vo
 The baseline DFF loads new data on every active edge. A design often needs “update only when work is valid.” There are two non-equivalent implementations:
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart LR
   subgraph FB["per-register feedback enable"]
     direction LR
@@ -630,6 +634,7 @@ endmodule
 The `negedge rst_n` in the sensitivity list is precisely what makes the reset asynchronous; drop it and test `!rst_n` only inside the clocked branch and the identical code becomes a synchronous reset. Synthesis is free to realize the `en` guard as the per-register feedback mux or, across a bank, as the shared clock-gate cell drawn above.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart LR
   subgraph SYNC["synchronous reset"]
     direction LR
@@ -657,7 +662,8 @@ Every clock domain needs its own release synchronizer; distributing one synchron
 A scan DFF inserts a mux before D: functional data when `scan_enable=0`, serial `scan_in` when 1. Chains connect Q to the next scan input so test equipment can shift in an internal state, capture one or more functional cycles, then shift the response out. Required fields are functional D, scan input/output, scan enable, clock/reset behavior, and sometimes test-mode clock-gate override.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
   SI["scan in"] --> M0["2:1 MUX"] --> F0["DFF 0"] --> M1["2:1 MUX"] --> F1["DFF 1"] --> M2["2:1 MUX"] --> F2["DFF 2"] --> SO["scan out"]
   D0["functional D0"] -.-> M0
   D1["functional D1"] -.-> M1
@@ -677,7 +683,8 @@ Scan makes sequential logic controllable/observable for automatic test pattern g
 Power gating removes the supply from ordinary state, so a normal DFF forgets its value. A **retention flip-flop** adds a small shadow latch powered by an always-on retention supply. Before shutdown, `save` copies $Q$ into the shadow; isolation prevents the dying domain from corrupting neighbors; after the main supply is stable, `restore` copies the retained bit back before functional clocks resume.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
   D["functional D"] --> MAIN["main DFF<br/>switchable V_DD"]
   MAIN -->|Q| SAVE["save switch"] --> SH["shadow latch<br/>always-on supply"]
   SH --> REST["restore switch"] -->|retained bit| MAIN
@@ -707,7 +714,8 @@ Given the flip-flop is two latches, why does anyone still pipeline with bare lat
 **Why time borrowing works.** In a two-phase latch pipeline the receiving latch is still transparent for half a cycle *after* nominal launch, so a slow logic stage can finish late and still be captured — it "borrows" time from the next stage, which must then finish early. The constraint relaxes from per-stage to per-pair:
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
   LA["phase-A<br/>latch"] -->|late but legal| SLOW["slow logic<br/>borrows time"]
   SLOW --> LB["phase-B<br/>latch"] --> FAST["next logic<br/>reduced budget"] --> LC["phase-A<br/>latch"]
   PA["clk phase A"] -.-> LA
@@ -758,6 +766,7 @@ $$
 The same cell, given 600 ps more resolution time, buys a factor $e^{600/20}=e^{30}\approx10^{13}$ — the exponential-in-$t_r$ shape made concrete, and the quantitative version of "adding a stage buys almost one clock period" below.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart LR
   subgraph CHAIN["two-flop synchronizer - no functional fan-out from stage 1"]
     direction LR
@@ -812,6 +821,7 @@ flowchart LR
 All bits sample the same architectural event, but physical clock skew and unequal data delay still create per-bit setup/hold checks. A word is coherent only when every bit meets those checks or the interface supplies a validity/error mechanism.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     FF["flip-flop / latch"] --> REG["parallel register"]
     REG --> SHIFT["shift register<br/>serial and parallel modes"]
@@ -863,7 +873,8 @@ flowchart LR
 A shift register moves at most one position per active edge. If an instruction must shift by any distance in one cycle, sequential reuse is too slow. A barrel shifter instead uses one conditional mux stage per distance bit—shift by 1, then 2, then 4, and so on:
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
   IN["8-bit input"] --> S1["8x 2:1 mux<br/>shift 0 or 1"] --> S2["8x 2:1 mux<br/>shift 0 or 2"] --> S4["8x 2:1 mux<br/>shift 0 or 4"] --> OUT["8-bit result"]
   A0["amount[0]"] -.-> S1
   A1["amount[1]"] -.-> S2
@@ -898,7 +909,8 @@ T_0=E,\qquad T_i=E\prod_{k=0}^{i-1}Q_k,\qquad Q_i^+=Q_i\oplus T_i.
 $$
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
   E["E<br/>count enable"] --> PRE["prefix AND tree<br/>T_i = E and product of Q_k"]
   QIN["Q[N-1:0]"] --> PRE
   PRE -->|T| XOR["N XOR gates<br/>D_i = Q_i xor T_i"]
@@ -924,6 +936,7 @@ An up/down counter selects carry versus borrow propagation. A modulo-$M$ counter
 For an $N$-bit maximal-length LFSR, a primitive feedback polynomial yields period $2^N-1$. Fibonacci form computes one XOR feedback and shifts it; Galois form distributes XORs along the register, usually shortening the critical path. LFSRs generate pseudo-random binary sequences, scrambler patterns, built-in self-test signatures, and randomized replacement choices. The polynomial, shift convention, seed, and bit ordering are part of the interface—mismatching any one produces a different sequence.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart LR
   subgraph RING["ring counter"]
     direction LR
@@ -950,7 +963,8 @@ A ring counter must start one-hot or it may lock in all zero; a Johnson counter 
 A register-file write port contains address decoder, write data/bitlines, byte/bit enables, and write driver. A read port contains wordline selection, bitlines/sense or mux tree, and output register/bypass. Multiple simultaneous writes to one address require a priority/error contract. A same-cycle read/write collision must define read-old, read-new through bypass, or unspecified behavior.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
   WA["write address"] --> WDEC["write decoder"] -->|wordline| ARR["word array<br/>rows x bits<br/>2R1W cells"]
   WDATA["write data + enables"] --> WDRV["write drivers"] --> ARR
   ARR --> RM0["read mux /<br/>bitlines 0"] --> BP0["bypass MUX 0"] --> RD0["read data 0"]
@@ -983,7 +997,8 @@ Same-cycle read/write collision under an explicit read-new bypass contract
 A pure function reacts only to the present input; a controller must react to *where it has been*. The minimal machine that does is a **state register plus combinational next-state/output logic**—the FSM. Its design requires a behavioral state abstraction, complete transition/output contract, encoding, timing strategy, illegal-state policy, and progress/verification argument. Encoding is one implementation choice, not the definition of the machine.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
   X1["inputs X"] --> NEXT["next-state logic<br/>S+ = F(S, X)"]
   NEXT -->|next state| REG["state DFF bank"]
   REG --> SOUT["present S"]
@@ -1010,6 +1025,7 @@ The three states are forced by ownership: `IDLE` owns no request, `RUN` owns an 
 
 ```mermaid
 stateDiagram-v2
+    direction LR
     [*] --> IDLE: reset
     IDLE --> IDLE: req=0
     IDLE --> RUN: req=1 / start
@@ -1119,7 +1135,8 @@ Verification should assert legal-state membership after the reset/recovery allow
 When a multi-bit binary counter increments across a carry boundary, several bits may change. A destination clock that samples during unequal wire and flip-flop delays can capture a mixture that is neither endpoint. Gray coding changes the source sequence so adjacent legal counts differ in one bit, reducing each increment to one changing signal.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
   BIN["source binary<br/>pointer DFFs"] -->|B| ENC["registered<br/>Gray encoder<br/>G = B xor (B shifted)"]
   ENC -->|G| SYNC["two DFFs<br/>per Gray bit"]
   SYNC -->|G| DST["destination<br/>compare + decode"]

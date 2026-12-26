@@ -1,14 +1,17 @@
 \documentclass[border=6pt]{standalone}
 \usepackage{circuitikz}
 \begin{document}
-\begin{circuitikz}[scale=0.95]
+\begin{circuitikz}[american,scale=0.95]
   \draw (0,0) node[ground]{} -- (0,1);
-  \draw (0,1) to[V=$v_{in}$] (0,3);
+  \draw (0,1) to[V,invert,l=$v_{in}$] (0,3);
   \draw (0,3) to[R=$R_d$] (2,3);
   \draw (2,3) to[R=$R_w/2$] (4,3);
   \draw (4,3) to[R=$R_w/2$] (6,3);
   \draw (4,3) to[C=$C_w$] (4,0);
   \draw (6,3) to[C=$C_L$] (6,0);
   \draw (0,0) -- (6,0);
+  \node[circ] at (4,3) {};
+  \node[circ] at (4,0) {};
+  \node[circ] at (0,0) {};
 \end{circuitikz}
 \end{document}

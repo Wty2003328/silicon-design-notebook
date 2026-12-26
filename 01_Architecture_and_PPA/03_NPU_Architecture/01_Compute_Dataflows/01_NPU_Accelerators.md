@@ -39,7 +39,8 @@ flowchart TD
 It is easier to understand an NPU by *building the smallest possible one* and watching it fail than by memorizing a finished block diagram. Start with one multiply-accumulate datapath, three registers, and a controller:
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
   A["act. reg a"] --> MUL["multiply"]
   W["wt. reg w"] --> MUL
   MUL --> ADD["add"] --> PS["p-sum reg ps"] --> R["result"]
@@ -85,19 +86,14 @@ Features 1–4 compose into the **generic accelerator template** every part in t
 ```mermaid
 flowchart TB
     HOST["Host CPU<br/>command queue"]
-    subgraph CHIP["NPU accelerator die"]
-      CP["Command processor<br/>sequencer + scoreboard"]
-      DMA["DMA engines<br/>+ address generators"]
-      subgraph SP["Banked scratchpad SRAM"]
-        AB["activation banks<br/>ping-pong A0 A1"]
-        WB["weight banks<br/>ping-pong B0 B1"]
-        OB["output banks"]
-      end
-      ARR["PE / MAC array<br/>D x D systolic"]
-      VU["Accumulator +<br/>vector / activation unit"]
-    end
+    CP["NPU die<br/>Command processor<br/>sequencer + scoreboard"]
+    DMA["DMA engines<br/>+ address generators"]
+    AB["Scratchpad SRAM<br/>activation banks<br/>ping-pong A0 A1"]
+    WB["Scratchpad SRAM<br/>weight banks<br/>ping-pong B0 B1"]
+    OB["Scratchpad SRAM<br/>output banks"]
+    ARR["PE / MAC array<br/>D x D systolic"]
+    VU["Accumulator +<br/>vector / activation unit"]
     HBM["HBM / DRAM<br/>off-chip"]
-
     HOST -->|"commands"| CP
     CP -->|"descriptors"| DMA
     CP -.->|"launch, valid"| ARR
@@ -197,17 +193,22 @@ Apply the ROB-lens — derive what a PE must hold from the one job it does. A PE
 
 No instruction fetch, no register-file port arbitration, no bypass network, no branch predictor — **the PE's entire "program" is the fixed wiring to its four neighbors.** That is the structural reason an NPU PE is a fraction of the area and energy of a CPU issue slot.
 
-```
-weights wᵢⱼ preloaded and HELD in each PE (weight-stationary)
-activations stream L→R; column partial sums accumulate downward
+Each processing element (PE) holds its weight wᵢⱼ. Activations travel right and partial sums travel down. A link delays its operand by one cycle.
 
-   x₀ → [w00]→[w01]→[w02] →        each PE, each cycle:
-   x₁ → [w10]→[w11]→[w12] →          psum_down += w · x_in
-   x₂ → [w20]→[w21]→[w22] →          x_out = x_in   (1-cycle skew)
-           │      │      │
-           ▼      ▼      ▼
-          y₀     y₁     y₂          column sums drain out the bottom
+```text
+ x0 --> [w00] --> [w01] --> [w02]
+          |         |         |
+          v         v         v
+ x1 --> [w10] --> [w11] --> [w12]
+          |         |         |
+          v         v         v
+ x2 --> [w20] --> [w21] --> [w22]
+          |         |         |
+          v         v         v
+          y0        y1        y2
 ```
+
+At each active PE, `psum_down = psum_in + w × x_in`. Follow the first column to obtain `y0 = w00 × x0 + w10 × x1 + w20 × x2`. The input skew aligns each activation with the partial sum it updates.
 
 Because a value streamed left→right is consumed by *every PE in the row*, and a partial sum passed top→bottom by *every PE in the column*, **each operand fetched once from SRAM feeds a whole row or column of MACs** — this is the systolic energy trick: TPUv1 "uses systolic execution to save energy by reducing reads and writes of the Unified Buffer" (Jouppi et al.). One SRAM read, $D$ MACs.
 
@@ -252,16 +253,12 @@ $$e_{\text{RF}} : e_{\text{PE-to-PE}} : e_{\text{global buffer}} : e_{\text{DRAM
 
 where RF = the PE's local register file, PE-to-PE = an adjacent-PE hop, global buffer = the on-chip SRAM, DRAM/HBM = off-chip. Horowitz's independent silicon numbers agree: a DRAM access (1–2 nJ) is "a couple of orders-of-magnitude higher than the cost of an internal cache access or functional operation ($\sim$10 pJ)" (ISSCC 2014). As a ladder the whole thesis fits on one picture:
 
-```
-   cheap ┌──────────────────────────┐  energy per access (× one MAC)
-         │  PE-local RF .......   1× │  ← the resident tensor lives here
-         │  PE → PE hop .......   2× │  ← one SRAM read feeds a whole row/col
-         │  on-chip buffer ....   6× │  ← the scratchpad; tiles refill here
-    dear │  off-chip DRAM/HBM  200× │  ← every avoided fetch is paid here
-         └──────────────────────────┘
-   a dataflow's entire job: keep the *reused* tensor on the 1–2× rungs,
-   and spend the 200× rung only on operands genuinely used once.
-```
+| Operand location | Energy per access in this model | Design decision |
+|---|---|---|
+| Local register file | 1× a MAC | Keep the reused tensor resident. |
+| Neighboring PE | 2× | Relay an operand along a row or column. |
+| On-chip buffer | 6× | Refill each tile from the scratchpad. |
+| Off-chip DRAM | 200× | Avoid fetching the same operand twice. |
 
 So an operand used $r$ times costs
 
@@ -325,6 +322,7 @@ which is the roofline ridge condition (§6) at *tile granularity*: **the tile mu
 An NPU's DMA is not merely a small SoC memcpy block placed beside the array. It is the **programmable access pipeline** that realizes the compiler's tiled loop nest: it fetches strided activation/weight tiles, performs layout and precision adaptation, deposits them in exact scratchpad banks, releases dependency events to the matrix/vector engines, and drains results while the next tile is computing. If this engine cannot sustain the compiler's schedule, the advertised MAC array is physically unable to reach peak.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TB
     RT["Runtime / compiler command stream<br/>load, compute, store, event dependencies"]
     CQ["Command fetch + validation<br/>context, phase, fault policy"]

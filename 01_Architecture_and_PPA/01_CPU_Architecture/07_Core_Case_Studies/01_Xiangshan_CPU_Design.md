@@ -50,7 +50,8 @@ The L2 and L3 rows are not AMBA blocks: XiangShan's cache hierarchy and its cohe
 The important pattern is heterogeneity. One “six-wide” label hides four integer IQs, three FP IQs, a memory IQ, vector execution, and asymmetric memory ports. Each operation class receives the window and datapath it needs rather than sharing one globally multiported structure.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
     B["BPU<br/>uFTB / FTB / TAGE-SC / ITTAGE / RAS"] --> F["FTQ + IFU + L1I"]
     F --> D["6-wide decode / rename / dispatch"]
     D --> R["160-entry ROB<br/>256-entry RAB + snapshots"]
@@ -180,6 +181,7 @@ The load pipeline checks read-after-read and read-after-write relationships and 
 All redirect sources across the machine funnel into that one arbiter:
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart TD
     A["BPU later-stage override"] --> ARB{"redirect arbiter<br/>oldest valid wins"}
     B["IFU predecode redirect"] --> ARB

@@ -7,20 +7,20 @@
     {},
     {
       "name": "src_async",
-      "wave": "0.1......0.1.0......",
-      "node": "..a........b........"
+      "wave": "0..1.......0...1.0..",
+      "node": "...a...........b...."
     },
     {
       "name": "meta_q",
-      "wave": "0.....1...0........."
+      "wave": "0.....1.......0....."
     },
     {
       "name": "stable_q",
-      "wave": "0.........1...0....."
+      "wave": "0.........1.......0."
     },
     {
       "name": "prev_q",
-      "wave": "0.............1...0."
+      "wave": "0.............1....."
     },
     {
       "name": "rise",
@@ -29,7 +29,7 @@
     {
       "name": "pending_q",
       "wave": "0.............1.....",
-      "node": ".............c......"
+      "node": "..............c....."
     }
   ],
   "edge": [
@@ -38,5 +38,8 @@
   ],
   "head": {
     "text": "A pulse shorter than one controller clock period can fall entirely between two sampling edges and is lost with no trace"
+  },
+  "config": {
+    "stepPx": 34
   }
 }

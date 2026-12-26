@@ -42,8 +42,8 @@ The two verification paradigms attack this set membership question from opposite
 The asymmetry is the whole point. Simulation is a one-sided test (can refute, cannot prove absence); formal is two-sided (proves absence *or* produces presence). And because $R$ is a set, not a sequence, formal's cost is set-representation, not trajectory-count — which is why it is **complementary** to simulation, not a rival: exhaustive over a small space versus sampled over a large one.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart LR
     F["Formal verification<br/>(quantify over all reachable states)"]
     F --> EC["Equivalence checking<br/>(does impl == golden?)"]
     F --> PC["Property checking / model checking<br/>(can any reachable state be bad?)"]
@@ -167,7 +167,7 @@ Everything above is machinery for *discharging* properties; here is what a prope
 A safety `assert` and a liveness `assert` differ only in the *shape of the counterexample* the tool returns — a finite trace to a bad state versus an infinite lasso that starves the good event forever (§3):
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     ASM["assume<br/>(carve inputs down to<br/>the legal environment)"] --> RS["reachable states R<br/>under those inputs"]
     RS --> ASF["assert / SAFETY<br/>no bad state in R"]
@@ -264,7 +264,7 @@ cover  property (@(posedge clk)
 Logic equivalence checking answers a different question from property checking — not "is this design correct?" but "does **this** design compute the same function as **that** one?" It is the most-used formal method in the industry by a wide margin, because every RTL-to-GDSII flow transforms the design many times and each transform must be certified functionally identical:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     RTL["RTL (golden)"] -->|synthesis| N1["netlist"]
     N1 -->|place & route| N2["netlist (post-PnR)"]

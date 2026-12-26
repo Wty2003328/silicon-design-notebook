@@ -34,7 +34,7 @@ Collapse the four obligations and the controller is one thing: **a constraint-sa
 Wired together, those blocks are one datapath. Hold this map in mind as each later section derives one block of it: solid arrows trace a request from a requestor down to the DRAM devices and the data back up, while the dotted arrows are the live per-bank state — open row, timers, refresh deadline — the arbiter consults every cycle to choose a command that is *legal now*.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TB
     REQ["Requestors CPU / GPU / DMA<br/>on AXI / CHI"] --> ING["Ingress + address map<br/>decode ch / rank / bg / bank / row / col"]
     ING --> RQ["Read queue"]
@@ -65,7 +65,7 @@ flowchart TB
 **Where a bank sits — the parallelism hierarchy.** This section zooms into one bank, so first fix what a bank is *inside*. A memory **channel** is one command+data bus pair; it drives one or more **ranks** (a set of DRAM chips selected together and clocked as a unit); each chip is divided into **bank groups** (the §3 $t_{CCD\_L}$-vs-$t_{CCD\_S}$ boundary), each group into **banks**, and each bank is a 2-D array of **rows × columns** fronted by the single row buffer of §2.1. A physical address (§4.3) selects a channel, rank, bank group, and bank, then a row and column *within* that bank. The point that carries the rest of the page: banks, bank groups, ranks, and channels are *independent copies* of the machinery below, and that replication is the bank-level parallelism §7.2 shows is mandatory to hide one bank's $t_{RC}$. (DDR5 additionally splits each 64-bit channel into two independent 32-bit **subchannels**, §9.1, each with its own scheduler.)
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 40, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     CH["Channel<br/>one command + data bus"] --> RK["Rank<br/>chips clocked as a unit"]
     RK --> BG["Bank group"]
@@ -86,13 +86,10 @@ stateDiagram-v2
     [*] --> Idle
     Idle --> Activating: ACT (open row R)
     Activating --> Active: after tRCD
-    Active --> Active: READ/WRITE (row hit)
-    Active --> Precharging: PRE (close row)
+    Active: Active<br/>Observe tRAS and<br/>other guards before PRE
+    Active --> Active: RD / WR
+    Active --> Precharging: PRE
     Precharging --> Idle: after tRP
-    note right of Active
-      Must stay active >= tRAS
-      before PRE (restore)
-    end note
 ```
 
 Which transition a new request triggers — and therefore its cost — depends entirely on the open-row state, giving **three cases that are the entire DRAM performance model**:
@@ -238,23 +235,24 @@ The essential point: FR-FCFS, write batching, and QoS are three terms of one obj
 Now execute one 64-byte CPU read `R17` instead of discussing the structures separately. Its physical address maps to channel 0, rank 0, bank group 1, bank 3, row 42, column 6. Bank 3 currently has row 19 open, so `R17` is a **row conflict**. A younger DMA request `D9` already targets row 19 and is therefore a row hit. This pair exposes why the controller needs mapping, queues, timing state, reordering, ECC, and response tracking.
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 16, "width": 106, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
-    participant CPU as "CPU/AXI requester"
-    participant IN as "ingress + address map"
-    participant Q as "read queue"
-    participant S as "FR-FCFS + timing guards"
-    participant B as "DRAM bank/data bus"
-    participant E as "ECC + response queue"
-    CPU->>IN: "AR(ID=17, PA, 64 B, QoS)"
-    IN->>Q: "allocate R17: ch0/r0/bg1/b3/row42/col6"
-    Note over Q,S: "D9 is younger but hits open row19<br/>serve D9 first unless R17<br/>age or deadline overrides"
-    S->>B: "READ D9 (legal row hit)"
-    S->>B: "PRE bank3 after tRAS and bus guards"
-    S->>B: "ACT row42 after tRP and rank ACT guards"
-    S->>B: "READ R17 after tRCD and column-bus guard"
-    B-->>E: "DQ burst after CL"
-    E->>E: "capture → ECC decode/correct → beat mask complete"
-    E-->>CPU: "R(ID=17, data, corrected/poison status)"
+    participant CPU as CPU/AXI<br/>requester
+    participant IN as ingress +<br/>address map
+    participant Q as read queue
+    participant S as FR-FCFS<br/>+ timing<br/>guards
+    participant B as DRAM bank<br/>and bus
+    participant E as ECC and<br/>response
+    CPU->>IN: AR(ID=17, PA,<br/>64 B, QoS)
+    IN->>Q: allocate R17<br/>ch0/r0/bg1/b3<br/>row42/col6
+    Note over Q,S: D9 hits row 19.<br/>Serve it<br/>first unless<br/>R17 hits an<br/>age limit.
+    S->>B: READ D9 (legal<br/>row hit)
+    S->>B: PRE bank3<br/>after tRAS<br/>and bus guards
+    S->>B: ACT row42<br/>after tRP<br/>and rank<br/>ACT guards
+    S->>B: READ R17<br/>after tRCD<br/>and column-bus<br/>guard
+    B-->>E: DQ burst<br/>after CL
+    E->>E: capture → ECC<br/>decode/correct<br/>→ beat mask<br/>complete
+    E-->>CPU: R(ID=17, data,<br/>corrected/poison status)
 ```
 
 **Ingress and mapping.** The AXI/CHI front end accepts `R17` only after allocating a transaction/response slot. The entry retains `{source port, protocol ID 17, address, size/burst, byte enables, QoS/order domain, arrival time, error state}`. Address mapping derives the DRAM tuple; the controller must preserve both identities because the DRAM scheduler uses the tuple while the return network uses source/ID. A bad implementation overwrites the protocol ID with a bank index and later cannot route an out-of-order response.

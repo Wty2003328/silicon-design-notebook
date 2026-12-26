@@ -36,7 +36,7 @@ Hold onto that third point. Every structural feature below — the regions, the 
 Within one simulation time $T$, the scheduler does not run processes in a free-for-all. It sorts every pending action into a **fixed total order of regions** and executes region by region. The conceptual order (not the exhaustive LRM list) is:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     PRE["Preponed: sample stable values for assertions"]
     ACT["Active: blocking =, RHS eval, always_comb, assign"]

@@ -209,18 +209,19 @@ Key observations:
 **Answer:**
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 136, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant DMA as DMA Engine
-    participant IC as AXI Interconnect
+    participant IC as AXI<br/>Interconnect
     participant TZC as TZC-400
     participant DRAM
-    DMA->>IC: ARADDR=0x0000_1000, ARPROT[1]=1 (Non-sec), ARVALID=1
-    Note over IC: Route to TZC based on address map
-    IC->>TZC: ARADDR=0x0000_1000, ARPROT[1]=1
-    Note over TZC: Region 0x0000_0000–0x0FFF_FFFF = Secure.<br/>NS=1 into a Secure region → DENY
+    DMA->>IC: ARADDR=0x0000_1000,<br/>ARPROT[1]=1<br/>(Non-sec), ARVALID=1
+    Note over IC: Route to TZC based<br/>on address map
+    IC->>TZC: ARADDR=0x0000_1000,<br/>ARPROT[1]=1
+    Note over TZC: Secure range<br/>0x0000_0000<br/>to 0x0FFF_FFFF<br/>NS=1 denied
     TZC-->>IC: RRESP = DECERR (11)
     IC-->>DMA: RRESP = DECERR
-    Note over DMA,DRAM: DMA receives a bus error. Secure data never left DRAM — no leak.
+    Note over DMA,DRAM: DMA receives a bus error. Secure<br/>data never left DRAM — no leak.
 ```
 
 **How the TZC (TrustZone Controller) decides.** Input: address + `ARPROT[1]` (or `AWPROT[1]` for writes). Region config: Region 0 `0x0000_0000–0x0FFF_FFFF` Secure-only; Region 1 `0x1000_0000–0x1FFF_FFFF` Non-secure OK; Region 2 `0x2000_0000–0x2FFF_FFFF` Non-secure OK.
@@ -340,27 +341,14 @@ Enforced in hardware, so a Non-secure master cannot bypass the TZC by software m
 
 **Solution**:
 
-```ascii-graph
-Step 1: Extract PC[11:2]
-  PC = 0x0040_1A3C = 0000_0000_0100_0000_0001_1010_0011_1100
-  Bits 11..2:  10_1000_1111 = 0x28F
-  (Equivalently: PC >> 2 = 0x0010_068F, low 10 bits = 0x068F & 0x3FF = 0x28F)
-
-Step 2: GHR[9:0]
-  GHR = 1011010011
-
-Step 3: XOR
-  PC[11:2]  = 10_1000_1111
-  GHR[9:0]  = 10_1101_0011
-  XOR       = 00_0101_1100 = 0x05C
-
-Step 4: Lookup
-  BHT index = 0x05C (decimal 92)
-  Counter value = 2 (binary 10)
-
-Step 5: Predict
-  Counter = 2 >= 2 --> predict TAKEN
-```
+| Step | Result |
+| --- | --- |
+| Extract PC[11:2] | `(0x0040_1A3C >> 2) & 0x3FF = 0x28F` |
+| Write the PC slice in binary | `10_1000_1111` |
+| Align the ten history bits | `10_1101_0011` |
+| XOR the operands | `00_0101_1100` = `0x05C` = 92 |
+| Read BHT[92] | Counter 2, binary `10` |
+| Apply the threshold | 2 ≥ 2, so predict **taken** |
 
 If the actual outcome is Not-Taken:
 ```verilog
@@ -391,29 +379,13 @@ GHR update: shift left, insert 0 at bit 0
 
 **Solution**:
 
-```ascii-graph
-Step 1: Identify all tag hits
-  T1: tag hit (history length 4)
-  T2: tag miss
-  T3: tag hit (history length 64)
+| Table | Tag comparison | Role |
+| --- | --- | --- |
+| T1 | Hit, history length 4 | Alternate |
+| T2 | Miss | Excluded |
+| T3 | Hit, history length 64 | Provider |
 
-Step 2: Select provider = longest history with tag hit
-  T3 (history length 64) > T1 (history length 4)
-  Provider = T3
-
-Step 3: Select alternate = second longest hit (or base)
-  Second longest hit = T1
-  Alternate = T1
-
-Step 4: Check provider confidence
-  T3 useful = 0 (low confidence)
-
-Step 5: Final prediction
-  Provider (T3) useful < 1 --> fall back to alternate (T1)
-  T1 counter = 6 >= 4 (3-bit counter, threshold = 4) --> TAKEN
-
-  Final prediction: TAKEN
-```
+T3 is the longest matching history. Under the fallback rule in this problem, its usefulness of 0 is below 1, so consult T1. The three-bit counter is 6, above the threshold of 4. **Predict taken.**
 
 If the branch is actually Not-Taken (mispredict):
 
@@ -566,33 +538,15 @@ How many mispredictions occur per 12 iterations (3 full pattern repetitions)?
 
 **Part A: Bimodal (2-bit counter, initial = 0 "strongly not-taken")**
 
-```ascii-graph
-Pattern iteration 1:  T T T NT
-  Step 1: Counter=0, predict NT, actual=T  --> MISPREDICT. Counter -> 1
-  Step 2: Counter=1, predict NT, actual=T  --> MISPREDICT. Counter -> 2
-  Step 3: Counter=2, predict T,  actual=T  --> correct.   Counter -> 3
-  Step 4: Counter=3, predict T,  actual=NT --> MISPREDICT. Counter -> 2
+Each repetition has outcomes **T, T, T, NT**. Predict taken when the two-bit counter is at least 2.
 
-Pattern iteration 2:  T T T NT
-  Step 5: Counter=2, predict T,  actual=T  --> correct.   Counter -> 3
-  Step 6: Counter=3, predict T,  actual=T  --> correct.   Counter -> 3
-  Step 7: Counter=3, predict T,  actual=T  --> correct.   Counter -> 3
-  Step 8: Counter=3, predict T,  actual=NT --> MISPREDICT. Counter -> 2
+| Iteration | Branches | Counter before each branch | Predictions | Misses |
+| --- | --- | --- | --- | --- |
+| 1 | 1–4 | 0, 1, 2, 3 | NT, NT, T, T | 1, 2, 4 |
+| 2 | 5–8 | 2, 3, 3, 3 | T, T, T, T | 8 |
+| 3 | 9–12 | 2, 3, 3, 3 | T, T, T, T | 12 |
 
-Pattern iteration 3:  T T T NT
-  Step 9:  Counter=2, predict T, actual=T  --> correct.   Counter -> 3
-  Step 10: Counter=3, predict T, actual=T  --> correct.   Counter -> 3
-  Step 11: Counter=3, predict T, actual=T  --> correct.   Counter -> 3
-  Step 12: Counter=3, predict T, actual=NT --> MISPREDICT. Counter -> 2
-
-Bimodal result: 5 mispredictions in 12 branches
-  Pattern 1 (cold start): 3 mispredicts (steps 1, 2, 4)
-  Pattern 2 (steady state): 1 mispredict (step 8)
-  Pattern 3 (steady state): 1 mispredict (step 12)
-  Steady-state rate: 1 mispredict per 4 branches (always the loop exit)
-  Overall accuracy = 7/12 = 58% (dragged down by cold start)
-  Steady-state accuracy = 3/4 = 75%
-```
+Each exit decrements the saturated counter from 3 to 2. Five misses leave **7/12 correct ≈ 58%** including cold start. Once warm, the predictor misses only the exit, for **3/4 correct = 75%**.
 
 **Part B: gshare (assumes other branches create GHR pattern that doesn't alias)**
 
@@ -1023,36 +977,21 @@ burst length = 8, tCK = 0.625 ns.
 
 **Solution:**
 
-```ascii-graph
-Time (ns):   0       13.75    16      27.5    29.75   41.25   43.5
-             |         |       |        |        |       |       |
-CMD:         ACT_B0    READ_B0  ACT_B1   --       READ_B1  --      --
-             R5        C10      R3                        C20
+One legal example under the stated constraints assumes initially idle banks in different groups, zero additive latency and no prior commands. Count rising clock edges from zero. Choosing edge 26 for the second ACT leaves three idle command slots after the first READ.
 
-Constraints:
-  1. ACT_B0 to READ_B0: 13.75 ns >= tRCD = 13.75 ns  [OK]
-  2. ACT_B0 to ACT_B1:  16 ns   >= tRRD_S = 4 ns     [OK]
-  3. ACT_B1 to READ_B1: 29.75 - 16 = 13.75 ns >= tRCD [OK]
-  4. tFAW: only 2 activates in window, max is 4         [OK]
+| Clock edge | Time (ns) | Command | Data bus |
+| --- | --- | --- | --- |
+| 0 | 0 | ACT B0, row 5 | Idle |
+| 22 | 13.75 | READ B0, column 10 | Idle |
+| 26 | 16.25 | ACT B1, row 3 | Idle |
+| 44 | 27.50 | — | B0 starts |
+| 48 | 30.00 | READ B1, column 20 | B0 ends |
+| 70 | 43.75 | — | B1 starts |
+| 74 | 46.25 | — | B1 ends |
 
-Data bus timing:
-  READ_B0 issued at t=13.75 ns
-  Data appears at t = 13.75 + CL*tCK = 13.75 + 22*0.625 = 13.75 + 13.75 = 27.5 ns
-  Burst duration = BL8 / (2 edges/clock) = 4 tCK = 4 * 0.625 = 2.5 ns
-  Data_B0 occupies bus from 27.5 ns to 30.0 ns
+**Check the gaps.** Both READs follow their ACT by 22 clocks, or 13.75 ns. The ACTs are 16.25 ns apart, above the 4 ns minimum. Two ACTs alone cannot exhaust a four-activate window. The READs are 26 clocks apart.
 
-  READ_B1 issued at t=29.75 ns
-  Data appears at t = 29.75 + 13.75 = 43.5 ns
-  Data_B1 occupies bus from 43.5 ns to 46.0 ns
-
-  No data bus collision: 30.0 ns < 43.5 ns  [OK]
-
-Total time: 46.0 ns for 2 cache lines = 128 bytes
-Effective BW = 128 / 46 ns = 2.78 GB/s (per bank pair)
-
-With 8 bank groups x 2 banks = 16 banks, fully interleaved:
-  Peak BW ~ 2.78 x 8 = 22.3 GB/s (not quite peak due to tFAW limitations)
-```
+Each burst starts 22 clocks after its READ. BL8 occupies four clocks, or 2.5 ns, so the intervals [27.50, 30.00) and [43.75, 46.25) ns are disjoint. On a 64-bit channel each burst carries 64 bytes. The observed rate is 128 bytes / 46.25 ns ≈ **2.77 GB/s**. The shared data bus can sustain at most 8 bytes × 3.2 billion transfers/s = **25.6 GB/s**. Interleaving can fill idle slots on that bus.
 
 ### Problem 3: Row Hit vs Miss Service Time
 
@@ -1124,69 +1063,20 @@ Write buffer threshold not reached, so reads and writes can be interleaved.
 
 **Solution:**
 
-```text
-Step 1: Classify each request
+| Request | Bank and row | Initial state | Required commands |
+| --- | --- | --- | --- |
+| R0 | B0, 5 | Hit | READ |
+| R1 | B0, 3 | Conflict | PRE → ACT → WRITE |
+| R2 | B1, 2 | Hit | READ |
+| R3 | B3, 8 | Hit | READ |
+| R4 | B1, 7 | Conflict | PRE → ACT → WRITE |
+| R5 | B2, 1 | Closed | ACT → READ |
+| R6 | B0, 5 | Hit | WRITE |
+| R7 | B3, 4 | Conflict | PRE → ACT → READ |
 
-  R0: READ B0 row5 - Row HIT (B0 has row5 open)
-  R1: WRITE B0 row3 - Row MISS (B0 has row5, need row3)
-  R2: READ B1 row2 - Row HIT (B1 has row2 open)
-  R3: READ B3 row8 - Row HIT (B3 has row8 open)
-  R4: WRITE B1 row7 - Row MISS (B1 has row2, need row7)
-  R5: READ B2 row1 - Row MISS (B2 has no row open)
-  R6: WRITE B0 row5 - Row HIT (B0 has row5 open)
-  R7: READ B3 row4 - Row MISS (B3 has row8, need row4)
+**Ready first.** If the four row hits can issue in arrival order, serve R0, R2, R3 and R6. Keep row 5 open in B0 until R6 has used it. R5 can start an ACT without first issuing a PRE. For the conflicts, the age order is R1, R4, R7.
 
-Step 2: Apply FR-FCFS priority
-
-  Highest priority: Row hits (in arrival order)
-    R0 (age=7, READ B0 hit)
-    R2 (age=5, READ B1 hit)
-    R3 (age=4, READ B3 hit)
-    R6 (age=1, WRITE B0 hit)
-
-  Next priority: Row misses (oldest first)
-    R1 (age=6, WRITE B0 miss)
-    R4 (age=3, WRITE B1 miss)
-    R5 (age=2, READ B2 miss)
-    R7 (age=0, READ B3 miss)
-
-Step 3: Schedule accounting for bank conflicts
-
-  The scheduler cannot issue two commands to the same bank simultaneously.
-  It must respect timing constraints.
-
-  Schedule:
-  Slot 1: R0 - READ B0 (hit, tCAS only)       B0 busy for tCAS
-  Slot 2: R2 - READ B1 (hit, tCAS only)       B1 busy for tCAS (different bank)
-  Slot 3: R3 - READ B3 (hit, tCAS only)       B3 busy for tCAS (different bank)
-  Slot 4: R6 - WRITE B0 (hit, tCAS)           B0 done from R0, hit
-
-  After all row hits are served, handle misses:
-  Slot 5: R1 - PRE B0, ACT B0 row3, WRITE B0  (miss: tRP + tRCD + CWL)
-  Slot 6: R4 - PRE B1, ACT B1 row7, WRITE B1  (miss, B1 done from R2)
-  Slot 7: R5 - ACT B2 row1, READ B2           (miss, B2 had no row, skip PRE)
-  Slot 8: R7 - PRE B3, ACT B3 row4, READ B3   (miss, B3 done from R3)
-
-  Note: Slots 5-8 can partially overlap because they target different banks.
-  The row management (PRE/ACT) for each bank can proceed in parallel.
-  The data bus transfers must be serialized (one at a time).
-
-  Optimized data bus order (accounting for parallel bank work):
-    Data from R0 -> Data from R2 -> Data from R3 -> Data from R6
-    (all hits, back-to-back with tCCD_S gaps)
-
-    Then: Data from R5 (B2 had no precharge, fastest miss)
-          Data from R1 (B0 miss)
-          Data from R4 (B1 miss)
-          Data from R7 (B3 miss)
-
-  Reasoning for miss order:
-    R5 targets B2 which has no open row (no PRE needed, saves tRP = 13.75 ns)
-    R1, R4, R7 all need full PRE+ACT, but their bank management can overlap.
-    Within the misses, R1 is oldest (age=6), so it goes first among equal-cost misses.
-
-  Final scheduling order: R0, R2, R3, R6, R5, R1, R4, R7
-```
+**One possible data order** is R0 → R2 → R3 → R6 → R5 → R1 → R4 → R7 if R5 becomes ready ahead of the three conflicts. The command schedule can overlap row management across banks, while the data bursts share one bus. Exact ordering also depends on command readiness, bank-group spacing, write recovery and bus turnaround. The queue snapshot alone cannot determine a unique cycle schedule.
 
 ---
 

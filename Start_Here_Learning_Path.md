@@ -36,7 +36,7 @@ There is a seventh lie that is subtler and that catches good students hardest: *
 ## 2. The map
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 60, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     S0["Stage 0 · Reconditioning<br/>a gate is a circuit, a flop is a race<br/>7-10 weeks"]
     S1["Stage 1 · Frontend engineer<br/>synthesizable RTL you can defend,<br/>verified on purpose<br/>11-16 weeks"]

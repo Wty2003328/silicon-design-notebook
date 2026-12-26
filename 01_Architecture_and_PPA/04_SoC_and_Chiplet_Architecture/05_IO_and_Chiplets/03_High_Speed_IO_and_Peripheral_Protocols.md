@@ -160,7 +160,7 @@ Scrambling also has a second, independent purpose: **electromagnetic emissions**
 ### 2.5 The SerDes datapath
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     P1["parallel TX data<br/>32 bit at 250 MHz"] --> ENC["encoder<br/>128b/130b plus scrambler"]
     ENC --> SER["serializer<br/>binary mux tree<br/>final stage half rate"]
@@ -185,24 +185,7 @@ The contract of this figure is that everything left of the channel runs on the t
 
 Overlay every unit interval of a long capture on one time axis, triggered on the recovered clock, and the result is an **eye diagram**. It is the single measurement that expresses jitter, loss, noise, equalization quality, and margin simultaneously.
 
-```text
-              |<--------------- 1 unit interval, UI --------------->|
-              |                                                     |
-   V1  -------+-----\_____________________________________/---------+------
-              |      \                                   /          |
-              |       \                                 /           |
-              |        \              ^                /            |
-              |         \             |  A_eye        /             |
-   Vth  - - - + - - - - - X - - - - - + - - - - - - - X - - - - - - + - - -
-              |         /             |                \            |
-              |        /              v                 \           |
-              |       /                                   \         |
-   V0  -------+-----/‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾\---------+------
-              |     |<--------- W_eye = 1 UI - TJ -------->|         |
-              |     |                  ^                   |         |
-              | left crossing   optimal sampling      right crossing |
-              | histogram, width TJ    phase          histogram      |
-```
+![A horizontal interval at the receiver threshold defines eye width. Vertical separation at the sample phase defines eye height.](../../../figures/illustrations/serial-eye.svg)
 
 The quantities the figure defines, and what each one is telling you:
 
@@ -318,7 +301,7 @@ PCIe 6.0 therefore designed a **deliberately weak** FEC. Its 256-byte FLIT conta
 ### 4.1 The stack
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     SW["Layer 4 - Software<br/>enumeration, address map,<br/>descriptors, drivers"]
     TXN["Layer 3 - Transaction<br/>packets with addresses and lengths,<br/>flow-control credits, ordering classes"]
@@ -335,7 +318,7 @@ flowchart TD
     LNK -.-> F2
     PCS -.-> F1
     PMA -.-> F0
-    classDef fail fill:#fff3e0,stroke:#e08b2a
+    classDef fail fill:#fff3e0,stroke:#e08b2a,color:#10283d
     class F0,F1,F2,F3 fail
 ```
 
@@ -393,20 +376,20 @@ Two chips that have never met must agree on lane count, lane order, polarity, sp
 ```mermaid
 stateDiagram-v2
     [*] --> Detect
-    Detect --> Detect: no receiver seen
-    Detect --> Polling: receiver termination detected
-    Polling --> Configuration: bit lock and symbol lock at 2.5 GT/s
+    Detect --> Detect: no termination
+    Detect --> Polling: found
+    Polling --> Configuration: bit and symbol lock<br/>at 2.5 GT/s
     Polling --> Detect: timeout
-    Configuration --> L0: width, lane numbers, polarity, deskew agreed
-    L0 --> Recovery: speed change requested or errors exceed threshold
-    Recovery --> L0: retrained at new speed
+    Configuration --> L0: width, lanes, polarity<br/>and deskew agreed
+    L0 --> Recovery: change speed<br/>or excess errors
+    Recovery --> L0: retrained
     Recovery --> Configuration: width change
     Recovery --> Detect: training failed
-    L0 --> L0s: short idle, fast exit
+    L0 --> L0s: short idle
     L0s --> L0
-    L0 --> L1: ASPM or software request
+    L0 --> L1: ASPM or<br/>software
     L1 --> Recovery: wake
-    L0 --> Loopback: test and margining
+    L0 --> Loopback: test
     Loopback --> Detect
 ```
 
@@ -493,14 +476,18 @@ The RGMII row is where bring-up bugs live, and it is a direct instance of §1: R
 
 ### 6.2 The frame, the checksum, and where the bandwidth goes
 
-```text
- |<---- not part of the frame ---->|<--------------- frame, covered by FCS -------------->|
- +----------+------+ +------------+------------+--------+----------------+--------+ +-----+
- | preamble | SFD  | | dest addr  | src addr   | type / | payload        | FCS    | | IFG |
- | 7 bytes  | 1 B  | | 6 bytes    | 6 bytes    | length | 46 .. 1500 B   | 4 B    | | 12B |
- | 0x55 x7  | 0xD5 | |            |            | 2 B    |                | CRC-32 | |     |
- +----------+------+ +------------+------------+--------+----------------+--------+ +-----+
-```
+| Wire order | Size | Part of frame | Input to FCS calculation |
+| --- | --- | --- | --- |
+| Preamble | 7 bytes of `0x55` | No | No |
+| Start delimiter | 1 byte, `0xD5` | No | No |
+| Destination address | 6 bytes | Yes | Yes |
+| Source address | 6 bytes | Yes | Yes |
+| Type or length | 2 bytes | Yes | Yes |
+| Payload and padding | 46–1,500 bytes | Yes | Yes |
+| Frame check sequence | 4 bytes | Yes | No |
+| Interframe gap | 12 byte times | No | No |
+
+For this untagged frame, measure frame size from the destination address through the FCS. Include the preamble, start delimiter and gap when calculating wire time.
 
 The frame check sequence is a 32-bit CRC with polynomial `0x04C11DB7`, computed over everything from the destination address through the payload. Its guarantees are concrete: it detects every burst error up to 32 bits, every odd number of bit errors, and all one-, two-, and three-bit errors within the maximum frame length; for random corruption the residual undetected probability is $2^{-32} \approx 2.3\times10^{-10}$. A frame that fails it is **counted and dropped**, never repaired — see the Layer 2 row of §4.2.
 
@@ -660,8 +647,6 @@ so 1.5 kΩ, and the window is only 1.8:1 wide. Add two more devices and 100 pF o
 ![I2C: START, two address bits, target ACK with clock stretching, STOP](../../../figures/timing/066-high-speed-io-and-peripheral-protoc.svg)
 
 I2C: START, two address bits, target ACK with clock stretching, STOP
-
-- `a<->b` target holds SCL low: clock stretching
 
 Read the figure left to right. SDA falls while SCL is high — that combination is illegal for data and is therefore the **START** condition. Address bits are then changed while SCL is low and are stable while SCL is high, which is the entire data rule of the protocol. After the eighth bit the controller releases SDA so the target can pull it low for **ACK**. At the same moment the target also holds **SCL** low: that is **clock stretching**, the target telling the controller "I am not ready." Finally SDA rises while SCL is high — again illegal for data — which is the **STOP** condition.
 
@@ -972,7 +957,7 @@ There is one non-obvious RTL requirement here. Reading a 64-bit counter over a 3
 ### 10.2 The interrupt controller: from a wire to a vector
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     SRC["peripheral event<br/>level or pulse"] --> SYNC["synchronizer<br/>plus optional glitch filter"]
     SYNC --> DET["level pass-through<br/>or edge latch"]

@@ -13,19 +13,16 @@ Read [AI Workload and Operator Mapping](01_AI_Workload_and_Operator_Mapping.md) 
 ## 1. Layer map and artifacts
 
 ```mermaid
-flowchart LR
-    FW["framework graph + parameters"] --> CAP["capture/export + guards"]
-    subgraph AOT["ahead-of-time compile (frozen into the release)"]
-        CAP --> IR["semantic tensor IR"]
-        IR --> OPT["decompose / fuse / layout / precision"]
-        OPT --> LOW["GPU schedule + kernel IR"]
-        LOW --> BIN["kernel code objects + engine plan"]
-    end
-    subgraph RUN["per-invocation runtime"]
-        RT["runtime: allocator / streams / events / graphs"]
-        DRV["driver context + command queues"]
-        GPU["SIMT / tensor / memory / collectives"]
-    end
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
+    FW["framework graph + parameters"] --> CAP["Ahead of time<br/>capture/export + guards"]
+    CAP --> IR["semantic tensor IR"]
+    IR --> OPT["decompose / fuse / layout / precision"]
+    OPT --> LOW["GPU schedule + kernel IR"]
+    LOW --> BIN["kernel code objects + engine plan"]
+    RT["Per invocation<br/>runtime: allocator / streams / events / graphs"]
+    DRV["driver context + command queues"]
+    GPU["SIMT / tensor / memory / collectives"]
     BIN --> RT
     RT --> DRV
     DRV --> GPU
@@ -136,6 +133,7 @@ Fusion is legal only after the compiler proves that `T0/T1` do not escape, alias
 The importer first creates semantic operations `matmul`, `broadcast_add`, and `gelu`. Shape inference proves `X.K == W.K` and `W.N == b.N`; alias analysis proves `Y` does not overlap a live input illegally. A fusion pass creates one region but retains a source map from each fused instruction range to the three original nodes. Layout selection may pack `W` into a tensor-core-friendly physical layout; the logical indexing contract and packing version remain in the executable.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     S["semantic IR: matmul -> add -> GELU"] --> L{"shape, alias, precision, target legal?"}
     L -->|"no"| F["three-kernel reference/fallback region"]
@@ -162,23 +160,24 @@ If stage 1's copy is delayed, the consumer waits on its ready phase while stage 
 At model load, the runtime validates the executable target and code object, allocates or imports `W`, packs it if the packing-cache key misses, records a `weights_ready` event, and pins the allocation generation while the model version is live. For invocation `R27`, it then performs:
 
 ```mermaid
+%%{init: {"sequence": {"actorMargin": 25, "width": 116, "height": 68, "messageMargin": 30}}}%%
 sequenceDiagram
     participant H as Host executor
     participant A as Pool allocator
     participant S0 as Copy stream
     participant S1 as Compute stream
     participant D as Driver/GPU
-    H->>H: validate profile guards and tensor schemas
-    H->>A: reserve Y + workspace, capture generations
-    H->>S0: enqueue X upload or wait on producer event
+    H->>H: validate profile<br/>guards and<br/>tensor schemas
+    H->>A: reserve Y<br/>+ workspace,<br/>capture<br/>generations
+    H->>S0: enqueue X upload or wait<br/>on producer event
     S0-->>H: event X_ready(R27)
     H->>S1: wait X_ready + weights_ready
-    H->>S1: launch fused kernel(R27, pointers, dimensions)
-    S1->>D: command with code ID, ABI parameters, event ID
-    D-->>S1: terminal completion or fault
+    H->>S1: launch fused kernel(R27,<br/>pointers, dimensions)
+    S1->>D: command with<br/>code ID, ABI<br/>parameters,<br/>event ID
+    D-->>S1: terminal<br/>completion<br/>or fault
     S1-->>H: Y_ready(R27)
-    H->>A: retire workspace after last-use event
-    H-->>H: publish output or propagate terminal error once
+    H->>A: retire<br/>workspace after<br/>last-use event
+    H-->>H: publish output<br/>or propagate<br/>terminal<br/>error once
 ```
 
 Every command captures allocation `(address, generation)` pairs, not bare pointers. If a canceled request releases workspace and the pool reuses the same address, a delayed command or completion from the old cancel epoch is rejected rather than corrupting the new owner. Cross-stream order comes from recorded events; host enqueue order is insufficient.

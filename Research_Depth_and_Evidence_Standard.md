@@ -1,7 +1,8 @@
 # Research-Depth and Evidence Standard
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     W["workload + requirements"] --> C["contract + ownership"]
     C --> M["causal mechanism + state"]
     M --> T["theory + assumptions + bounds"]
@@ -121,7 +122,8 @@ Label synthetic examples, measured runs and bounds separately. Record versions, 
 A chapter must not present advanced features as an inventory. Teach each major mechanism as the response to a demonstrated limitation of a simpler design:
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     C["contract and minimum correct baseline"] --> T0["trace one concrete input/workload"]
     T0 --> F["observe or quantify the failure/bottleneck"]
     F --> R["derive a new requirement or invariant"]

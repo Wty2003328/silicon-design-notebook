@@ -15,8 +15,8 @@
       "wave": "2..3.......4..........",
       "data": [
         "0 V",
-        "precharge via weak chain",
-        "0.75 V, strong chain closed"
+        "weak precharge",
+        "0.75 V · strong on"
       ]
     },
     {
@@ -64,5 +64,8 @@
   ],
   "head": {
     "text": "power-up: precharge, strong chain, power-good, release reset, restore, de-isolate, clock"
+  },
+  "config": {
+    "stepPx": 30
   }
 }

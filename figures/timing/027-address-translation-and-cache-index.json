@@ -29,12 +29,12 @@
       "node": "....d..."
     },
     {
-      "name": "alias hit: migrate, no fill",
+      "name": "if hit: migrate",
       "wave": "0....10.",
       "node": ".....e.."
     },
     {
-      "name": "no alias: fill request to L2",
+      "name": "if miss: request fill",
       "wave": "0....10.",
       "node": ".....f.."
     }

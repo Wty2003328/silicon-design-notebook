@@ -28,7 +28,8 @@ Include matrix multiplication, convolution, elementwise/vector functions, reduct
 ## 2. Compiler transformation pipeline
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     G["framework graph"] --> CAN["canonical tensor IR"]
     CAN --> LEG["legality + decomposition"]
     LEG --> NUM["precision / quantization"]

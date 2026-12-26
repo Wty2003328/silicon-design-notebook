@@ -27,8 +27,8 @@ This page derives each SDC construct from the *intent it captures*, shows how ev
 Synthesis, PnR, and STA are not three views of timing; they are three engines executing the **same** intent file at different points in the flow. Synthesis maps and sizes logic to *meet* it, PnR places and routes to *keep* it, STA signs off *against* it. The constraint is a shared correctness contract, and its defining property is that all three read it identically — so a bug in it is not caught by cross-checking one tool against another. They are all wrong the same way, silently.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     RTL["RTL<br/>(function only)"]:::x --> SDC
     SDC["SDC<br/>(timing intent:<br/>clocks · I/O · exceptions)"]:::a
     SDC --> SYN["Synthesis<br/>optimize TO it"]:::b

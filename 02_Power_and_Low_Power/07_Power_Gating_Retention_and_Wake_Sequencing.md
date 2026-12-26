@@ -60,7 +60,7 @@ There is a fifth consequence that only appears on the way *back*:
 ### 1.2 The repair map
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart TD
     ACT["cut the supply:<br/>insert a switch between VDD<br/>and the block"] --> A["a. switch is a resistor<br/>when closed"]
     ACT --> B["b. rail collapses through<br/>a long undefined tail"]
@@ -313,8 +313,8 @@ The switch cells themselves are ordinary standard-cell-height cells placed in ro
 The enable that turns the switches on does not fan out to all 800 cells in parallel. It enters the first cell, is buffered by a small inverter pair inside that cell, and exits toward the next; §6 derives why. The consequence for placement is that **the chain order is geometric, not logical**. The netlist connects cell 1's `EN_OUT` to cell 2's `EN_IN`, and if cell 2 is on the other side of the block, the enable makes a 1 mm round trip and the "one buffer delay per stage" assumption becomes "one buffer delay plus 6 ns of wire" for that hop.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 40, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     AON["always-on<br/>power controller"] -->|"EN1 in"| R1["row 1 switches<br/>left to right"]
     R1 --> R2["row 2 switches<br/>right to left"]
     R2 --> R3["row 3 switches<br/>left to right"]
@@ -557,8 +557,8 @@ The middle option — keeping the state in something that stays powered — is i
 ### 8.2 The topologies
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart LR
     subgraph BAL["balloon-latch retention flop"]
       B1["master latch<br/>on VVDD"] --> B2["slave latch<br/>on VVDD"]
       B2 -->|"SAVE"| B3["balloon latch<br/>on true VDD<br/>own keeper"]
@@ -842,10 +842,6 @@ power-down: quiesce, drain, stop clock, save, isolate, reset, open switches
 
 power-up: precharge, strong chain, power-good, release reset, restore, de-isolate, clock
 
-- `a~>b` weak chain ripple, about 80 ns
-- `c~>d` isolation released only after power-good
-- `e~>f` restore completes before the first clock edge
-
 Read the drawing as an ordering diagram. The positions show events. The spacing is schematic. For instance, precharge and the strong chain together can take about 250 ns in this example.
 
 | Event in this design | What the controller can conclude |
@@ -880,7 +876,6 @@ This page owns the sequence; the controller owns the decision. The interface bet
 Everything in that last bullet is [Runtime Power Management and Adaptive Voltage-Frequency Control](08_Runtime_Power_Management_and_Adaptive_Voltage_Frequency.md).
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
 stateDiagram-v2
     [*] --> OFF
     OFF --> PRECHARGE : pwr_req, assert EN1

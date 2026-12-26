@@ -9,7 +9,8 @@ A system on chip composes CPU, GPU, NPU, memory controllers, peripherals, and sh
 > **AI-serving path:** after one compute architecture, read [AI Workloads and Serving](07_AI_Workloads_and_Serving/00_Index.md) to trace model provisioning and one request across CPU, accelerator, HBM/DDR, NoC, chiplet links, NIC, and storage, then derive TTFT, TPOT, goodput, communication, capacity, and tail-latency bounds.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
+flowchart TD
     CPU["CPU subsystem"] --> Proto["transaction protocols"]
     GPU["GPU subsystem"] --> Proto
     NPU["NPU subsystem"] --> Proto

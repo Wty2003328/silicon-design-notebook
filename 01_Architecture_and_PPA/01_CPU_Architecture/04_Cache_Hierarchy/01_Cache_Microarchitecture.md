@@ -25,7 +25,7 @@ Associativity and the hit-path circuit hold down $t_{hit}$; replacement and pref
 A cache hierarchy evolves by replaying the same load stream against successively less serial machines:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 42, "rankSpacing": 56, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     A["No cache<br/>every load pays memory latency"]
     B["Blocking cache<br/>hits are fast; one miss freezes all access"]
@@ -137,7 +137,7 @@ So the access probes **set 123**, compares that set's four stored tags against *
 **The lookup, structurally.** Those fields drive a set-associative read directly: the index decodes to one set, that set's $N$ ways are read together, $N$ comparators check the stored tags against the address tag *in parallel*, the hit is their OR, the matching one-hot steers the way multiplexer, and the offset finally selects the byte inside the chosen line.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 38, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart TD
     ADDR["address 0xDEADBEEF"]
     ADDR --> IX["index 123<br/>bits 12:6"]
@@ -236,7 +236,8 @@ Only the conflict term responds to $N$, and it falls roughly geometrically: the 
 Returning data in a single cycle forces tag lookup and data lookup to run **in parallel** on speculation: the index drives all $N$ tag SRAMs *and* all $N$ data SRAMs at once, the comparators pick the winner, and a mux steers the winning way out — the comparison result arrives just in time to select data that was already read.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
   IDX["Index"] --> TAG["Tag SRAM<br/>all N ways"]
   IDX --> DATA["Data SRAM<br/>all N ways"]
   CPU["CPU tag"] --> CMP["N comparators"]
@@ -350,7 +351,7 @@ The comparison separates four kinds of parallelism that are often collapsed into
 ### 3.5 Signal and state flow for the nonblocking case
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 42, "rankSpacing": 56, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TD
     REQ["load/store request<br/>line address, byte mask, destination, epoch"]
     BANK["bank select + request arbiter"]

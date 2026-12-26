@@ -43,43 +43,24 @@ The column that matters most is **"Owes to others."** Every one of those obligat
 ### 1.2 The ownership graph
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart TD
-    ARCH["Architect<br/>spec, PPA budget,<br/>performance model"]
-    RTL["RTL designer<br/>synthesizable source,<br/>microarchitecture doc"]
-    DV["DV engineer<br/>testbench, vplan,<br/>coverage, bug reports"]
-    DFT["DFT engineer<br/>scan, MBIST, JTAG,<br/>ATPG patterns"]
-    SYN["Synthesis and STA<br/>SDC constraints,<br/>netlist, timing signoff"]
-    PD["Physical design<br/>floorplan, PnR,<br/>clean GDSII"]
-    IP["Physical and analog IP<br/>PLL, SerDes, SRAM, IO<br/>plus LEF LIB GDS CDL"]
-    FW["Firmware<br/>boot ROM, drivers,<br/>bring-up suite"]
-    CAD["CAD and methodology<br/>flow scripts, farm,<br/>tool version pins"]
-    FLOW["Shared flow<br/>and compute farm"]
-    PM["Program management<br/>schedule, risk,<br/>gate decisions"]
-
-    ARCH -->|"spec plus budget"| RTL
-    ARCH -->|"feature list"| DV
-    ARCH -->|"programming model"| FW
-    RTL -->|"RTL plus block doc"| DV
-    RTL -->|"RTL plus hierarchy"| SYN
-    RTL -->|"module and memory list"| DFT
-    DV -->|"bugs plus coverage"| RTL
-    DFT -->|"scan RTL plus test modes"| RTL
-    DFT -->|"scan chain routing rules"| PD
-    IP -->|"hard macro views"| PD
-    IP -->|"timing models"| SYN
-    SYN -->|"netlist plus SDC"| PD
-    PD -->|"extracted parasitics"| SYN
-    CAD --> FLOW
-    FLOW --> DV
-    FLOW --> SYN
-    FLOW --> PD
-    SYN -.->|"QoR status"| PM
-    DV -.->|"coverage status"| PM
-    PD -.->|"DRC status"| PM
+    A["Architecture<br/>Specification, PPA model and budget"] --> R["RTL design<br/>Microarchitecture and source"]
+    A --> V["Verification<br/>Test plan and coverage"]
+    A --> F["Firmware<br/>Boot code, drivers and bring-up"]
+    R <-->|"RTL and failures"| V
+    R <-->|"Scan and test modes"| D["DFT<br/>Scan, MBIST, JTAG and ATPG"]
+    R --> S["Synthesis and STA<br/>Constraints, netlist and timing"]
+    I["Hard IP<br/>Timing and physical views"] --> S
+    I --> P["Physical design<br/>Floorplan, routing and GDSII"]
+    D -->|"Scan routing"| P
+    S <-->|"Netlist and extracted RC"| P
+    V -.-> PM["Release review<br/>Coverage, QoR, DRC and risk"]
+    S -.-> PM
+    P -.-> PM
 ```
 
-**Contract of the figure:** solid arrows are *deliverables* — an artifact one role produces that another cannot start without. Dotted arrows are *status* — information that flows to program management but blocks nobody. The distinction is the whole point: you escalate on a late solid arrow and you merely note a bad dotted arrow.
+**Read solid arrows as handoffs and dotted arrows as review evidence.** The RTL team sends the design to verification and receives failing cases. Physical design receives a constrained netlist and sends extracted parasitics back to timing. CAD maintains the tools and compute environment shared by these teams. Program management reviews coverage, timing and layout results when making a release decision.
 
 **One concrete trace.** The IP team releases version 2.3 of a 4 KB single-port SRAM compiler instance. That release contains five views. PD consumes the LEF for the macro outline and pin locations and the GDS for the final stream-out. Synthesis and STA consume the Liberty `.lib` for setup/hold arcs and output slew tables. DV consumes the behavioral Verilog model. Now suppose 2.3 fixed a hold-time arc in the `.lib` but the behavioral model was not respun. Simulation continues to pass because the behavioral model has no timing. STA, using the new `.lib`, correctly reports a hold violation that PD fixes with buffers. Everything looks fine. Then someone runs gate-level simulation with SDF (standard delay format) back-annotation, and it fails — because the behavioral model's implicit timing disagrees with the `.lib`. The bug was created by a violated *consistency* contract on a single edge of this graph, and it cost three weeks because nothing in the flow was checking that edge.
 
@@ -90,7 +71,7 @@ flowchart TD
 Milestones exist for exactly one reason: **to make a large irreversible investment conditional on a small amount of evidence.** Starting physical design costs hundreds of thousands of core-hours and months of PD engineer time. You want to spend that only on RTL that will not change underneath you. A milestone is the checkpoint where you decide whether the evidence justifies the next investment.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     M0["M0 Concept<br/>what are we building<br/>and for whom"]
     M1["M1 Architecture freeze<br/>block diagram, budgets,<br/>IP selections locked"]
@@ -246,8 +227,8 @@ Git was designed for a workload with three properties: files are text, merges ar
 The structural fact is that **RTL churns fast and physical implementation churns slow**, and forcing them onto one branch makes one of them intolerable. The working shape:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 50, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     FEAT["feature branches<br/>hours to days<br/>one engineer"]
     MAIN["main<br/>always elaborates,<br/>always passes smoke"]
     INT["integration branch<br/>per milestone<br/>RTL2, netlist freeze"]
@@ -666,7 +647,7 @@ A build system fixes all three by describing the flow as a **directed acyclic gr
 ### 5.2 The flow DAG
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     RTL["rtl sources<br/>plus cfg SDC"] --> LINT["lint plus CDC"]
     RTL --> ELAB["elaborate"]
@@ -923,13 +904,11 @@ Peak demand exceeds average demand by 30 %, and it is concentrated in ten hours.
 
 That last option is why the daily rhythm looks like this:
 
-![one UTC day on a chip-project farm, hour 0 at left, 32 slots of 45 min: nightly owns 20:00-08:00](../figures/timing/102-design-methodology-and-eda-infrastr.svg)
+![one UTC day on a chip-project farm, hour 0 at left, 24 one-hour slots: nightly owns 20:00-08:00](../figures/timing/102-design-methodology-and-eda-infrastr.svg)
 
-one UTC day on a chip-project farm, hour 0 at left, 32 slots of 45 min: nightly owns 20:00-08:00
+one UTC day on a chip-project farm, hour 0 at left, 24 one-hour slots: nightly owns 20:00-08:00
 
-- `a~>b` work queued during the day is cut into the 20:00 regression
-
-**Contract of the figure:** each slot is 45 minutes of one UTC day. The nightly regression owns the farm from 20:00 to 08:00 and drives simulation-license usage to 95 %; during working hours, on-commit CI takes priority but uses far less capacity, leaving a trough. The trace to follow is `a` to `b`: a commit landing at 09:00 is validated within the hour by the CI tier of §8, but its full regression evidence does not exist until the 20:00 cut, so **the feedback latency on a real bug is up to 23 hours** even though the commit gate is fast. The trade-off illustrated: filling the daytime trough with preemptible PD trial work raises utilization from roughly 45 % to 70 % and pays for itself, but every preemption throws away partial PnR progress, so only *checkpointable* work belongs in the backfill.
+**Contract of the figure:** each slot is one hour of a UTC day. The nightly regression owns the farm from 20:00 to 08:00 and drives simulation-license usage to 95 %; during working hours, on-commit CI takes priority but uses far less capacity, leaving a trough. The trace to follow is `a` to `b`: a commit landing at 09:00 is validated within the hour by the CI tier of §8, but its full regression evidence does not exist until the 20:00 cut, so **the feedback latency on a real bug is up to 23 hours** even though the commit gate is fast. The trade-off illustrated: filling the daytime trough with preemptible PD trial work raises utilization from roughly 45 % to 70 % and pays for itself, but every preemption throws away partial PnR progress, so only *checkpointable* work belongs in the backfill.
 
 ### 6.5 Disk and scratch
 
@@ -1102,7 +1081,7 @@ The rule is absolute because the cost is asymmetric: a broken `main` blocks *eve
 Stating the rule is not enforcing it. A pre-merge check that tests your branch in isolation does not prove `main` stays green, because two branches can each pass alone and break when combined — engineer A renames a port, engineer B adds an instantiation using the old name; each branch elaborates, the merge does not. The enforcement mechanism is a **merge queue**: the gate tests the *prospective merge result*, and merges are serialized.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     PR["pull request<br/>branch B"] --> Q["merge queue"]
     Q --> SPEC["speculative merge<br/>main plus B"]

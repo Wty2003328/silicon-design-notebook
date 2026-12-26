@@ -47,6 +47,7 @@ Create a table for every region: base, size, target, aliases, access sizes, cach
 The table is the static contract; each live transaction resolves against it through the decode decision below, where unmapped or illegal accesses take an explicit error path rather than a silent default. The top-of-page figure shows the standing structure; this one shows the per-transaction path from initiator to target.
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TD
     A["Initiator request: address, attributes, security, ID"] --> B["Translate and check: MMU or IOMMU"]
     B --> C{"Mapped region?"}

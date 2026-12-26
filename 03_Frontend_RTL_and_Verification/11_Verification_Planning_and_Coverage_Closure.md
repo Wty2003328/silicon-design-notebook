@@ -108,7 +108,7 @@ so the run length to close the tail scales as $1/p_{\min}$. Halving the rarest b
 Closure is the feedback controller that drives measured coverage to the vplan target. Each turn of the loop runs a regression, *merges* coverage across every seed and test (a bin hit by any run is covered), finds the remaining holes, and acts to close them:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     RUN["Run regression<br/>(random seeds + directed)"] --> MERGE["Merge coverage<br/>across all runs"]
     MERGE --> HOLES["Rank holes<br/>(un-hit bins, by value)"]
@@ -203,7 +203,7 @@ where $\mu(t)$ = cumulative defects found by effort $t$, $a$ = total latent defe
 **The two signals answer different questions, so you must read them on two axes at once.** *Coverage completeness* answers "did I sample the whole map I drew?"; the *bug-discovery rate* answers "is that sampling still turning up defects?" A block is done **only in the one quadrant where both agree** — the other three each look done on a single axis and are not:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":32,"padding":8,"wrappingWidth":135,"diagramPadding":12}}}%%
 flowchart TD
     S1{"Coverage complete?<br/>(every planned bin hit or waived)"}:::q
     S1 -->|no, and bugs still found| KEEP["Mid-verification<br/>keep running - not done"]:::warn

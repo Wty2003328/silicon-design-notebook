@@ -250,7 +250,7 @@ Both emulation and FPGA prototypes reach the outside world through **transactors
 The map follows from §1 (the fidelity residue) and §6–§7 (depth vs. visibility): put each check on the cheapest platform that can both *see* it and *reach* it.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 60, "rankSpacing": 60, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     RTLs["RTL sim<br/>(intent · total visibility · kHz)"]:::a --> EMU["Emulation<br/>(HW/SW · MHz · deep + visible)"]:::b
     EMU --> FPGA["FPGA prototype<br/>(SW dev · 10-100 MHz · low visibility)"]:::b

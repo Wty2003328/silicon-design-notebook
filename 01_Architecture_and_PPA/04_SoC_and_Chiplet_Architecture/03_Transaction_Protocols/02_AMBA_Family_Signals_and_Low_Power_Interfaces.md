@@ -76,39 +76,27 @@ Two members deserve a note because they are commonly confused with the above. **
 Fifteen rows is a lot to hold. The family collapses onto three orthogonal questions, and every member is a point in that space.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart TD
-    ROOT["What does the interface<br/>have to carry?"]
-    ROOT --> A1["Addressed transactions<br/>with responses"]
-    ROOT --> A2["An ordered byte stream<br/>with no address"]
-    ROOT --> A3["Control state, not data"]
-
-    A1 --> B1["How much concurrency?"]
-    B1 --> C1["One transfer at a time<br/>APB, APB3-5"]
-    B1 --> C2["Pipelined, in order<br/>AHB-Lite, AHB5"]
-    B1 --> C3["Many outstanding, ID-ordered<br/>AXI3, AXI4, AXI5"]
-    C3 --> D1["Does a cache have to<br/>stay coherent?"]
-    D1 --> E1["No: plain AXI"]
-    D1 --> E2["Yes, requester only<br/>ACE-Lite"]
-    D1 --> E3["Yes, and it is snooped<br/>ACE, ACE5"]
-    D1 --> E4["Yes, and there are many<br/>CHI"]
-
-    A2 --> F1["Payload data<br/>AXI4-Stream"]
-    A2 --> F2["Trace bytes with source ID<br/>ATB"]
-    A2 --> F3["Protocol flits over a link<br/>CXS"]
-
-    A3 --> G1["Power and clock state<br/>Q-Channel, P-Channel"]
-    A3 --> G2["Address translation<br/>DTI, LTI"]
-
-    classDef ax fill:#dde8f5,stroke:#41618a
-    classDef st fill:#e6f0dd,stroke:#5a7a3f
-    classDef ct fill:#f5e6dd,stroke:#8a6141
-    class C1,C2,C3,E1,E2,E3,E4 ax
-    class F1,F2,F3 st
-    class G1,G2 ct
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
+flowchart LR
+    Q["What does the interface carry?"] --> A["Addressed requests"]
+    Q --> B["Ordered stream"]
+    Q --> C["Control and translation"]
+    B --> BT["Payload · AXI4-Stream<br/>Trace · ATB<br/>Link flits · CXS"]:::st
+    C --> CT["Power · Q/P channels<br/>Translation · DTI/LTI"]:::ct
+    A --> P["One transfer at a time<br/>APB"]:::ax
+    A --> H["In-order pipeline<br/>AHB-Lite or AHB5"]:::ax
+    A --> X["Many outstanding<br/>AXI transaction IDs"]:::ax
+    X --> Y["Coherence needs"]
+    Y --> AX["None · plain AXI"]:::ax
+    Y --> L["Requester only<br/>ACE-Lite"]:::ax
+    Y --> F["Snooped caches<br/>ACE or ACE5"]:::ax
+    Y --> N["Packet fabric<br/>CHI"]:::ax
+    classDef ax fill:#dde8f5,stroke:#41618a,color:#10283d
+    classDef st fill:#e6f0dd,stroke:#5a7a3f,color:#10283d
+    classDef ct fill:#f5e6dd,stroke:#8a6141,color:#10283d
 ```
 
-**Contract of the figure.** Each leaf is a protocol you can actually instantiate; each branch is a question with a factual answer about your block, not a preference. **One trace:** a video scaler consumes pixels from a camera pipeline and writes frames to DRAM. The pixel input is an ordered byte stream with no address — left branch, `AXI4-Stream`. The frame output is addressed with responses, needs many outstanding writes to cover DRAM latency, and holds no cache — right branch to `C3` then `E1`, plain AXI4. Its configuration registers are a handful of words — `C1`, APB4. One block, three different AMBA interfaces, which is completely normal. **The trade-off it illustrates:** the branches are cheap to get right and expensive to get wrong, because they are *architectural* choices frozen at the block-boundary definition stage. Changing a block from AXI4-Stream to AXI4 after RTL freeze means adding an address generator, a response path, and outstanding-transaction tracking — a redesign, not a wrapper.
+**Choose each interface independently.** A video scaler consumes ordered pixels over AXI4-Stream. Its DMA writes frames to addressed DRAM and can issue multiple requests before responses arrive, which points to AXI4. A few configuration registers can sit behind APB4. Check the coherence requirement separately if a CPU can cache the frame buffers.
 
 ### 1.4 The selection procedure
 
@@ -208,7 +196,7 @@ The asymmetry between the `ARCACHE` and `AWCACHE` columns in the allocate rows i
 Turn the table into the form a fabric designer actually needs — a permission list.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     T["Transaction arrives at<br/>an interconnect stage"]
     T --> M{"AxCACHE 1<br/>Modifiable?"}
@@ -222,8 +210,8 @@ flowchart TD
     YB --> AL
     AL -->|"00"| NA["No cache in the path<br/>may allocate a line"]
     AL -->|"non-zero"| YA["A cache MAY allocate.<br/>It is never required to."]
-    classDef bad fill:#f7dcdc,stroke:#a34a4a
-    classDef good fill:#dff0dc,stroke:#4a8a4a
+    classDef bad fill:#f7dcdc,stroke:#a34a4a,color:#10283d
+    classDef good fill:#dff0dc,stroke:#4a8a4a,color:#10283d
     class NM,NB,NA bad
     class YM,YB,YA good
 ```
@@ -672,12 +660,12 @@ The interconnect must preserve same-ID ordering *across* subordinates: if the ma
 7. Circular wait: master waits for $R_b$; interconnect will not release $R_b$ until $R_a$ is delivered; $R_a$ cannot be delivered because the master is not accepting. **Deadlock.**
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     M["Master<br/>holds RREADY low until<br/>it receives Rb descriptor"] -->|"waits for"| RB["Rb data<br/>parked in reorder buffer"]
     RB -->|"blocked behind"| RA["Ra data<br/>must be delivered first<br/>same aliased ID"]
     RA -->|"cannot be accepted by"| M
-    classDef dl fill:#f7dcdc,stroke:#a34a4a
+    classDef dl fill:#f7dcdc,stroke:#a34a4a,color:#10283d
     class M,RA,RB dl
 ```
 
@@ -749,7 +737,9 @@ The hierarchy is: **transfer** (one handshake) → **packet** (a run of transfer
 
 One 3-transfer packet then a 2-transfer packet; TREADY low at cycle 2 stalls without disturbing TVALID or payload
 
-**Contract of the figure.** A transfer occurs only where `TVALID && TREADY`; `TLAST` marks packet ends; payload and `TKEEP` are held stable across the stall at cycle 2. **One trace:** at cycle 2 the sink deasserts `TREADY`; the source holds `D1` and `TKEEP = 0xF0` unchanged until cycle 4, then advances. **The trade-off:** the last transfer of packet 1 carries `TKEEP = 0xF0`, meaning the top four byte lanes of a 8-byte stream are not data. If the downstream FIFO is byte-packing, it must compact those lanes only if they are *null*; if they were position bytes it must not. One bit decides whether the next packet starts aligned or shifted.
+**Trace the first packet.** A beat transfers only when `TVALID` and `TREADY` are both high at the sampling edge. The receiver takes D0 at cycle 1. D1 and its `TKEEP = 0xF0` stay stable through the stall at cycles 2 and 3. D1 transfers at 4, and D2 transfers with `TLAST` at 5.
+
+**Check the byte order.** Bit 0 qualifies the least significant byte. On this eight-byte interface, `0xF0` keeps lanes 7–4 and marks lanes 3–0 as null. A packer can remove null bytes. Among the kept bytes, `TSTRB` distinguishes data from position bytes. See the [AXI stream signal definitions](https://docs.amd.com/r/en-US/axi_fifo_mm_s/Port-Descriptions).
 
 ### 6.5 `TID` and `TDEST`
 
@@ -762,8 +752,8 @@ The critical rule, and the reason stream interconnects are simpler than memory-m
 You do not convert AXI4-Stream to AXI4 by renaming wires. The two protocols differ in the one thing that matters — a stream has no destination address — so something must *supply* the addresses. That something is a DMA engine, and it is the semantic bridge:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 45, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     SRC["Stream source<br/>TVALID TDATA TLAST"] --> FIFO["elastic FIFO<br/>absorbs rate mismatch"]
     FIFO --> DMA["DMA engine"]
     DESC["descriptor ring<br/>base, length, next"] --> DMA
@@ -1109,8 +1099,8 @@ stateDiagram-v2
 **The legal-state-sequence obligation.** Not every pair of states is a legal transition, and the device's specification must say which are. For the encoding above:
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 45, "rankSpacing": 45, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     OFF["OFF"] --> CLKOFF["CLK_OFF"]
     RET["RET"] --> CLKOFF
     CLKOFF --> OFF
@@ -1157,7 +1147,7 @@ Two lessons. **First, the deny at step 5 was the controller's bug, not the devic
 ### 9.7 How P-Channel drives the power controller's state machine
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TD
     POL["policy input<br/>idle timers, thermal,<br/>software hints, PACTIVE"] --> SEL["choose target state<br/>per domain"]
     SEL --> GRAPH["legal-transition table<br/>expand to a path"]
@@ -1242,11 +1232,11 @@ Deny is the mechanism that keeps the controller live (§8.5). Specified badly, i
 The system is now deadlocked in a way that neither channel's assertions detect — every Q-Channel is in a legal state and every transition was legal.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 45, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart LR
     A["Domain A master<br/>denies: 1 outstanding read"] -->|"waits for response from"| B["Domain B target<br/>Q_STOPPED, clock off"]
     B -->|"will not wake:<br/>QACTIVE derived from<br/>internal activity only"| A
-    classDef dl fill:#f7dcdc,stroke:#a34a4a
+    classDef dl fill:#f7dcdc,stroke:#a34a4a,color:#10283d
     class A,B dl
 ```
 

@@ -19,7 +19,7 @@
     {
       "name": "rst_n_sync",
       "wave": "0.....1...",
-      "node": ".....a...."
+      "node": "......a..."
     },
     {
       "name": "cfg_write",

@@ -134,8 +134,8 @@ The **gap** is the set of programs where these two disagree. It has two directio
 This is why gate-level simulation (§8) exists at all: it re-checks the design under the *structural* semantics with real X-handling and timing, catching exactly the second class ([Gate Level Sim and Emulation](13_Gate_Level_Sim_and_Emulation.md)). And it is why the coding rules are not arbitrary: `always_comb`, `<=` in clocked blocks and `=` in combinational blocks (mechanics in [Procedural Processes and IPC](03_Procedural_Processes_and_IPC.md)), no `initial` for reset, `unique`/`priority` over `full_case` — **each rule forces the two semantics to agree**, so that a passing simulation actually predicts the silicon.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     RTL["Same RTL text<br/>(S, delta, lambda)"]
     SIM["Simulator<br/>(event/scheduler semantics)<br/>delays, X-prop, sensitivity"]
     SYN["Synthesizer<br/>(structural semantics)<br/>extracts gates, ignores delays"]
@@ -230,8 +230,8 @@ Reading across, only the list and the reset branch move:
 The synchronizer is the picture below: an assert punches through both flops asynchronously, but a de-assert has to *walk in* through them on `clk`, so `rst_n` can only rise on a clock edge — the metastability-safe release §5 requires.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     TIE["tie 1"]
     F1["FF meta<br/>async clear"]
     F2["FF rst_n<br/>async clear"]
@@ -276,8 +276,8 @@ The running example is a three-state req/ack handshake: **IDLE** waits for `req`
 ```mermaid
 stateDiagram-v2
     [*] --> IDLE
+    BUSY: BUSY<br/>wait until done
     IDLE --> BUSY: req
-    BUSY --> BUSY: wait while not done
     BUSY --> DONE: done
     DONE --> IDLE
 ```

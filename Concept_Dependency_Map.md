@@ -31,7 +31,7 @@ A note on how to use this well. A dependency here means "the downstream idea is 
 ## 2. The graph at the top level
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TD
     PHYS["L0 · Device physics<br/>MOSFET, threshold, leakage, RC"]
     CIRC["L1 · Circuits<br/>inverter, drive, noise margin,<br/>storage cells, arrays"]

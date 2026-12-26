@@ -49,6 +49,7 @@
     "text": "Two elastic address handshakes; completion is matched by ID, not by wall-clock order"
   },
   "config": {
-    "hscale": 2
+    "hscale": 2,
+    "stepPx": 62
   }
 }

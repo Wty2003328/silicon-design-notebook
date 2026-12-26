@@ -41,5 +41,8 @@
   ],
   "head": {
     "text": "During ACCESS wait states, address/control remain stable; read data is sampled only on completion"
+  },
+  "config": {
+    "stepPx": 80
   }
 }

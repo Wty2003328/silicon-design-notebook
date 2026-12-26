@@ -104,21 +104,9 @@ $$
 
 the intensity where the bandwidth term $I\,BW$ exactly equals the compute peak. It partitions the model: a kernel with $I<I_{ridge}$ sits on the sloped roof and is **memory-bound** (throughput $\approx I\,BW$, so only more bandwidth, more reuse, or a cheaper datatype raises it), while a kernel with $I>I_{ridge}$ sits on the flat roof and is **compute-bound** (throughput $\approx P_{peak}$, so only faster or additional pipelines raise it). The ridge belongs to the machine at that boundary, not to the kernel—each boundary in the hierarchy has its own. For the machine in the Section 9 worked example (120 tera-operations/s, 3 TB/s), $I_{ridge}=120/3=40$ operations/byte: a kernel must reuse every HBM byte in at least 40 operations to be compute-bound, so that kernel at 10 operations/byte sits far left of the ridge and is firmly memory-bound.
 
-```text
- throughput P   (log-log)
-   ^
-   |             ______________   P_peak  (compute roof, flat)
-   |            /
-   |           /       compute-bound (P = P_peak)
-   |          /
-   |         /
-   |        /          memory-bound (P = I x BW)
-   |       /
-   |      /
-   +------------+--------------->  arithmetic intensity I
-                |
-             I_ridge = P_peak / BW
-```
+![Kernel · 30 TOPS. The memory and compute ceilings meet at 40 operations per byte.](../../../figures/illustrations/gpu-roofline.svg)
+
+The sloping limit is intensity × bandwidth. The flat limit is 120 TOPS.
 
 Applying the model to a kernel is mechanical: locate its intensity relative to the ridge, read off the bound, and pick levers from the side it lands on.
 

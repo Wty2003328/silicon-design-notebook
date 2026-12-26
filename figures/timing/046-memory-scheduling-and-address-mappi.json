@@ -8,9 +8,9 @@
       "name": "DQ bus",
       "wave": "x.=....x=....x.=",
       "data": [
-        "read phase, B times 2 bursts",
-        "write drain, B bursts",
-        "read phase"
+        "reads · 2B bursts",
+        "writes · B bursts",
+        "read"
       ]
     },
     {
@@ -25,5 +25,8 @@
   ],
   "head": {
     "text": "watermark-drained: the same two turnarounds now amortize over a whole batch"
+  },
+  "config": {
+    "stepPx": 54
   }
 }

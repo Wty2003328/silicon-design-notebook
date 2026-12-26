@@ -62,7 +62,7 @@ The graph forks at the merged layout database. Everything upstream of that fork 
 **The electrical chain.**
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart TD
     RTL["frozen RTL"] --> SYN["synthesis<br/>gate netlist"]
     SYN --> LEC["LEC<br/>netlist equals RTL"]
@@ -99,8 +99,8 @@ flowchart TD
 **The physical-verification fan-out, and the ECO loop.**
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
+flowchart LR
     PNR["place and route<br/>from the electrical chain above"] --> GDS["merged GDSII or OASIS"]
     GDS --> DRC["full chip DRC"]
     GDS --> LVS["LVS and ERC"]
@@ -260,10 +260,6 @@ Crosstalk delta-delay is circular. The delay added to a victim depends on whethe
 
 Delta-delay applies only where the aggressor switching window overlaps the victim transition
 
-- `a~>c` nominal stage delay
-- `b~>c` A switches inside the victim window: delta delay applies
-- `c~>d` B switches after the window: no coupling
-
 **Contract.** The victim's stage delay is charged extra only for aggressors whose *switching window* — the interval $[\text{earliest arrival}, \text{latest arrival}]$ at the aggressor net — overlaps the victim's transition. Aggressor A does; aggressor B does not.
 
 **One trace.** Iteration 0 has no window information, so the tool assumes every aggressor can switch at any time — infinite windows, all coupling charged. On a net with three aggressors and $C_c = 4$ fF against $C_{\text{gnd}} = 6$ fF, the worst-case switching-factor model charges $C_{\text{gnd}} + 2C_c = 14$ fF where the quiet-aggressor value is $C_{\text{gnd}}+C_c = 10$ fF — **1.4× the effective capacitance**, and roughly that much again on stage delay, i.e. $30$–$60\%$ once the three aggressors' worst alignment is stacked. Iteration 1 computes real windows from those (pessimistic) delays and finds aggressor B never overlaps; the delta shrinks. Iteration 2 re-computes windows from the smaller delays; windows move slightly. Iteration 3 changes almost nothing. **Two to three iterations is the practical convergence point**, and tools cap it.
@@ -395,23 +391,21 @@ Only layers above the freeze line may change. Three consequences follow, and the
 ### 6.1 The procedure
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 50, "rankSpacing": 50, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TD
-    BUG["failure observed<br/>violation or silicon bug"] --> RTLFIX["1 fix in golden RTL"]
-    RTLFIX --> DIFF["2 LEC old RTL vs new RTL<br/>report the non equivalent points"]
-    DIFF --> CONE["the changed logic cone<br/>equals the patch scope"]
-    CONE --> GEN["3 generate ECO netlist<br/>eco synthesis or manual edit"]
-    GEN --> LEC2["4 LEC new RTL vs ECO netlist<br/>must be zero non equivalent"]
-    LEC2 --> PLACE["5 place ECO cells<br/>spares only if base frozen"]
-    PLACE --> ROUTE["6 incremental route<br/>free layers only"]
-    ROUTE --> EXT2["7 local re extraction<br/>changed nets plus neighbors"]
-    EXT2 --> STA2["8 incremental MMMC STA<br/>all scenarios"]
-    STA2 --> PV2["9 incremental DRC LVS<br/>on changed windows"]
-    PV2 --> FILL2["10 fill repair<br/>then re extract if fill moved"]
-    FILL2 --> OK{"clean in every<br/>scenario and check"}
-    OK -- "no" --> RTLFIX
-    OK -- "yes" --> FULL["11 final full run<br/>on the exact released database"]
-    FULL --> REL["release"]
+    B["Failure observed"] --> R["1 · Fix golden RTL"]
+    R --> L["2 · Compare old and new RTL<br/>Identify changed logic cones"]
+    L --> N["3 · Generate ECO netlist"]
+    N --> E["4 · Prove equivalence to new RTL"]
+    E --> P["5 · Place patch cells<br/>Use spares if base layers are frozen"]
+    P --> W["6 · Route on permitted layers"]
+    W --> X["7 · Extract changed nets and neighbors"]
+    X --> T["8 · Update timing in all scenarios"]
+    T --> V["9 · Check changed layout<br/>DRC and LVS"]
+    V --> F["10 · Repair fill, then refresh<br/>affected extraction and checks"]
+    F --> Q{"All checks clean?"}
+    Q -->|No| R
+    Q -->|Yes| S["11 · Full signoff on release database"]
 ```
 
 **Contract.** Step 2 is the step people skip and should not. Running LEC between the *old* and *new* RTL tells you precisely which logic cones changed — which is the minimal legal scope of the netlist patch. Without it you are guessing at the blast radius, and the classic failure is a fix that changes a shared sub-expression used in four other places, three of which you did not patch.

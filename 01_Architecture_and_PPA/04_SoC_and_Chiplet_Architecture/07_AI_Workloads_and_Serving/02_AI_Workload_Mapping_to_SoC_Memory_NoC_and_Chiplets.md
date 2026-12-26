@@ -10,7 +10,8 @@ an artificial intelligence (AI) operator's arithmetic tells only part of its har
 ---
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     OP["AI operators and serving stages"] --> T["Tensor traffic contract"]
     T --> L["Registers, local SRAM/cache, shared cache, HBM/DRAM"]
     T --> N["NoC classes: unicast, multicast, reduction, state movement"]
@@ -190,32 +191,30 @@ Inference replicas minimize cross-request communication and scale throughput unt
 Sections 2 and 9 treat traffic per level as *given*. This example shows how a mapping *produces* those numbers, so the roofline inputs stop being magic. Map one transformer decoder layer under tensor parallelism across $N=8$ compute chiplets in a package. Each chiplet holds a distinct weight shard in its local HBM, so weights never cross the package—only activations do, through two all-reduces per layer (one after the attention output projection, one after the FFN down projection).
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
-    subgraph CHIP["One compute chiplet (1 of 8)"]
-        direction TB
-        HBM["Local HBM<br/>weight shard plus KV"]
-        SR["SRAM tiles<br/>activations, partial sums"]
-        X["Input activation<br/>b x d_model"]
-        QKV["QKV proj<br/>tensor engine"]
-        ATT["Attention<br/>vector engine"]
-        OUT["Out proj<br/>tensor engine"]
-        FF1["FFN up<br/>tensor engine"]
-        FF2["FFN down<br/>tensor engine"]
-        AR1(["All-reduce 1"])
-        AR2(["All-reduce 2"])
-        Y["Output activation"]
-        X --> QKV --> ATT --> OUT --> AR1 --> FF1 --> FF2 --> AR2 --> Y
-        HBM -. "weight stream to tiles" .-> QKV
-        HBM -. "weight stream to tiles" .-> OUT
-        HBM -. "weight stream to tiles" .-> FF1
-        HBM -. "weight stream to tiles" .-> FF2
-        HBM -. "read and append KV" .-> ATT
-        SR --- QKV
-        SR --- FF1
-    end
+    HBM["Local HBM<br/>weight shard plus KV"]
+    SR["SRAM tiles<br/>activations, partial sums"]
+    X["One of 8 chiplets<br/>Input activation<br/>b x d_model"]
+    QKV["QKV proj<br/>tensor engine"]
+    ATT["Attention<br/>vector engine"]
+    OUT["Out proj<br/>tensor engine"]
+    FF1["FFN up<br/>tensor engine"]
+    FF2["FFN down<br/>tensor engine"]
+    AR1(["All-reduce 1"])
+    AR2(["All-reduce 2"])
+    Y["Output activation"]
+    X --> QKV --> ATT --> OUT --> AR1 --> FF1 --> FF2 --> AR2 --> Y
+    HBM -. "weights" .-> QKV
+    HBM -. "weights" .-> OUT
+    HBM -. "weights" .-> FF1
+    HBM -. "weights" .-> FF2
+    HBM -. "read and append KV" .-> ATT
+    SR --- QKV
+    SR --- FF1
     FAB{{"Die-to-die fabric<br/>reduction class"}}
-    AR1 == "cross-chiplet reduce" ==> FAB
-    AR2 == "cross-chiplet reduce" ==> FAB
+    AR1 == "reduce" ==> FAB
+    AR2 == "reduce" ==> FAB
 ```
 
 Read the diagram as three overlaid maps. The **spine** is the model graph. Solid taps into it are **on-chiplet memory** traffic: weight shards stream from local HBM to the tensor engine, and the KV cache is read and appended in attention. The two heavy edges are the only **cross-chiplet** traffic—the reductions of Section 4.2, carried by the fabric's reduction class.

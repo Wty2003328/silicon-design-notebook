@@ -39,6 +39,7 @@ Examples are a camera frame pipeline while a CPU service and wireless/storage DM
 Each contract field above is the input to a specific model whose output is one system metric; the DSE loop (top of page) then trades those metrics against area, power, and cost. This map previews that pipeline and the sections that build each piece:
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart LR
     W1["Dependencies and placement"] --> M1["Critical-path graph: end-to-end latency"]
     W2["Accel fraction and client count"] --> M2["Amdahl and USL: speedup and scaling knee"]

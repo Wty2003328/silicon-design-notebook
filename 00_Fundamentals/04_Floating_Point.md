@@ -482,8 +482,8 @@ Alignment shifts $B$ right by two:
 ```text
 A                    1.10100 × 2^3
 B aligned            0.01011 × 2^3
-exact raw sum         1.11111 × 2^3
-retain p=4            1.111 | G=1 R=1 S=0
+exact raw sum        1.11111 × 2^3
+retain p=4           1.111 | G=1 R=1 S=0
 ```
 
 RNE increments because the discarded tail is above half. The retained `1.111` plus one ULP becomes `10.000`, so rounding itself creates a normalization carry:
@@ -724,6 +724,7 @@ Floorplan Booth row generators along one edge of the compressor array, place com
 ### 8.3 Why a fused multiply-add is physically different from “multiplier then adder”
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart LR
   subgraph SEP["separate operations — two roundings"]
     direction LR
@@ -991,15 +992,15 @@ The controller is explicit:
 ```mermaid
 stateDiagram-v2
     [*] --> Idle
-    Idle --> Prepare: "request accepted"
-    Prepare --> Special: "NaN, invalid, zero, infinity"
-    Prepare --> Iterate: "finite nonzero"
-    Iterate --> Iterate: "more quotient digits"
-    Iterate --> Correct: "last digit"
-    Correct --> Round: "remainder/quotient corrected"
+    Idle --> Prepare: request accepted
+    Prepare --> Special: NaN, invalid, zero, infinity
+    Prepare --> Iterate: finite nonzero
+    Iterate --> Iterate: more quotient digits
+    Iterate --> Correct: last digit
+    Correct --> Round: remainder/quotient corrected
     Special --> Respond
     Round --> Respond
-    Respond --> Idle: "response accepted"
+    Respond --> Idle: response accepted
 ```
 
 In `Iterate`, a truncated leading slice of the carry-save remainder and divisor indexes the quotient-selection table. That table chooses one of `0, ±D, ±2D`; a multiple-select mux and compressor update the redundant remainder. The state register captures the next rows only when the context advances. If the output stalls, `Respond` holds data, flags, and tag stable.
@@ -1235,6 +1236,7 @@ Large-argument trig needs a separate range-reduction datapath: an extended fixed
 A complete FPU rarely duplicates unpacking, classification, rounding, and packing for every function. It shares the shell and places different engines behind it:
 
 ```mermaid
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
 flowchart TB
   REQ["request: op, operands,<br/>format, rounding mode, tag"] --> UC["unpack + classify<br/>special-case predecode"]
   UC --> AF["add/sub/FMA<br/>fixed-latency pipeline"]

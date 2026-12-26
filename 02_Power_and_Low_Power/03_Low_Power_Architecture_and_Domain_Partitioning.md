@@ -31,8 +31,8 @@ Four partitions must be considered together:
 Reset is included because an apparently correct power/clock partition can still fail when one side leaves reset while the other side remains off or asynchronous.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 42, "rankSpacing": 55, "htmlLabels": false}}}%%
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     W["Workloads and use cases<br/>active time, idle residency, deadlines"]
     D["Dependency graph<br/>who needs whom and which state survives"]
     P["Power domains<br/>on / retention / off"]
@@ -104,7 +104,7 @@ Forcing all three axes into the same four-way partition would require four volta
 The overlap is easiest to see as a picture. The axes nest differently: one voltage rail can span several clock domains, several power switches can sit inside that one rail, and the always-on island stands apart on all three axes at once. Below, an illustrative logic cluster — two cores plus a video engine on one shared rail, the cores synchronous to each other but asynchronous to video — makes the non-alignment explicit.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 40, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
 flowchart TB
     subgraph VD1["VD_LOGIC: one voltage rail, one DVFS schedule"]
       subgraph CDA["CD_CPU: one synchronous clock family"]
@@ -119,7 +119,7 @@ flowchart TB
       PMU["PMU, wake, RTC<br/>PD_AON / VD_AON / CD_AON"]
     end
     PMU -. "sequences the 3 power switches" .-> VD1
-    classDef aon fill:#eef,stroke:#446,stroke-width:1px;
+    classDef aon fill:#eef,stroke:#446,stroke-width:1px,color:#10283d
     class PMU aon;
 ```
 
@@ -1115,14 +1115,13 @@ $C_{PD}$ falls from 44.6 µW to 16.1 µW and $B/C$ rises from 10.3× to **29×**
 The state model is worth drawing, because the L2 is the only domain in the design whose transitions are not symmetric.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
 stateDiagram-v2
     [*] --> OFF
     OFF --> ON: power up rail<br/>then invalidate all ways
-    ON --> RET: quiesce, drop array rail to 0.55 V<br/>power gate tags and controller
-    RET --> ON: raise array rail, wait settle<br/>release isolation
+    ON --> RET: quiesce, save metadata<br/>array rail to 0.55 V<br/>gate tags and controller
+    RET --> ON: raise rail and settle<br/>restore metadata<br/>release isolation
     ON --> OFF: write back dirty lines<br/>then remove rail
-    RET --> OFF: contents discarded<br/>no writeback possible
+    RET --> OFF: clean before RET only<br/>no writeback here
     note right of RET
         entered when every core is idle
         and the predicted gap is under
@@ -1165,12 +1164,6 @@ Assembling §3.6's stages and §3.7's load-ramp floor for the NPU gives the time
 ![NPU wake: 1.6 us to first instruction, 13.6 us to full throughput](../figures/timing/074-low-power-architecture-and-domain-p.svg)
 
 NPU wake: 1.6 us to first instruction, 13.6 us to full throughput
-
-- `a~>b` 0.10 us decide
-- `b~>c` 0.90 us rail ramp
-- `c~>d` 0.50 us power-good
-- `d~>e` 0.08 us reset+restore
-- `f~>g` 12 us load ramp
 
 The figure's contract is that no stage may start before its predecessor's completion is *observed*, not merely timed out — the power-good comparator, not a counter, gates the clock enable. Trace one wake: the PMU accepts a request at $t=0$, the switch chain ripples for 0.90 µs, power-good asserts at 1.50 µs, reset and retention restore complete at 1.58 µs, and the block executes its first instruction on a divide-by-four clock. It then spends 12 µs stepping up in three load increments of ~0.44 A each, because §3.7 showed the regulator accepts only 0.53 A per 4 µs window. The trade-off the figure illustrates is that **the last 12 µs are not hardware latency and cannot be removed by a faster switch** — they are the regulator's response time, and the only ways to shorten them are more output capacitance, on-die decap, or accepting a deeper droop.
 

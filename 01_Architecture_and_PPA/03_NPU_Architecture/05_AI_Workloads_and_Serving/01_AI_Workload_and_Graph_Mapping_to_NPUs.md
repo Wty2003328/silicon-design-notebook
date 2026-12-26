@@ -27,7 +27,8 @@ An optimization is valid only if it respects every contract above it. A graph re
 ## 1. End-to-end compiler path
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     A["framework model + checkpoint"] --> B["capture / export"]
     B --> C["portable or framework IR"]
     C --> D["canonicalization + shape inference"]
@@ -130,24 +131,24 @@ Suppose a projection is followed by bias, activation, and quantization. Without 
 Intuitively, fusion is the difference between filing every rough draft in the cabinet between edits and keeping the page on your desk until it is final: the arithmetic is identical, but the round-trips to slow memory vanish. Each un-fused boundary pays a full write plus a full read of the intermediate; a fused chain reads the operands once, holds every intermediate in the accumulator or a register/SRAM tile, and writes only the result.
 
 ```mermaid
-flowchart LR
-    subgraph UNF["unfused - every boundary round-trips HBM"]
-        direction LR
-        U0["matmul"] -->|"write B"| UH1[("HBM")]
-        UH1 -->|"read B"| U1["bias"]
-        U1 -->|"write B"| UH2[("HBM")]
-        UH2 -->|"read B"| U2["GELU"]
-        U2 -->|"write B"| UH3[("HBM")]
-        UH3 -->|"read B"| U3["quantize"]
-        U3 -->|"write B/2"| UH4[("HBM int8")]
+flowchart TB
+    subgraph UNF["Unfused · intermediate HBM traffic"]
+    direction TB
+    U0["matmul"] -->|"write B"| UH1[("HBM")]
+    UH1 -->|"read B"| U1["bias"]
+    U1 -->|"write B"| UH2[("HBM")]
+    UH2 -->|"read B"| U2["GELU"]
+    U2 -->|"write B"| UH3[("HBM")]
+    UH3 -->|"read B"| U3["quantize"]
+    U3 -->|"write B/2"| UH4[("HBM int8")]
     end
-    subgraph FUS["fused - one read, one write"]
-        direction LR
-        FH0[("HBM weights+input")] -->|"read"| F0["matmul"]
-        F0 -->|"accumulator"| F1["bias"]
-        F1 -->|"on-chip"| F2["GELU"]
-        F2 -->|"on-chip"| F3["quantize"]
-        F3 -->|"write B/2"| FH4[("HBM int8")]
+    subgraph FUS["Fused · intermediates stay on chip"]
+    direction TB
+    FH0[("HBM weights+input")] -->|"read"| F0["matmul"]
+    F0 -->|"accumulator"| F1["bias"]
+    F1 -->|"on-chip"| F2["GELU"]
+    F2 -->|"on-chip"| F3["quantize"]
+    F3 -->|"write B/2"| FH4[("HBM int8")]
     end
 ```
 
@@ -185,7 +186,8 @@ The result is not just a kernel name. It is a resource-constrained event graph c
 Concretely, that event graph is a software pipeline over double-buffered tiles: each tile flows fill → matrix → vector/reduction → drain, and while one buffer is being consumed the DMA engine fills the next, so transfer and compute overlap instead of serializing (question 5). A completion event on each drain proves the buffer is free before a later tile is allowed to refill it — the buffer's *lifetime*, not merely its size, is what memory allocation must respect (question 7), which is why two tiles can share buffer A only if their live ranges do not overlap.
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12}}}%%
+flowchart TD
     subgraph BA["buffer A lifetime"]
         F0["fill 0"] --> M0["matmul 0"] --> V0["vector 0"] --> D0["drain 0"]
     end

@@ -136,63 +136,32 @@ The AON island is deliberately tiny — tens of thousands of gates against a die
 ### 2.2 The block diagram
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
+%%{init: {"flowchart":{"nodeSpacing":26,"rankSpacing":40,"padding":10,"wrappingWidth":164,"diagramPadding":12},"htmlLabels":false}}%%
 flowchart TD
-    SW["Application processors<br/>OS cpuidle and cpufreq<br/>EL3 firmware PSCI<br/>device drivers"]
-    MB["Message interface<br/>APB register block<br/>mailbox plus doorbell IRQ<br/>SCMI channel in shared RAM"]
-    POL["Policy engine<br/>always-on microcontroller<br/>SCP or PCU or SMU<br/>firmware, field updatable"]
-    PST["Power state table<br/>legal states and legal edges<br/>ROM or fuse loaded<br/>same artifact the UPF signs off"]
-    SEQ["Power sequencer<br/>hardwired FSM per domain<br/>dwell counters, ordering<br/>not updatable"]
-    TEL["Telemetry block<br/>residency counters<br/>throttle reason registers<br/>activity to power model"]
-    WD["Safety backstop<br/>thermal trip, overcurrent trip<br/>watchdog on the policy engine<br/>hardware only, not maskable"]
-    OSC["Always-on clock and reset<br/>32.768 kHz crystal<br/>free running RC oscillator<br/>power on reset"]
-
-    WAKE["Wake sources<br/>GPIO, RTC alarm, watchdog<br/>GIC wake line, USB resume<br/>inter processor doorbell"]
-    SENSE["Sensors<br/>thermal DTS array<br/>droop detectors<br/>critical path monitors<br/>performance counters"]
-    FUSE["eFuse and OTP<br/>per part voltage trim<br/>speed bin, leakage class<br/>read once at boot"]
-
-    CGU["Clock controller<br/>root gates, glitchless muxes<br/>PLL program and lock status<br/>adaptive clock stretch"]
-    VREG["Voltage control<br/>PMIC over I3C or SPMI or SVID<br/>on die LDO and VID codes<br/>rail good comparators"]
-    LPI["Low power interface ports<br/>Q Channel per gateable block<br/>P Channel per multi state block"]
-    PHY["Domain actuation<br/>switch enable chain<br/>isolation enable<br/>retention save and restore"]
-    RSTC["Reset controller<br/>synchronized release<br/>dependency ordered"]
-
-    SW -->|"requested state, hints, QoS"| MB
-    MB -->|"decoded requests"| POL
-    FUSE -->|"per part margins"| POL
-    SENSE -->|"temperature, margin, activity"| POL
-    SENSE -->|"trip comparators"| WD
-    TEL -->|"residency, throttle reasons"| POL
-    TEL -->|"readable counters"| MB
-    PST -->|"legal target states"| POL
-    PST -->|"legal edges"| SEQ
-    POL -->|"target state per domain"| SEQ
-    OSC -->|"clock and reset"| SEQ
-    OSC -->|"clock and reset"| POL
-    WAKE -->|"latched wake pending"| SEQ
-    WD -->|"emergency override"| SEQ
-    WD -->|"immediate clock cut"| CGU
-
-    SEQ -->|"gate, mux, PLL program"| CGU
-    SEQ -->|"VID code, enable"| VREG
-    SEQ -->|"QREQn or PREQ plus PSTATE"| LPI
-    SEQ -->|"sw_en, iso_en, ret_save, ret_restore"| PHY
-    SEQ -->|"ordered reset release"| RSTC
-
-    CGU -->|"pll_lock, mux done"| SEQ
-    VREG -->|"rail good, VID applied"| SEQ
-    LPI -->|"QACCEPTn, QDENY, QACTIVE"| SEQ
-    PHY -->|"switch chain acknowledge"| SEQ
-
-    classDef aon fill:#e8f0ff,stroke:#2a4b8d,stroke-width:1px;
-    classDef ext fill:#fff4e6,stroke:#a5691b,stroke-width:1px;
-    classDef act fill:#eaf7ee,stroke:#2f7a44,stroke-width:1px;
-    class MB,POL,PST,SEQ,TEL,WD,OSC aon;
-    class SW,WAKE,SENSE,FUSE ext;
-    class CGU,VREG,LPI,PHY,RSTC act;
+    OS["OS, drivers and firmware"] --> MB["Mailbox or SCMI channel"]
+    MB --> POL["POL · policy engine<br/>Choose target state"]
+    OBS["Sensors, trim fuses and<br/>residency counters"] --> POL
+    LEG["Power-state table<br/>Legal states and transitions"] --> POL
+    POL --> SEQ["SEQ · sequencer<br/>Order actions and check dwell times"]
+    LEG --> SEQ
+    WK["Latched wake sources"] --> SEQ
+    OBS --> WD["Independent trips and watchdog"]
+    WD -->|"Emergency override"| SEQ
+    WD -->|"Urgent cut"| CLK["CGU · clocks"]
+    SEQ <-->|"Select / lock"| CLK
+    SEQ <-->|"VID / good"| RAIL["VREG · rails"]
+    SEQ <-->|"Q / P"| PORT["Low-power ports"]
+    SEQ <-->|"Enable / ack"| DOMAIN["PHY · switches<br/>Isolation, retention"]
+    SEQ --> RESET["Reset release"]
+    classDef aon fill:#dceeff,stroke:#2a4b8d,color:#10283d
+    classDef ext fill:#fff0d9,stroke:#a5691b,color:#452606
+    classDef act fill:#dcfce7,stroke:#2f7a44,color:#103921
+    class MB,POL,LEG,SEQ,WD aon
+    class OS,WK,OBS ext
+    class CLK,RAIL,PORT,DOMAIN,RESET act
 ```
 
-**Contract of the figure.** Blue is the always-on island; orange is evidence flowing in; green is actuation flowing out. Every blue block survives every power state except the chip being unplugged. The single arrow from `POL` to `SEQ` is the whole hardware/firmware boundary: firmware names a *target state*, hardware realizes it. Firmware never touches `PHY`, `CGU`, or `VREG` directly, and that restriction is what makes the sequencing verifiable — there is exactly one agent that asserts `iso_en`, and it is an FSM you can hand to a formal tool.
+**Follow the boundary between policy and hardware.** Orange inputs describe the requested service, wake conditions and measured limits. In the blue always-on island the policy engine (POL) chooses a target state. The sequencer (SEQ) orders the green actuators and waits for their acknowledgments. The watchdog can force an emergency clock cut. The always-on clock and reset must remain available while the switched domain sleeps.
 
 **One concrete trace.** The Linux `cpuidle` governor on core 5 selects a state whose PSCI encoding means "power down, affinity level 0." The kernel executes an `SMC` instruction; EL3 firmware saves the core's architectural state, then writes a message into the SCMI channel in shared RAM and rings the doorbell. `MB` raises an interrupt in `POL`. `POL` looks up the request against `PST`, sees that "core 5 off, cluster on" is a legal row, and hands `SEQ` a two-field command: domain = `CPU5`, target = `OFF`. `SEQ` asserts `QREQn` to core 5's Q-Channel port, waits for `QACCEPTn`, gates the clock through `CGU`, asserts `iso_en` and then `ret_save` through `PHY`, waits four AON ticks, walks the switch chain open over 64 ticks, and waits for the chain acknowledge. Total: about 30 µs of AON-clock time. Meanwhile `TEL` starts a residency counter that the OS will read later to check whether the governor's prediction was any good.
 
@@ -264,7 +233,6 @@ Below, "PMU" without qualification means the power one, and the performance one 
 A power domain is usually described as having three or four states — on, clock-gated, retained, off. That description is what a *specification* contains. What the controller implements has roughly three times as many states, because every edge between the stable states is itself a multi-step sequence that can be interrupted, and an interrupted sequence must be in a named state or failure 2 (§1.3) returns.
 
 ```mermaid
-%%{init: {"flowchart": {"defaultRenderer": "elk", "nodeSpacing": 55, "rankSpacing": 55, "htmlLabels": false}}}%%
 stateDiagram-v2
     [*] --> OFF
     OFF : OFF<br/>supply removed, isolation asserted<br/>no state held, leakage near zero
@@ -279,18 +247,18 @@ stateDiagram-v2
     RESTORE : RESTORE<br/>rail good, restore pulse<br/>then isolation and reset released
 
     OFF --> PWR_UP : power on request
-    PWR_UP --> RST_REL : rail good and chain acknowledge
+    PWR_UP --> RST_REL : rail good<br/>and chain ACK
     RST_REL --> RUN : reset released
-    RUN --> QUIESCE : policy requests CLK_OFF or RET
-    QUIESCE --> RUN : QDENY, or wake pending
-    QUIESCE --> CLK_OFF : QACCEPTn and target is CLK_OFF
-    QUIESCE --> SAVE : QACCEPTn and target is RET
+    RUN --> QUIESCE : policy<br/>request
+    QUIESCE --> RUN : QDENY<br/>or wake
+    QUIESCE --> CLK_OFF : QACCEPTn=0<br/>clock gate
+    QUIESCE --> SAVE : QACCEPTn=0<br/>retain
     CLK_OFF --> RUN : QACTIVE or interrupt
     CLK_OFF --> SAVE : policy deepens to RET
     SAVE --> PWR_DOWN : save complete
     PWR_DOWN --> RET : chain acknowledge
     RET --> RESTORE : wake event
-    RESTORE --> RUN : restore complete and reset released
+    RESTORE --> RUN : restore complete<br/>reset released
     RET --> PWR_DOWN : parent domain going OFF
     PWR_DOWN --> OFF : retention rail also removed
 ```

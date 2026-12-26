@@ -293,7 +293,8 @@ $$
 Backend Bound is taken as the residual because a full backend is the one cause not counted directly: every slot the other three do not claim is a backend stall.
 
 ```mermaid
-flowchart TD
+%%{init: {"flowchart":{"nodeSpacing":20,"rankSpacing":34,"padding":6,"wrappingWidth":125,"diagramPadding":12,"curve":"linear"}}}%%
+flowchart LR
     S["Issue slot<br/>w per cycle"] --> Q1{"uop issued?"}
     Q1 -- "yes" --> Q2{"uop retires?"}
     Q1 -- "no" --> Q3{"why empty?"}
