@@ -53,6 +53,12 @@ for f in notes:
             continue
         for marker, alt, href in re.findall(r'(!?)\[([^\]\n]*)\]\(([^)\s]+)\)',re.sub(r'\x60[^\x60]*\x60','',line)):
             target = unquote(href.split('#')[0])
+            if not target and href.startswith('#'):
+                fragment = unquote(href[1:])
+                counts['section links'] += 1
+                if fragment not in headings[f]:
+                    errors.append(f'{f}:{i} cannot find heading {href}')
+                continue
             if not target or re.match(r'^\w+:',target):
                 continue
             path = posixpath.normpath(posixpath.join(posixpath.dirname(f),target))

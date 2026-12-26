@@ -18,3 +18,4 @@ desktop.ini
 .tikz-cache/
 tools/node_modules/
 lab/mapped.v
+__pycache__/

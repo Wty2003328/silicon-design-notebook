@@ -4,6 +4,8 @@
 
 A tool report is an answer to a particular question. Start with the smallest case you can solve on paper. If the report disagrees, check the inputs, the model and the measured boundary before changing the design.
 
+**Try it.** [Run ten small models](#ten-experiments-you-can-repeat) from circuit simulation to test and bring-up. Each experiment changes one input and checks a prediction. No EDA installation is needed.
+
 ## One design, four different questions
 
 | Question | Model and method | What a pass leaves open |
@@ -95,6 +97,46 @@ Use the chapter links below to find a worked example. For each one, change a sin
 - [How a fault campaign earns a coverage claim](08_Cross_Cutting_Engineering/02_Functional_Safety_and_Reliability_Engineering.md#how-a-fault-campaign-earns-a-coverage-claim) — Eight unresolved outcomes in a sample campaign.
 - [How a build system decides what to rerun](08_Cross_Cutting_Engineering/03_Design_Methodology_and_EDA_Infrastructure.md#how-a-build-system-decides-what-to-rerun) — Changing a library while keeping the RTL.
 - [How a register generator resolves simultaneous updates](08_Cross_Cutting_Engineering/04_IP_Reuse_Integration_and_Register_Automation.md#how-a-register-generator-resolves-simultaneous-updates) — A simultaneous hardware set and software clear.
+
+## Ten experiments you can repeat
+
+Read the rows on paper or run [models.py](lab/models.py) with Python 3.10 or newer. It uses only the standard library. From the repository root, run `python lab/models.py`. Each line prints the result of a checked example. The program stops if the computed result disagrees with its expected answer.
+
+**Start with the router.** Net 1 already uses the direct edge from S to T. It has capacity one. A second net can take the direct edge at cost 3 or go through X at cost 2 + 3. The routing pass permits temporary overflow. What penalty makes the second net prefer X?
+
+```mermaid
+flowchart LR
+    S((S)) -->|3 plus penalty| T((T))
+    S -->|2| X((X))
+    X -->|3| T
+```
+
+The two paths tie when the penalty is 2. Above 2, the detour is cheaper. To test the boundary without changing the checked examples, open an interactive session from the repository root with `python -i lab/models.py`. Enter the following expressions after the printed checks.
+
+```python
+>>> route(1)
+(4, ('S', 'T'))
+>>> route(3)
+(5, ('S', 'X', 'T'))
+
+```
+
+The code settles nodes in increasing accumulated cost. Once the target is settled, no unfinished route with nonnegative edge costs can beat it. A full router must also choose which nets to rip up, update congestion across passes, connect multiple pins and obey geometry rules. This experiment isolates one shortest-path decision.
+
+| Model | Predict before entering the expression | Check your reasoning |
+|---|---|---|
+| Circuit integration | `rc_charge(2)` instead of `rc_charge(1)` | Two half steps give 0.556 V. The exact voltage is 0.632 V. Solving each discrete equation exactly still leaves integration error. |
+| Architecture search | `frontier({"A": (8, 5), "B": (9, 6), "C": (10, 3)})` | Minimize time and energy. A beats B on both. C uses less energy than A, so it survives until a 9 ms deadline excludes it. |
+| Cache misses | `classify([0, 2, 0], 2)` and then `classify([0, 1, 0], 2)` | The last reference changes from a conflict miss to a hit. Only the first pair of distinct blocks competes for the same direct-mapped line. |
+| Static rail drop | `rail([(1, 0.1)], 0.2)` | Removing one of the two identical paths doubles the drop from 10 to 20 mV at fixed load current. |
+| Response checking | `response_windows([4, 5], [6], consume=True)` | A shared response can satisfy overlapping one-to-two-cycle assertion windows. If each response retires exactly one request in order, the second request is still outstanding. |
+| Library mapping | `map_interrupt(80, 10, 20, 120)` and then change 120 to 130 | The minimum-area feasible cover changes from two gates to OA21. The cell delays stay fixed in this experiment. |
+| Routing | `route(4)` | The direct cost rises to 7. The two-edge detour still costs 5. |
+| Test generation | `list(detecting_vectors(0))` | For an internal AND output stuck low, only 110 excites the fault and avoids masking by the final OR. The script enumerates eight vectors. Production ATPG searches for assignments without listing the entire space. |
+| Voltage test | `bracket(700, 740, lambda mv: mv >= 717, 5)` | A synthetic monotone device ends with a failure at 715 mV and a pass at 720 mV. Repeated, inconsistent results would call the search assumption into question. |
+| Register generation | `sticky_bit(0, 1, 1)` | Hardware set and software clear coincide. The result is 1 with set priority and 0 with clear priority. The interface specification must choose. |
+
+Use `exit()` to leave the session. Pick one row and record what could invalidate the model. For example, a real power grid redistributes current across many nodes, so a local path removal can change other branch currents.
 
 ## What to bring to review
 
