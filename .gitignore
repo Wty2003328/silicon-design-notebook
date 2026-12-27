@@ -1,0 +1,17 @@
+# Keep per-user vault state and local files private.
+.obsidian/workspace*.json
+.obsidian/plugins/
+.obsidian/themes/
+*.base
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+.claude/
+GEMINI.md
+.tikz-cache/
+tools/node_modules/
+__pycache__/
+/_to_delete/
+/output/
+/tmp/

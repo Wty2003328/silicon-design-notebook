@@ -1,0 +1,237 @@
+/* Keep native Mermaid diagrams readable in narrow reading panes. */
+.markdown-rendered .mermaid,
+.markdown-source-view .mermaid {
+    max-width: 100%;
+    overflow: auto;
+    margin-block: 1em;
+}
+.markdown-rendered .mermaid svg,
+.markdown-source-view .mermaid svg {
+    display: block;
+    margin-inline: auto;
+    height: auto;
+}
+/* Mermaid puts the natural drawing width in an inline max-width. Give
+   larger diagrams room to scroll instead of shrinking text to phone width. */
+:is(.markdown-rendered, .markdown-source-view) .mermaid svg:not(.pele)[style*="max-width:"][style*="px"] {
+    width: max(100%, 760px);
+}
+/* Keep vertical lifelines behind the message text in sequence diagrams. */
+:is(.markdown-rendered, .markdown-source-view) .mermaid .actor-line {
+    stroke-dasharray: 5 4;
+    opacity: 0.5;
+}
+:is(.markdown-rendered, .markdown-source-view) .mermaid text.messageText {
+    paint-order: stroke fill;
+    stroke: var(--background-primary);
+    stroke-width: 3px;
+    stroke-linejoin: round;
+}
+
+/* Obsidian's Pele diagrams are already theme-aware. Leave their arrows,
+   labels and node fills in the colors chosen for the active theme. */
+.theme-dark :is(.mermaid-zoom-content, .mermaid-zoom-modal-wrapper) svg.pele {
+    filter: none;
+}
+
+/* Keep the drawing at its authored size. Only its block scrolls if the
+   drawing is wider than the page. The same rule works without Zoom. */
+:is(.markdown-rendered, .markdown-source-view) .mermaid svg.pele {
+    width: auto !important;
+    max-width: none !important;
+}
+.markdown-rendered .el-pre:has(.mermaid-zoom-container) {
+    overflow-x: auto;
+    margin-block: 1em;
+}
+.markdown-rendered .mermaid-zoom-container {
+    /* Zoom can measure a diagram before Reading view has laid it out.
+       Derive the frame from the drawing and reserve space for controls. */
+    width: max-content !important;
+    min-width: 100% !important;
+    height: auto !important;
+    /* The plugin centers the drawing, so use equal vertical insets. */
+    padding: 56px 8px !important;
+}
+.markdown-rendered .mermaid-zoom-content .mermaid {
+    margin: 0;
+    max-width: none;
+    overflow: visible;
+}
+
+/* Scope the horizontal scroll area to the embedded figure. Keep the
+   complete image visible whenever its smallest labels can still be read.
+   An image smaller than its maximum stays at its natural size. */
+:is(.markdown-rendered, .markdown-source-view) .image-embed:is(
+    [src*="figures/"], :has(> img[src*="figures/"])
+) {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+    overflow-x: auto;
+    margin-block: 1.1em;
+}
+:is(.markdown-rendered, .markdown-source-view) .image-embed > img[src*="figures/"] {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: max(100%, var(--figure-floor, 700px));
+    margin: 0 auto;
+}
+
+/* Base sizes by format. Narrow gates and arrays are already legible
+   without panning. The upper bound avoids stretching simple circuits. */
+.image-embed > img[src*="figures/circuits/"] {
+    --figure-floor: 390px;
+}
+:is(.markdown-rendered, .markdown-source-view) .image-embed > img[src*="figures/circuits/"] {
+    max-width: clamp(var(--figure-floor), 100%, 840px);
+}
+.image-embed > img[src*="figures/illustrations/"] {
+    --figure-floor: 600px;
+}
+
+/* Exceptions measured from source font sizes, including subscripts.
+   The numbers preceding waveform filenames identify individual traces. */
+.image-embed > img:is(
+    [src*="circuits/consensus.png"],
+    [src*="circuits/coupling.png"],
+    [src*="circuits/critical-charge.png"],
+    [src*="circuits/crossbar-wire.png"],
+    [src*="circuits/dynamic-droop.png"],
+    [src*="circuits/inverter-rc.png"],
+    [src*="circuits/power-switch.png"],
+    [src*="circuits/repeated-wire.png"],
+    [src*="circuits/repeater-spacing.png"],
+    [src*="circuits/wire-load.png"],
+    [src*="circuits/wired-irq.png"]
+) {
+    --figure-floor: 450px;
+}
+.image-embed > img:is(
+    [src*="circuits/clock-wire.png"],
+    [src*="circuits/decoder.png"],
+    [src*="circuits/droop-monitor.png"],
+    [src*="circuits/elmore.png"],
+    [src*="circuits/factor.png"],
+    [src*="circuits/header-footer.png"],
+    [src*="circuits/mux.png"],
+    [src*="circuits/nand-sizing.png"],
+    [src*="circuits/sense-amplifier.png"],
+    [src*="circuits/short-circuit.png"],
+    [src*="circuits/shunt.png"]
+) {
+    --figure-floor: 520px;
+}
+.image-embed > img:is(
+    [src*="circuits/full-adder.png"],
+    [src*="circuits/ir-grid.png"],
+    [src*="circuits/nmos-channel.png"],
+    [src*="circuits/reset-release.png"],
+    [src*="circuits/spare-eco.png"],
+    [src*="circuits/stack-leakage.png"],
+    [src*="circuits/sticky-bit.png"],
+    [src*="circuits/two-rail-grid.png"],
+    [src*="circuits/virtual-rail.png"]
+) {
+    --figure-floor: 600px;
+}
+.image-embed > img:is(
+    [src*="timing/buffer.svg"],
+    [src*="timing/detour.svg"],
+    [src*="timing/integrate.svg"],
+    [src*="timing/offer.svg"],
+    [src*="timing/overlap.svg"]
+) {
+    --figure-floor: 642px;
+}
+.image-embed > img:is(
+    [src*="circuits/master-slave.png"],
+    [src*="circuits/pdn-impedance.png"],
+    [src*="circuits/staged-wake.png"],
+    [src*="illustrations/cross-cutting-decisions.svg"],
+    [src*="illustrations/floorplan-access.svg"],
+    [src*="illustrations/kogge-stone-8.svg"],
+    [src*="illustrations/interrupt-paths.svg"],
+    [src*="illustrations/mac-residue-check.svg"],
+    [src*="illustrations/npu-queues.svg"],
+    [src*="illustrations/scoreboard-entry.svg"],
+    [src*="illustrations/output-stationary-2x2.svg"],
+    [src*="illustrations/output-stationary-pe.svg"],
+    [src*="illustrations/weight-stationary-3x3.svg"]
+) {
+    --figure-floor: 670px;
+}
+.image-embed > img:is(
+    [src*="timing/slack.svg"]
+) {
+    --figure-floor: 690px;
+}
+.image-embed > img:is(
+    [src*="illustrations/load-miss.svg"],
+    [src*="illustrations/power-controller.svg"]
+) {
+    --figure-floor: 710px;
+}
+.image-embed > img:is(
+    [src*="illustrations/power-prerequisites.svg"],
+    [src*="timing/020-"],
+    [src*="timing/033-"],
+    [src*="timing/041-"],
+    [src*="timing/043-"],
+    [src*="timing/047-"],
+    [src*="timing/048-"],
+    [src*="timing/050-"],
+    [src*="timing/052-"],
+    [src*="timing/054-"],
+    [src*="timing/061-"],
+    [src*="timing/065-"],
+    [src*="timing/070-"],
+    [src*="timing/071-"],
+    [src*="timing/084-"]
+) {
+    --figure-floor: 760px;
+}
+.image-embed > img:is(
+    [src*="timing/040-"],
+    [src*="circuits/gated-sr.png"],
+    [src*="circuits/zq-calibration.png"]
+) {
+    --figure-floor: 780px;
+}
+.image-embed > img:is(
+    [src*="timing/018-"],
+    [src*="timing/019-"],
+    [src*="timing/030-"],
+    [src*="timing/044-"],
+    [src*="timing/049-"],
+    [src*="timing/056-"],
+    [src*="timing/059-"],
+    [src*="timing/069-"],
+    [src*="timing/078-"],
+    [src*="timing/079-"],
+    [src*="timing/102-"]
+) {
+    --figure-floor: 810px;
+}
+.image-embed > img:is(
+    [src*="circuits/shannon.png"],
+    [src*="circuits/sram-6t.png"]
+) {
+    --figure-floor: 830px;
+}
+.image-embed > img:is(
+    [src*="timing/076-"],
+    [src*="timing/095-"]
+) {
+    --figure-floor: 840px;
+}
+.image-embed > img:is(
+    [src*="timing/042-"],
+    [src*="timing/045-"],
+    [src*="timing/046-"],
+    [src*="timing/068-"]
+) {
+    --figure-floor: 922px;
+}

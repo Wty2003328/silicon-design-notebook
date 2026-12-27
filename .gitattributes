@@ -1,0 +1,9 @@
+* text=auto
+*.md text
+*.json text
+*.css text
+
+# Distribute only the reference sheets, index and license.
+/.gitignore export-ignore
+/.gitattributes export-ignore
+/.obsidian export-ignore
