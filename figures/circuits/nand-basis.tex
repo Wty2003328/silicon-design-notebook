@@ -1,0 +1,32 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.9,transform shape]
+  \node[nand port] (NI) at (2.0,2.3) {};
+  \draw (-0.2,2.3) node[left]{$A$} -- (0.4,2.3) node[circ]{} |- (NI.in 1);
+  \draw (0.4,2.3) |- (NI.in 2);
+  \draw (NI.out) -- ++(0.7,0) node[right]{$\overline A$};
+
+  \node[nand port] (NAB) at (2.0,0) {};
+  \node[nand port] (NANDI) at (5.0,0) {};
+  \draw (NAB.in 1) -- ++(-0.8,0) node[left]{$A$};
+  \draw (NAB.in 2) -- ++(-0.8,0) node[left]{$B$};
+  \draw (NAB.out) -- (3.5,0) coordinate (X) node[circ]{};
+  \draw (X) |- (NANDI.in 1); \draw (X) |- (NANDI.in 2);
+  \draw (NANDI.out) -- ++(0.7,0) node[right]{$AB$};
+
+  \node[nand port] (NA) at (2.0,-2.2) {};
+  \node[nand port] (NB) at (2.0,-3.8) {};
+  \node[nand port] (NOR) at (5.0,-3.0) {};
+  \draw (-0.2,-2.2) node[left]{$A$} -- (0.2,-2.2) node[circ]{} |- (NA.in 1);
+  \draw (0.2,-2.2) |- (NA.in 2);
+  \draw (-0.2,-3.8) node[left]{$B$} -- (0.2,-3.8) node[circ]{} |- (NB.in 1);
+  \draw (0.2,-3.8) |- (NB.in 2);
+  \draw (NA.out) -- (NOR.in 1) node[midway,above]{$\overline A$};
+  \draw (NB.out) -- (NOR.in 2) node[midway,below]{$\overline B$};
+  \draw (NOR.out) -- ++(0.7,0) node[right]{$A+B$};
+  \node[align=right] at (-1.5,2.3) {NOT};
+  \node[align=right] at (-1.5,0) {AND};
+  \node[align=right] at (-1.5,-3.0) {OR};
+\end{circuitikz}
+\end{document}

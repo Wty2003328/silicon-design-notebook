@@ -1,0 +1,62 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p....."
+    },
+    {
+      "name": "p0_vpn",
+      "wave": "x==x..",
+      "data": [
+        "a",
+        "c"
+      ]
+    },
+    {
+      "name": "p1_vpn",
+      "wave": "x===x.",
+      "data": [
+        "b",
+        "d",
+        "d"
+      ]
+    },
+    {
+      "name": "p0_bank",
+      "wave": "x==x..",
+      "data": [
+        "B0",
+        "B1"
+      ]
+    },
+    {
+      "name": "p1_bank",
+      "wave": "x===x.",
+      "data": [
+        "B1",
+        "B1",
+        "B1"
+      ]
+    },
+    {
+      "name": "bank_conflict",
+      "wave": "0.10.."
+    },
+    {
+      "name": "p1_replay",
+      "wave": "0..10."
+    },
+    {
+      "name": "xlate_done",
+      "wave": "0.===0",
+      "data": [
+        "a,b",
+        "c",
+        "d"
+      ]
+    }
+  ],
+  "head": {
+    "text": "two-port banked STLB: a same-bank collision costs exactly one replay cycle"
+  }
+}

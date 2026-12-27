@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="471" viewBox="0 0 880 471" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif">
+<title id="title">How four NPU queues share a scratchpad</title>
+<desc id="desc">A host command stream feeds the command processor. Each queue takes work from the processor and checks the event scoreboard. Load DMA writes tiles, the matrix and vector engines read and write tiles, and store DMA reads results.</desc>
+<defs>
+<marker id="a0" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#153348"/></marker>
+<marker id="a1" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#006b62"/></marker>
+<marker id="a2" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#ad311e"/></marker>
+<marker id="a3" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#47667b"/></marker>
+<marker id="a4" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#326aa2"/></marker>
+<marker id="a5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#97601d"/></marker>
+</defs>
+<rect x="0" y="0" width="880" height="471" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="24" y="34" text-anchor="start" font-weight="700" font-size="25" fill="#153348">How four NPU queues share a scratchpad</text>
+<path d="M24 52 H856" fill="none" stroke="#bbccd8" stroke-width="1" stroke-linejoin="round"/>
+<rect x="23" y="74" width="179" height="70" fill="#f2f6f9" rx="8" stroke="#47667b" stroke-width="1.5"/>
+<text x="112.5" y="104.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Host or compiler</text>
+<text x="112.5" y="126.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Command stream</text>
+<path d="M202 109 H226" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<rect x="227" y="74" width="242" height="70" fill="#e6f1fc" rx="8" stroke="#326aa2" stroke-width="1.5"/>
+<text x="348.0" y="104.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Command processor</text>
+<text x="348.0" y="126.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Dispatch descriptors</text>
+<rect x="598" y="74" width="258" height="70" fill="#fff0d7" rx="8" stroke="#97601d" stroke-width="1.5"/>
+<text x="727.0" y="104.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Event scoreboard</text>
+<text x="727.0" y="126.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Check ready, done and free</text>
+<path d="M348 144 V189 M105 189 H735" fill="none" stroke="#326aa2" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="108" y="178" text-anchor="start" font-weight="700" font-size="17" fill="#326aa2">Commands</text>
+<path d="M805 144 V239 H145" fill="none" stroke="#97601d" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="697" y="227" text-anchor="end" font-weight="700" font-size="17" fill="#97601d">Event status</text>
+<circle cx="348" cy="189" r="4.5" fill="#326aa2"/>
+<rect x="28" y="276" width="194" height="67" fill="#f2f6f9" rx="8" stroke="#47667b" stroke-width="1.5"/>
+<text x="125.0" y="304.5" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Load DMA queue</text>
+<text x="125.0" y="326.5" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Fill a buffer</text>
+<path d="M105 229 V249" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M105 189 V275" fill="none" stroke="#326aa2" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a4)"/>
+<path d="M145 239 V275" fill="none" stroke="#97601d" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a5)"/>
+<circle cx="105" cy="189" r="4.5" fill="#326aa2"/>
+<circle cx="145" cy="239" r="4.5" fill="#97601d"/>
+<path d="M125 343 V392" fill="none" stroke="#006b62" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a1)"/>
+<rect x="238" y="276" width="194" height="67" fill="#f2f6f9" rx="8" stroke="#47667b" stroke-width="1.5"/>
+<text x="335.0" y="304.5" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Matrix queue</text>
+<text x="335.0" y="326.5" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Run the array</text>
+<path d="M315 229 V249" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M315 189 V275" fill="none" stroke="#326aa2" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a4)"/>
+<path d="M355 239 V275" fill="none" stroke="#97601d" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a5)"/>
+<circle cx="315" cy="189" r="4.5" fill="#326aa2"/>
+<circle cx="355" cy="239" r="4.5" fill="#97601d"/>
+<path d="M323 343 V392" fill="none" stroke="#006b62" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a1)"/>
+<path d="M347 393 V344" fill="none" stroke="#006b62" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a1)"/>
+<rect x="448" y="276" width="194" height="67" fill="#f2f6f9" rx="8" stroke="#47667b" stroke-width="1.5"/>
+<text x="545.0" y="304.5" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Vector queue</text>
+<text x="545.0" y="326.5" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Run the vector unit</text>
+<path d="M525 229 V249" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M525 189 V275" fill="none" stroke="#326aa2" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a4)"/>
+<path d="M565 239 V275" fill="none" stroke="#97601d" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a5)"/>
+<circle cx="525" cy="189" r="4.5" fill="#326aa2"/>
+<circle cx="565" cy="239" r="4.5" fill="#97601d"/>
+<path d="M533 343 V392" fill="none" stroke="#006b62" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a1)"/>
+<path d="M557 393 V344" fill="none" stroke="#006b62" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a1)"/>
+<rect x="658" y="276" width="194" height="67" fill="#f2f6f9" rx="8" stroke="#47667b" stroke-width="1.5"/>
+<text x="755.0" y="304.5" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Store DMA queue</text>
+<text x="755.0" y="326.5" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Drain a buffer</text>
+<path d="M735 229 V249" fill="none" stroke="#ffffff" stroke-width="9" stroke-linejoin="round"/>
+<path d="M735 189 V275" fill="none" stroke="#326aa2" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a4)"/>
+<path d="M775 239 V275" fill="none" stroke="#97601d" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a5)"/>
+<circle cx="735" cy="189" r="4.5" fill="#326aa2"/>
+<circle cx="775" cy="239" r="4.5" fill="#97601d"/>
+<path d="M755 393 V344" fill="none" stroke="#006b62" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a1)"/>
+<rect x="23" y="393" width="833" height="60" fill="#dff4ef" rx="8" stroke="#006b62" stroke-width="1.5"/>
+<text x="440" y="419" text-anchor="middle" font-weight="700" font-size="19" fill="#006b62">Banked scratchpad</text>
+<text x="440" y="441" text-anchor="middle" font-weight="400" font-size="17" fill="#153348">Each buffer holds a tile until its last consumer finishes.</text>
+</svg>

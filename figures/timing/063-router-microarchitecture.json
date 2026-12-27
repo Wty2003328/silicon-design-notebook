@@ -1,0 +1,96 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p..........."
+    },
+    {
+      "name": "link in, from upstream",
+      "wave": "3454x.......",
+      "data": [
+        "H",
+        "B0",
+        "B1",
+        "T"
+      ],
+      "node": "a..........."
+    },
+    {
+      "name": "BW  write into VC FIFO",
+      "wave": "x3454x......",
+      "data": [
+        "H",
+        "B0",
+        "B1",
+        "T"
+      ]
+    },
+    {
+      "name": "RC and VA, head only",
+      "wave": "x.3x........",
+      "data": [
+        "H"
+      ]
+    },
+    {
+      "name": "SA  switch allocation",
+      "wave": "x..3454x....",
+      "data": [
+        "H",
+        "B0",
+        "B1",
+        "T"
+      ]
+    },
+    {
+      "name": "ST  crossbar",
+      "wave": "x...3454x...",
+      "data": [
+        "H",
+        "B0",
+        "B1",
+        "T"
+      ]
+    },
+    {
+      "name": "LT  on the output link",
+      "wave": "x....3454x..",
+      "data": [
+        "H",
+        "B0",
+        "B1",
+        "T"
+      ]
+    },
+    {
+      "name": "credit out to upstream",
+      "wave": "0....1...0.."
+    },
+    {
+      "name": "credits at upstream",
+      "wave": "=====.====..",
+      "data": [
+        "8",
+        "7",
+        "6",
+        "5",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8"
+      ],
+      "node": "......b....."
+    },
+    {
+      "name": "tail releases out VC",
+      "wave": "0......10..."
+    }
+  ],
+  "edge": [
+    "a~>b credit round trip = 6 cycles"
+  ],
+  "head": {
+    "text": "One 4-flit packet through a 3-stage router: head pays RC and VA once, every flit pays SA, ST, LT"
+  }
+}

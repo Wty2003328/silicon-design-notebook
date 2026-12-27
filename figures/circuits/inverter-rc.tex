@@ -1,0 +1,14 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.9,transform shape]
+  \draw (0,2.4) node[vcc]{$V_{DD}$} to[R,l=$R_p$] (0,1.2) coordinate(UP)
+        (UP) -- (1.0,1.2) node[right]{$Y$}
+        (1.0,1.2) to[C,l=$C_L$] (1.0,0) node[ground]{};
+  \node[align=center] at (0.5,-1.55) {charge via $R_p$};
+  \draw (5.0,1.2) coordinate(DN) -- (6.0,1.2) node[right]{$Y$}
+        (6.0,1.2) to[C,l=$C_L$] (6.0,0) node[ground]{}
+        (DN) to[R,l_=$R_n$] (5.0,0) node[ground]{};
+  \node[align=center] at (5.5,-1.55) {discharge via $R_n$};
+\end{circuitikz}
+\end{document}

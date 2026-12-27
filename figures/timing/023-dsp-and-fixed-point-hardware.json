@@ -1,0 +1,45 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p..........."
+    },
+    {
+      "name": "in",
+      "wave": "33333333xxxx",
+      "data": [
+        "x0",
+        "x1",
+        "x2",
+        "x3",
+        "x4",
+        "x5",
+        "x6",
+        "x7"
+      ]
+    },
+    {
+      "name": "bf_active",
+      "wave": "0...1...0..."
+    },
+    {
+      "name": "fifo_wr",
+      "wave": "3...4...x...",
+      "data": [
+        "x0..x3 stored",
+        "b0..b3 stored"
+      ]
+    },
+    {
+      "name": "out",
+      "wave": "x...5...4...",
+      "data": [
+        "a0..a3 = x + x4",
+        "W times b0..b3"
+      ]
+    }
+  ],
+  "head": {
+    "text": "R2SDF stage 1 for N=8: fill 4, butterfly 4, drain 4 — one sample per clock, butterfly busy half the time"
+  }
+}

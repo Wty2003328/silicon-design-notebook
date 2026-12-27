@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="425" viewBox="0 0 800 425" font-family="Segoe UI, Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title id="title">Inside one output-stationary PE</title>
+<desc id="desc">A and B enter via separate input registers. Each operand has a registered path to a neighboring processing element. The partial sum feeds back into the multiply-accumulate unit and stays in this PE.</desc>
+<rect width="800" height="425" fill="white"/>
+<text x="23" y="35" text-anchor="start" font-size="23" font-weight="700" fill="#142e46">Inside one output-stationary PE</text>
+<text x="24" y="63" text-anchor="start" font-size="17" font-weight="400" fill="#48627a">Operands travel to neighboring PEs. The running sum stays in this one.</text>
+<text x="25" y="203" text-anchor="start" font-size="18" font-weight="700" fill="#006b66">A in</text>
+<path d="M72 197 L101.00 197.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M109 197 L100.00 201.68 L100.00 192.32 Z" fill="#006b66"/>
+<rect x="110" y="174" width="110" height="46" rx="7" fill="#def3ed" stroke="#006b66" stroke-width="1.6"/>
+<text x="165" y="203" text-anchor="middle" font-size="18" font-weight="700" fill="#006b66">A input</text>
+<path d="M221 197 L292.00 197.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M300 197 L291.00 201.68 L291.00 192.32 Z" fill="#006b66"/>
+<path d="M258 197 V348 H493" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<circle cx="258" cy="197" r="4.7" fill="#006b66"/>
+<path d="M491 348 L515.00 348.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M523 348 L514.00 352.68 L514.00 343.32 Z" fill="#006b66"/>
+<rect x="524" y="325" width="114" height="46" rx="7" fill="#def3ed" stroke="#006b66" stroke-width="1.6"/>
+<text x="581" y="354" text-anchor="middle" font-size="18" font-weight="700" fill="#006b66">A forward</text>
+<path d="M639 348 L667.00 348.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M675 348 L666.00 352.68 L666.00 343.32 Z" fill="#006b66"/>
+<text x="684" y="354" text-anchor="start" font-size="17" font-weight="700" fill="#006b66">Right PE</text>
+<text x="190" y="108" text-anchor="start" font-size="18" font-weight="700" fill="#19599c">B in</text>
+<path d="M236 102 L291.00 102.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M299 102 L290.00 106.68 L290.00 97.32 Z" fill="#19599c"/>
+<rect x="300" y="79" width="114" height="46" rx="7" fill="#e6f1fc" stroke="#19599c" stroke-width="1.6"/>
+<text x="357" y="108" text-anchor="middle" font-size="18" font-weight="700" fill="#19599c">B input</text>
+<path d="M357 126 L357.00 150.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M357 158 L352.32 149.00 L361.68 149.00 Z" fill="#19599c"/>
+<path d="M357 141 H710 V160" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<circle cx="357" cy="141" r="4.7" fill="#19599c"/>
+<path d="M710 160 L710.00 165.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M710 173 L705.32 164.00 L714.68 164.00 Z" fill="#19599c"/>
+<rect x="650" y="174" width="120" height="46" rx="7" fill="#e6f1fc" stroke="#19599c" stroke-width="1.6"/>
+<text x="710" y="203" text-anchor="middle" font-size="18" font-weight="700" fill="#19599c">B forward</text>
+<path d="M710 221 L710.00 247.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M710 255 L705.32 246.00 L714.68 246.00 Z" fill="#19599c"/>
+<text x="710" y="279" text-anchor="middle" font-size="17" font-weight="700" fill="#19599c">Lower PE</text>
+<rect x="301" y="159" width="112" height="76" rx="7" fill="#eef3f8" stroke="#142e46" stroke-width="1.6"/>
+<text x="357" y="193" text-anchor="middle" font-size="18" font-weight="700" fill="#142e46">MAC</text>
+<text x="357" y="216" text-anchor="middle" font-size="16" font-weight="400" fill="#142e46">A × B + C</text>
+<path d="M414 197 L485.00 197.00" stroke="#9c480b" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M493 197 L484.00 201.68 L484.00 192.32 Z" fill="#9c480b"/>
+<text x="454" y="185" text-anchor="middle" font-size="15" font-weight="600" fill="#9c480b">new C</text>
+<rect x="494" y="162.5" width="132" height="69" rx="7" fill="#fff1de" stroke="#9c480b" stroke-width="1.6"/>
+<text x="560" y="193" text-anchor="middle" font-size="18" font-weight="700" fill="#9c480b">C register</text>
+<text x="560" y="216" text-anchor="middle" font-size="16" font-weight="400" fill="#142e46">local sum</text>
+<path d="M560 232 V281 H357" stroke="#9c480b" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M357 281 L357.00 243.00" stroke="#9c480b" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M357 236 L361.16 244.00 L352.84 244.00 Z" fill="#9c480b"/>
+<text x="454" y="270" text-anchor="middle" font-size="15" font-weight="600" fill="#9c480b">prior C</text>
+<rect x="23" y="309.5" width="212" height="91" rx="7" fill="#eef3f8" stroke="none" stroke-width="1.6"/>
+<text x="42" y="336" text-anchor="start" font-size="16" font-weight="600" fill="#142e46">Update C only for</text>
+<text x="42" y="358" text-anchor="start" font-size="16" font-weight="600" fill="#142e46">a valid pair with</text>
+<text x="42" y="380" text-anchor="start" font-size="16" font-weight="600" fill="#142e46">matching tags.</text>
+</svg>

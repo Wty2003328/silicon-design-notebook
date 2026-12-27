@@ -1,0 +1,17 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.9,transform shape]
+  \node[and port] (AG) at (1.5,1.1) {};
+  \node[or port]  (OG) at (4.0,1.6) {};
+  \node[and port] (AP) at (2.7,-0.7) {};
+  \draw (AG.in 1) -- ++(-0.9,0) node[left]{$p_L$};
+  \draw (AG.in 2) -- ++(-0.9,0) node[left]{$g_R$};
+  \draw (OG.in 1) -- ++(-3.6,0) node[left]{$g_L$};
+  \draw (AG.out) -| (OG.in 2);
+  \draw (OG.out) -- ++(0.9,0) node[right]{$G$};
+  \draw (AP.in 1) -- ++(-2.1,0) node[left]{$p_L$};
+  \draw (AP.in 2) -- ++(-2.1,0) node[left]{$p_R$};
+  \draw (AP.out) -- ++(0.9,0) node[right]{$P$};
+\end{circuitikz}
+\end{document}

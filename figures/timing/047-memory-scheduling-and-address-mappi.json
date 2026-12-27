@@ -1,0 +1,51 @@
+{
+  "signal": [
+    {
+      "name": "CK",
+      "wave": "p..............."
+    },
+    {
+      "name": "CMD same BG",
+      "wave": "x3x3x3x3x.......",
+      "data": [
+        "RD",
+        "RD",
+        "RD",
+        "RD"
+      ]
+    },
+    {
+      "name": "DQ same BG",
+      "wave": "x=x=x=x=x.......",
+      "data": [
+        "d",
+        "d",
+        "d",
+        "d"
+      ]
+    },
+    {
+      "name": "CMD alt BG",
+      "wave": "x3333x..........",
+      "data": [
+        "RD0",
+        "RD1",
+        "RD2",
+        "RD3"
+      ]
+    },
+    {
+      "name": "DQ alt BG",
+      "wave": "x====x..........",
+      "data": [
+        "d",
+        "d",
+        "d",
+        "d"
+      ]
+    }
+  ],
+  "head": {
+    "text": "one division = tCCD_S: staying inside one bank group idles the bus every other slot"
+  }
+}

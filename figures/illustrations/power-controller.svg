@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="790" viewBox="0 0 880 790" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif">
+<title id="title">Power-management controller</title>
+<desc id="desc">Requests and measurements inform the policy engine. A hardware sequencer manages the domain interfaces. Independent protection can override the sequence and cut the clock directly.</desc>
+<defs>
+<marker id="a0" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#153348"/></marker>
+<marker id="a1" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#006b62"/></marker>
+<marker id="a2" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#ad311e"/></marker>
+<marker id="a3" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#47667b"/></marker>
+<marker id="a4" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#326aa2"/></marker>
+</defs>
+<rect x="0" y="0" width="880" height="790" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="22" y="34" text-anchor="start" font-weight="700" font-size="25" fill="#153348">Power management and emergency shutdown</text>
+<path d="M24 63 H64" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<text x="74" y="69" text-anchor="start" font-weight="400" font-size="16" fill="#47667b">Request or input</text>
+<path d="M262 63 H302" fill="none" stroke="#006b62" stroke-width="2" stroke-linejoin="round" marker-end="url(#a1)" stroke-dasharray="6 4"/>
+<text x="312" y="69" text-anchor="start" font-weight="400" font-size="16" fill="#006b62">Status returned to sequencer</text>
+<path d="M604 63 H646" fill="none" stroke="#ad311e" stroke-width="3" stroke-linejoin="round" marker-end="url(#a2)"/>
+<text x="656" y="69" text-anchor="start" font-weight="700" font-size="16" fill="#ad311e">Emergency path</text>
+<path d="M22 86 H858" fill="none" stroke="#bbccd8" stroke-width="1" stroke-linejoin="round"/>
+<rect x="22" y="102" width="230" height="62" fill="#fff0d7" rx="8" stroke="#97601d" stroke-width="1.5"/>
+<text x="137.0" y="128.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Software</text>
+<text x="137.0" y="150.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">OS, drivers and firmware</text>
+<rect x="22" y="194" width="230" height="68" fill="#e6f1fc" rx="8" stroke="#326aa2" stroke-width="1.5"/>
+<text x="137.0" y="223.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">MB · Message interface</text>
+<text x="137.0" y="245.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Mailbox or SCMI channel</text>
+<path d="M137 164 V193" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<rect x="22" y="293" width="230" height="62" fill="#fff0d7" rx="8" stroke="#97601d" stroke-width="1.5"/>
+<text x="137.0" y="319.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">TEL · Telemetry</text>
+<text x="137.0" y="341.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Residency and throttling</text>
+<path d="M100 293 V263" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<rect x="304" y="102" width="238" height="62" fill="#fff0d7" rx="8" stroke="#97601d" stroke-width="1.5"/>
+<text x="423.0" y="128.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Sensors and fuses</text>
+<text x="423.0" y="150.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Thermal, droop and trim</text>
+<rect x="304" y="194" width="238" height="96" fill="#e6f1fc" rx="8" stroke="#326aa2" stroke-width="1.5"/>
+<text x="423.0" y="226.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">POL · Policy engine</text>
+<text x="423.0" y="248.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Choose a legal state</text>
+<text x="423.0" y="270.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">for each domain</text>
+<path d="M252 227 H303" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<path d="M423 164 V193" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<path d="M252 324 H278 V266 H303" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<rect x="22" y="396" width="230" height="75" fill="#e6f1fc" rx="8" stroke="#326aa2" stroke-width="1.5"/>
+<text x="137.0" y="428.5" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">PST · Power-state table</text>
+<text x="137.0" y="450.5" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Legal states and transitions</text>
+<path d="M252 412 H296 V306 H344 V291" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<path d="M252 451 H303" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<rect x="620" y="102" width="238" height="98" fill="#fef1ed" rx="8" stroke="#ad311e" stroke-width="1.5"/>
+<text x="739.0" y="135.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Hardware protection</text>
+<text x="739.0" y="157.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Thermal and current trips</text>
+<text x="739.0" y="179.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Independent watchdog</text>
+<path d="M542 131 H619" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<text x="582" y="121" text-anchor="middle" font-weight="400" font-size="15" fill="#47667b">Trips</text>
+<path d="M620 175 H579 V353 H543" fill="none" stroke="#ad311e" stroke-width="3" stroke-linejoin="round" marker-end="url(#a2)"/>
+<text x="590" y="271" text-anchor="start" font-weight="700" font-size="16" fill="#ad311e">Override</text>
+<path d="M748 200 V393" fill="none" stroke="#ad311e" stroke-width="3" stroke-linejoin="round" marker-end="url(#a2)"/>
+<text x="758" y="246" text-anchor="start" font-weight="700" font-size="16" fill="#ad311e">Direct</text>
+<text x="758" y="267" text-anchor="start" font-weight="700" font-size="16" fill="#ad311e">clock cut</text>
+<rect x="22" y="517" width="230" height="76" fill="#fff0d7" rx="8" stroke="#97601d" stroke-width="1.5"/>
+<text x="137.0" y="550.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Latched wake sources</text>
+<text x="137.0" y="572.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">GPIO, timer, interrupt</text>
+<path d="M252 555 H303" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<rect x="22" y="642" width="230" height="91" fill="#e6f1fc" rx="8" stroke="#326aa2" stroke-width="1.5"/>
+<text x="137.0" y="671.5" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Always-on resources</text>
+<text x="137.0" y="693.5" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Independent clock, reset</text>
+<text x="137.0" y="715.5" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">and dwell counters</text>
+<path d="M252 688 H303" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<rect x="304" y="338" width="238" height="422" fill="#e6f1fc" rx="8" stroke="#326aa2" stroke-width="1.5"/>
+<text x="423" y="365" text-anchor="middle" font-weight="700" font-size="19" fill="#153348">SEQ · Sequencer</text>
+<text x="423" y="387" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Order actions and wait</text>
+<path d="M423 290 V337" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<text x="434" y="320" text-anchor="start" font-weight="700" font-size="16" fill="#173f61">Target</text>
+<path d="M318 397 H528" fill="none" stroke="#9ebdd9" stroke-width="1" stroke-linejoin="round"/>
+<rect x="620" y="394" width="238" height="60" fill="#dff4ef" rx="8" stroke="#006b62" stroke-width="1.5"/>
+<text x="739" y="430" text-anchor="middle" font-weight="700" font-size="18" fill="#006b62">CGU · Clocks</text>
+<text x="423" y="419" text-anchor="middle" font-weight="700" font-size="16" fill="#173f61">Gate or select</text>
+<text x="423" y="442" text-anchor="middle" font-weight="400" font-size="16" fill="#006b62">PLL lock / mux done</text>
+<path d="M542 414 H619" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<path d="M620 437 H543" fill="none" stroke="#006b62" stroke-width="2" stroke-linejoin="round" marker-end="url(#a1)" stroke-dasharray="6 4"/>
+<path d="M318 473 H528" fill="none" stroke="#9ebdd9" stroke-width="1" stroke-linejoin="round"/>
+<rect x="620" y="470" width="238" height="60" fill="#dff4ef" rx="8" stroke="#006b62" stroke-width="1.5"/>
+<text x="739" y="506" text-anchor="middle" font-weight="700" font-size="18" fill="#006b62">VREG · Voltage</text>
+<text x="423" y="495" text-anchor="middle" font-weight="700" font-size="16" fill="#173f61">Request voltage</text>
+<text x="423" y="518" text-anchor="middle" font-weight="400" font-size="16" fill="#006b62">Rail good</text>
+<path d="M542 490 H619" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<path d="M620 513 H543" fill="none" stroke="#006b62" stroke-width="2" stroke-linejoin="round" marker-end="url(#a1)" stroke-dasharray="6 4"/>
+<path d="M318 549 H528" fill="none" stroke="#9ebdd9" stroke-width="1" stroke-linejoin="round"/>
+<rect x="620" y="546" width="238" height="60" fill="#dff4ef" rx="8" stroke="#006b62" stroke-width="1.5"/>
+<text x="739" y="582" text-anchor="middle" font-weight="700" font-size="18" fill="#006b62">Low-power ports</text>
+<text x="423" y="571" text-anchor="middle" font-weight="700" font-size="16" fill="#173f61">Request state</text>
+<text x="423" y="594" text-anchor="middle" font-weight="400" font-size="16" fill="#006b62">Accept / deny</text>
+<path d="M542 566 H619" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<path d="M620 589 H543" fill="none" stroke="#006b62" stroke-width="2" stroke-linejoin="round" marker-end="url(#a1)" stroke-dasharray="6 4"/>
+<path d="M318 625 H528" fill="none" stroke="#9ebdd9" stroke-width="1" stroke-linejoin="round"/>
+<rect x="620" y="622" width="238" height="60" fill="#dff4ef" rx="8" stroke="#006b62" stroke-width="1.5"/>
+<text x="739" y="658" text-anchor="middle" font-weight="700" font-size="18" fill="#006b62">PHY · Switches</text>
+<text x="423" y="647" text-anchor="middle" font-weight="700" font-size="16" fill="#173f61">Isolate, save, switch</text>
+<text x="423" y="670" text-anchor="middle" font-weight="400" font-size="16" fill="#006b62">Chain acknowledgment</text>
+<path d="M542 642 H619" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<path d="M620 665 H543" fill="none" stroke="#006b62" stroke-width="2" stroke-linejoin="round" marker-end="url(#a1)" stroke-dasharray="6 4"/>
+<path d="M318 701 H528" fill="none" stroke="#9ebdd9" stroke-width="1" stroke-linejoin="round"/>
+<rect x="620" y="698" width="238" height="60" fill="#dff4ef" rx="8" stroke="#006b62" stroke-width="1.5"/>
+<text x="739" y="734" text-anchor="middle" font-weight="700" font-size="18" fill="#006b62">Reset controller</text>
+<text x="423" y="733" text-anchor="middle" font-weight="700" font-size="16" fill="#173f61">Release in order</text>
+<path d="M542 728 H619" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+</svg>

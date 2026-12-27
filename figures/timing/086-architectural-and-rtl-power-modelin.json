@@ -1,0 +1,24 @@
+{
+  "signal": [
+    {
+      "name": "cycle",
+      "wave": "p........"
+    },
+    {
+      "name": "A: response ID0",
+      "wave": "0...10..."
+    },
+    {
+      "name": "A: response ID1",
+      "wave": "0.....10."
+    },
+    {
+      "name": "B: response ID0",
+      "wave": "0.....10."
+    },
+    {
+      "name": "B: response ID1",
+      "wave": "0.....10."
+    }
+  ]
+}

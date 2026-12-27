@@ -1,0 +1,33 @@
+{
+  "signal": [
+    {
+      "name": "a,b stable",
+      "wave": "3.........",
+      "data": [
+        "0111 + 0001"
+      ]
+    },
+    {
+      "name": "c1",
+      "wave": "0.1......."
+    },
+    {
+      "name": "c2",
+      "wave": "0...1....."
+    },
+    {
+      "name": "c3",
+      "wave": "0.....1..."
+    },
+    {
+      "name": "sum valid",
+      "wave": "x.......3.",
+      "data": [
+        "1000"
+      ]
+    }
+  ],
+  "head": {
+    "text": "Ripple carry: each dependent carry waits for the preceding full-adder path"
+  }
+}

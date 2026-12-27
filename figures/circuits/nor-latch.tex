@@ -1,0 +1,16 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=1.1,transform shape,font=\small]
+  \node[nor port] (U) at (0,1.35) {};
+  \node[nor port] (D) at (0,-1.35) {};
+  \draw (U.in 1) -- ++(-2.2,0) node[left]{$R$};
+  \draw (D.in 2) -- ++(-2.2,0) node[left]{$S$};
+  \draw (U.out) -- ++(3.0,0) node[right]{$Q$};
+  \draw (D.out) -- ++(3.0,0) node[right]{$\overline{Q}$};
+  \draw (D.in 1) -- ++(-0.5,0) coordinate (di);
+  \draw (U.in 2) -- ++(-0.5,0) coordinate (ui);
+  \draw (U.out) ++(1.0,0) node[circ]{} -- (di);
+  \draw (D.out) ++(1.0,0) node[circ]{} -- (ui);
+\end{circuitikz}
+\end{document}

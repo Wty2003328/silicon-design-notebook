@@ -1,0 +1,51 @@
+{
+  "signal": [
+    {
+      "name": "ref_clk",
+      "wave": "p........."
+    },
+    {
+      "name": "opp_req",
+      "wave": "0.1......."
+    },
+    {
+      "name": "pmu_state",
+      "wave": "3.4.5.6.7.",
+      "data": [
+        "RUN_HI",
+        "F_DOWN",
+        "F_OK",
+        "V_RAMP",
+        "RUN_LO"
+      ]
+    },
+    {
+      "name": "clk_sel",
+      "wave": "2...3.....",
+      "data": [
+        "2.4 GHz",
+        "1.2 GHz"
+      ]
+    },
+    {
+      "name": "vid_cmd",
+      "wave": "0.....10.."
+    },
+    {
+      "name": "vdd_rail",
+      "wave": "2.....3.4.",
+      "data": [
+        "0.90 V",
+        "ramping",
+        "0.65 V"
+      ]
+    },
+    {
+      "name": "rail_good",
+      "wave": "0.......1."
+    }
+  ],
+  "head": {
+    "text": "Down-transition: frequency first. The two orderings are mirror images."
+  }
+}

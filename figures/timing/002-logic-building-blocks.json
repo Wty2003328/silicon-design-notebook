@@ -1,0 +1,23 @@
+{
+  "signal": [
+    {
+      "name": "S",
+      "wave": "010...10.."
+    },
+    {
+      "name": "R",
+      "wave": "0..10.10.."
+    },
+    {
+      "name": "Q",
+      "wave": "01.0...x.."
+    },
+    {
+      "name": "Q̅",
+      "wave": "10.1..0x.."
+    }
+  ],
+  "head": {
+    "text": "NOR latch with idealized propagation. Both outputs go low during simultaneous assertion. The state after release is uncertain."
+  }
+}

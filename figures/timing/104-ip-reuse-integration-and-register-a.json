@@ -1,0 +1,52 @@
+{
+  "signal": [
+    {
+      "name": "pclk",
+      "wave": "p......"
+    },
+    {
+      "name": "psel",
+      "wave": "0.1.0.."
+    },
+    {
+      "name": "penable",
+      "wave": "0..10.."
+    },
+    {
+      "name": "pwrite",
+      "wave": "0.1.0.."
+    },
+    {
+      "name": "pwdata[0]",
+      "wave": "x.1.x.."
+    },
+    {
+      "name": "pready",
+      "wave": "1......"
+    },
+    {
+      "name": "i_ch_done_set0",
+      "wave": "0..10..",
+      "node": "...a..."
+    },
+    {
+      "name": "irq_ch_done_q0",
+      "wave": "1......",
+      "node": "....b.."
+    },
+    {
+      "name": "o_irq",
+      "wave": "1......"
+    },
+    {
+      "name": "if clear won",
+      "wave": "1...0.."
+    }
+  ],
+  "edge": [
+    "a~>b hardware set wins: precedence = hw"
+  ],
+  "head": {
+    "text": "Software W1C and a hardware completion collide in the same cycle"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "signal": [
+    {
+      "name": "CLK",
+      "wave": "0....1..0...1.."
+    },
+    {
+      "name": "D legal",
+      "wave": "0.1.......0...."
+    },
+    {
+      "name": "Q legal",
+      "wave": "0.....1......0."
+    },
+    {
+      "name": "D violates",
+      "wave": "0...x.1........"
+    },
+    {
+      "name": "Q capture",
+      "wave": "0.....x.1......"
+    }
+  ],
+  "head": {
+    "text": "Qualitative DFF aperture: stable data captures predictably; an aperture violation is not guaranteed"
+  }
+}

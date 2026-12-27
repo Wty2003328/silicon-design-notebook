@@ -1,0 +1,43 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p........"
+    },
+    {
+      "name": "leaf_pte_rd",
+      "wave": "01.0.....",
+      "node": ".a......."
+    },
+    {
+      "name": "os_unmap_wr",
+      "wave": "0..10....",
+      "node": "...b....."
+    },
+    {
+      "name": "ad_cas_req",
+      "wave": "0....10..",
+      "node": ".....c..."
+    },
+    {
+      "name": "ad_cas_fail",
+      "wave": "0.....10.",
+      "node": "......d.."
+    },
+    {
+      "name": "walk_restart",
+      "wave": "0......10"
+    },
+    {
+      "name": "tlb_fill",
+      "wave": "0........"
+    }
+  ],
+  "edge": [
+    "a~>b the unmap lands between read and update",
+    "c~>d compare-and-swap observes the changed PTE"
+  ],
+  "head": {
+    "text": "hardware accessed/dirty update as an atomic read-modify-write: a concurrent unmap makes it fail, and no stale entry is filled"
+  }
+}

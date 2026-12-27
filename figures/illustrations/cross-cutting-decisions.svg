@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="390" viewBox="0 0 880 390" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif">
+<title id="title">Cross-cutting decisions by design stage</title>
+<desc id="desc">The architecture, RTL, implementation and signoff teams draw different decisions from security, safety, methodology and IP integration.</desc>
+<defs>
+<marker id="a0" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#153348"/></marker>
+<marker id="a1" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#006b62"/></marker>
+<marker id="a2" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#ad311e"/></marker>
+<marker id="a3" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#47667b"/></marker>
+<marker id="a4" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#326aa2"/></marker>
+</defs>
+<rect x="0" y="0" width="880" height="390" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="22" y="34" text-anchor="start" font-weight="700" font-size="25" fill="#153348">Where cross-cutting decisions enter the design</text>
+<text x="22" y="63" text-anchor="start" font-weight="400" font-size="17" fill="#47667b">Follow one row across the flow. Each cell gives an example of the evidence to bring.</text>
+<rect x="20" y="87" width="181" height="46" fill="#173f61" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="111.0" y="116" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Discipline</text>
+<rect x="20" y="134" width="181" height="47" fill="#dff4ef" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="30" y="163" text-anchor="start" font-weight="700" font-size="17" fill="#006b62">01 · Security</text>
+<rect x="20" y="182" width="181" height="47" fill="#dff4ef" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="30" y="211" text-anchor="start" font-weight="700" font-size="17" fill="#006b62">02 · Safety</text>
+<rect x="20" y="230" width="181" height="47" fill="#dff4ef" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="30" y="259" text-anchor="start" font-weight="700" font-size="17" fill="#006b62">03 · Methodology</text>
+<rect x="20" y="278" width="181" height="47" fill="#dff4ef" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="30" y="307" text-anchor="start" font-weight="700" font-size="17" fill="#006b62">04 · IP reuse</text>
+<rect x="202" y="87" width="155" height="46" fill="#173f61" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="280.0" y="116" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Architecture</text>
+<rect x="202" y="134" width="155" height="47" fill="#f2f6f9" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="280.0" y="163" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Threat model</text>
+<rect x="202" y="182" width="155" height="47" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="280.0" y="211" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Fault budget</text>
+<rect x="202" y="230" width="155" height="47" fill="#f2f6f9" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="280.0" y="259" text-anchor="middle" font-weight="400" font-size="16" fill="#96a9b2">—</text>
+<rect x="202" y="278" width="155" height="47" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="280.0" y="307" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Build or buy</text>
+<rect x="358" y="87" width="180" height="46" fill="#173f61" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="448.5" y="116" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">RTL and verification</text>
+<rect x="358" y="134" width="180" height="47" fill="#f2f6f9" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="448.5" y="163" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Register access</text>
+<rect x="358" y="182" width="180" height="47" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="448.5" y="211" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Redundancy</text>
+<rect x="358" y="230" width="180" height="47" fill="#f2f6f9" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="448.5" y="259" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Regression plan</text>
+<rect x="358" y="278" width="180" height="47" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="448.5" y="307" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Register contract</text>
+<rect x="539" y="87" width="154" height="46" fill="#173f61" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="616.5" y="116" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Implementation</text>
+<rect x="539" y="134" width="154" height="47" fill="#f2f6f9" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="616.5" y="163" text-anchor="middle" font-weight="400" font-size="16" fill="#96a9b2">—</text>
+<rect x="539" y="182" width="154" height="47" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="616.5" y="211" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Physical isolation</text>
+<rect x="539" y="230" width="154" height="47" fill="#f2f6f9" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="616.5" y="259" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Tool versions</text>
+<rect x="539" y="278" width="154" height="47" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="616.5" y="307" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Integration rules</text>
+<rect x="694" y="87" width="165" height="46" fill="#173f61" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="777.0" y="116" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Signoff and silicon</text>
+<rect x="694" y="134" width="165" height="47" fill="#f2f6f9" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="777.0" y="163" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Lifecycle tests</text>
+<rect x="694" y="182" width="165" height="47" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="777.0" y="211" text-anchor="middle" font-weight="400" font-size="16" fill="#96a9b2">—</text>
+<rect x="694" y="230" width="165" height="47" fill="#f2f6f9" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="777.0" y="259" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Review records</text>
+<rect x="694" y="278" width="165" height="47" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="777.0" y="307" text-anchor="middle" font-weight="400" font-size="16" fill="#96a9b2">—</text>
+<text x="22" y="358" text-anchor="start" font-weight="400" font-size="16" fill="#47667b">A dash means that this map gives no example for that stage. Other checks can still apply.</text>
+</svg>

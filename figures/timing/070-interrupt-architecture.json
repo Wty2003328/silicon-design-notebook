@@ -1,0 +1,36 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p............."
+    },
+    {},
+    {
+      "name": "device event",
+      "wave": "0.10....10...."
+    },
+    {
+      "name": "controller pending bit",
+      "wave": "0..1......0...",
+      "node": "...x......y..."
+    },
+    {
+      "name": "handler running",
+      "wave": "0...1.....0..."
+    },
+    {
+      "name": "handler reads the device",
+      "wave": "0....10......."
+    },
+    {
+      "name": "handler clears pending",
+      "wave": "0........10..."
+    }
+  ],
+  "edge": [
+    "x~>y one clear erases two events"
+  ],
+  "head": {
+    "text": "Clear-after-service: an event arriving between the device read and the pending clear is destroyed"
+  }
+}

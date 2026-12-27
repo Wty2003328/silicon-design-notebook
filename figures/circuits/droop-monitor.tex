@@ -1,0 +1,12 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[scale=1.0]
+\draw (0,5) node[above]{$V_{DD}$} to[R=$R_1$] (0,3) node[circ]{} to[R=$R_2$] (0,1) node[ground]{};
+\draw (0,3) -- (2,3) node[circ]{} to[C,l_=$C_f$] (2,1) node[ground]{};
+\node[op amp] (cmp) at (5.5,2.5) {};
+\draw (2,3) -- (3.3,3) |- (cmp.-);
+\draw (cmp.+) -- ++(-0.8,0) node[left]{$V_{ref}$};
+\draw (cmp.out) -- (7.6,2.5) node[right]{droop alarm};
+\end{circuitikz}
+\end{document}

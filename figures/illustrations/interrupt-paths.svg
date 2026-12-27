@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="758" viewBox="0 0 880 758" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif">
+<title id="title">How an MSI reaches its target</title>
+<desc id="desc">The Arm ITS translates DeviceID 0x0300 and EventID 6 to LPI 8250 in collection 3. Redistributor 3 receives the LPI. On RISC-V, the MSI address selects an interrupt file on hart 3 and the data sets pending bit 6. The lower table compares wired, software and timer routes.</desc>
+<defs>
+<marker id="a0" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#153348"/></marker>
+<marker id="a1" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#006b62"/></marker>
+<marker id="a2" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#ad311e"/></marker>
+<marker id="a3" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#47667b"/></marker>
+<marker id="a4" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#326aa2"/></marker>
+</defs>
+<rect x="0" y="0" width="880" height="758" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="22" y="35" text-anchor="start" font-weight="700" font-size="26" fill="#153348">How an MSI reaches its target</text>
+<text x="22" y="65" text-anchor="start" font-weight="400" font-size="18" fill="#47667b">Both devices write the value 6. Follow each path to see what that value means.</text>
+<path d="M22 82 H858" fill="none" stroke="#bbccd8" stroke-width="1" stroke-linejoin="round"/>
+<text x="225" y="117" text-anchor="middle" font-weight="700" font-size="21" fill="#326aa2">Arm GICv3 with ITS</text>
+<rect x="22" y="136" width="406" height="94" fill="#f2f6f9" rx="8" stroke="#326aa2" stroke-width="1.5"/>
+<text x="225" y="163" text-anchor="middle" font-weight="700" font-size="19" fill="#326aa2">Device posts an MSI</text>
+<text x="225" y="189" text-anchor="middle" font-weight="400" font-size="17" fill="#153348">Write EventID 6 to GITS_TRANSLATER.</text>
+<text x="225" y="211" text-anchor="middle" font-weight="400" font-size="17" fill="#153348">The fabric supplies DeviceID 0x0300.</text>
+<path d="M225 230 V263" fill="none" stroke="#326aa2" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a4)"/>
+<rect x="22" y="264" width="406" height="94" fill="#e6f1fc" rx="8" stroke="#326aa2" stroke-width="1.5"/>
+<text x="225" y="291" text-anchor="middle" font-weight="700" font-size="19" fill="#326aa2">ITS looks up the device and event</text>
+<text x="225" y="317" text-anchor="middle" font-weight="400" font-size="17" fill="#153348">The entry gives LPI 8250 and collection 3.</text>
+<text x="225" y="339" text-anchor="middle" font-weight="400" font-size="17" fill="#153348">Collection 3 selects redistributor 3.</text>
+<path d="M225 358 V391" fill="none" stroke="#326aa2" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a4)"/>
+<rect x="22" y="392" width="406" height="94" fill="#f2f6f9" rx="8" stroke="#326aa2" stroke-width="1.5"/>
+<text x="225" y="419" text-anchor="middle" font-weight="700" font-size="19" fill="#326aa2">Redistributor 3 marks LPI 8250 pending</text>
+<text x="225" y="445" text-anchor="middle" font-weight="400" font-size="17" fill="#153348">The CPU interface signals core 3 when</text>
+<text x="225" y="467" text-anchor="middle" font-weight="400" font-size="17" fill="#153348">the enable and priority checks pass.</text>
+<text x="655" y="117" text-anchor="middle" font-weight="700" font-size="21" fill="#006b62">RISC-V AIA with IMSIC</text>
+<rect x="452" y="136" width="406" height="94" fill="#f2f6f9" rx="8" stroke="#006b62" stroke-width="1.5"/>
+<text x="655" y="163" text-anchor="middle" font-weight="700" font-size="19" fill="#006b62">Device posts an MSI</text>
+<text x="655" y="189" text-anchor="middle" font-weight="400" font-size="17" fill="#153348">The address selects the supervisor interrupt</text>
+<text x="655" y="211" text-anchor="middle" font-weight="400" font-size="17" fill="#153348">file on hart 3. The data is interrupt ID 6.</text>
+<path d="M655 230 V263" fill="none" stroke="#006b62" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a1)"/>
+<rect x="452" y="264" width="406" height="94" fill="#dff4ef" rx="8" stroke="#006b62" stroke-width="1.5"/>
+<text x="655" y="291" text-anchor="middle" font-weight="700" font-size="19" fill="#006b62">IMSIC sets the pending bit</text>
+<text x="655" y="317" text-anchor="middle" font-weight="400" font-size="17" fill="#153348">Writing 6 to the selected file’s seteipnum</text>
+<text x="655" y="339" text-anchor="middle" font-weight="400" font-size="17" fill="#153348">register sets pending bit 6 in that file.</text>
+<path d="M655 358 V391" fill="none" stroke="#006b62" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a1)"/>
+<rect x="452" y="392" width="406" height="94" fill="#f2f6f9" rx="8" stroke="#006b62" stroke-width="1.5"/>
+<text x="655" y="419" text-anchor="middle" font-weight="700" font-size="19" fill="#006b62">Hart 3 receives an external interrupt</text>
+<text x="655" y="445" text-anchor="middle" font-weight="400" font-size="17" fill="#153348">The file signals when delivery and ID 6 are</text>
+<text x="655" y="467" text-anchor="middle" font-weight="400" font-size="17" fill="#153348">enabled and the priority check passes.</text>
+<text x="22" y="529" text-anchor="start" font-weight="700" font-size="21" fill="#153348">Other interrupt routes</text>
+<rect x="22" y="548" width="836" height="46" fill="#173f61" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="36" y="577" text-anchor="start" font-weight="700" font-size="17" fill="#ffffff">Source</text>
+<text x="209" y="577" text-anchor="start" font-weight="700" font-size="17" fill="#ffffff">Arm GICv3</text>
+<text x="492" y="577" text-anchor="start" font-weight="700" font-size="17" fill="#ffffff">RISC-V with PLIC and CLINT</text>
+<rect x="22" y="594" width="836" height="46" fill="#f2f6f9" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="36" y="623" text-anchor="start" font-weight="700" font-size="17" fill="#153348">Wired device</text>
+<text x="209" y="623" text-anchor="start" font-weight="400" font-size="17" fill="#153348">SPI via distributor</text>
+<text x="492" y="623" text-anchor="start" font-weight="400" font-size="17" fill="#153348">PLIC to a hart context</text>
+<rect x="22" y="640" width="836" height="46" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="36" y="669" text-anchor="start" font-weight="700" font-size="17" fill="#153348">Interprocessor</text>
+<text x="209" y="669" text-anchor="start" font-weight="400" font-size="17" fill="#153348">SGI to target redistributor</text>
+<text x="492" y="669" text-anchor="start" font-weight="400" font-size="17" fill="#153348">CLINT sets the target hart’s MSIP bit</text>
+<rect x="22" y="686" width="836" height="46" fill="#f2f6f9" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="36" y="715" text-anchor="start" font-weight="700" font-size="17" fill="#153348">Local timer</text>
+<text x="209" y="715" text-anchor="start" font-weight="400" font-size="17" fill="#153348">PPI to local redistributor</text>
+<text x="492" y="715" text-anchor="start" font-weight="400" font-size="17" fill="#153348">CLINT compares mtime with mtimecmp</text>
+<path d="M22 732 H858" fill="none" stroke="#bbccd8" stroke-width="1" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,12 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.9,transform shape]
+  \node[draw,minimum width=2.2cm,minimum height=1.5cm,align=center] (FA) at (0,0) {full\\adder\\3:2\\compressor};
+  \draw (-2.0,0.5) node[left]{$x_i$} -- (-1.1,0.5);
+  \draw (-2.0,0.0) node[left]{$y_i$} -- (-1.1,0.0);
+  \draw (-2.0,-0.5) node[left]{$z_i$} -- (-1.1,-0.5);
+  \draw (1.1,0.4) -- (2.1,0.4) node[right]{$s_i$};
+  \draw (1.1,-0.4) -- (2.1,-0.4) node[right]{$c_{i+1}$};
+\end{circuitikz}
+\end{document}

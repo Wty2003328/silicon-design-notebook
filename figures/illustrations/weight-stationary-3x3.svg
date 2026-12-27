@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="473" viewBox="0 0 800 473" font-family="Segoe UI, Arial, sans-serif" role="img" aria-labelledby="title desc">
+<title id="title">Weight-stationary array · 3 × 3</title>
+<desc id="desc">Activations move right through rows skewed by successive cycles. A processing element multiplies the local weight by its activation and adds the partial sum arriving from above. The final partial sums drain below their columns.</desc>
+<rect width="800" height="473" fill="white"/>
+<text x="23" y="35" text-anchor="start" font-size="23" font-weight="700" fill="#142e46">Weight-stationary array · 3 × 3</text>
+<text x="24" y="63" text-anchor="start" font-size="17" font-weight="400" fill="#48627a">Each PE holds one weight. Activations move right and partial sums move down.</text>
+<text x="294" y="101" text-anchor="middle" font-size="17" font-weight="700" fill="#142e46">Column 0</text>
+<text x="294" y="124" text-anchor="middle" font-size="16" font-weight="600" fill="#19599c">Initial sum 0</text>
+<path d="M294 132 L294.00 146.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M294 154 L289.32 145.00 L298.68 145.00 Z" fill="#19599c"/>
+<path d="M294 210 L294.00 232.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M294 240 L289.32 231.00 L298.68 231.00 Z" fill="#19599c"/>
+<path d="M294 297 L294.00 319.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M294 327 L289.32 318.00 L298.68 318.00 Z" fill="#19599c"/>
+<path d="M294 384 L294.00 406.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M294 414 L289.32 405.00 L298.68 405.00 Z" fill="#19599c"/>
+<rect x="225" y="418" width="138" height="38" rx="7" fill="#e6f1fc" stroke="none" stroke-width="1.6"/>
+<text x="294" y="443" text-anchor="middle" font-size="17" font-weight="700" fill="#19599c">Drain 0</text>
+<text x="490" y="101" text-anchor="middle" font-size="17" font-weight="700" fill="#142e46">Column 1</text>
+<text x="490" y="124" text-anchor="middle" font-size="16" font-weight="600" fill="#19599c">Initial sum 0</text>
+<path d="M490 132 L490.00 146.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M490 154 L485.32 145.00 L494.68 145.00 Z" fill="#19599c"/>
+<path d="M490 210 L490.00 232.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M490 240 L485.32 231.00 L494.68 231.00 Z" fill="#19599c"/>
+<path d="M490 297 L490.00 319.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M490 327 L485.32 318.00 L494.68 318.00 Z" fill="#19599c"/>
+<path d="M490 384 L490.00 406.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M490 414 L485.32 405.00 L494.68 405.00 Z" fill="#19599c"/>
+<rect x="421" y="418" width="138" height="38" rx="7" fill="#e6f1fc" stroke="none" stroke-width="1.6"/>
+<text x="490" y="443" text-anchor="middle" font-size="17" font-weight="700" fill="#19599c">Drain 1</text>
+<text x="686" y="101" text-anchor="middle" font-size="17" font-weight="700" fill="#142e46">Column 2</text>
+<text x="686" y="124" text-anchor="middle" font-size="16" font-weight="600" fill="#19599c">Initial sum 0</text>
+<path d="M686 132 L686.00 146.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M686 154 L681.32 145.00 L690.68 145.00 Z" fill="#19599c"/>
+<path d="M686 210 L686.00 232.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M686 240 L681.32 231.00 L690.68 231.00 Z" fill="#19599c"/>
+<path d="M686 297 L686.00 319.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M686 327 L681.32 318.00 L690.68 318.00 Z" fill="#19599c"/>
+<path d="M686 384 L686.00 406.00" stroke="#19599c" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M686 414 L681.32 405.00 L690.68 405.00 Z" fill="#19599c"/>
+<rect x="617" y="418" width="138" height="38" rx="7" fill="#e6f1fc" stroke="none" stroke-width="1.6"/>
+<text x="686" y="443" text-anchor="middle" font-size="17" font-weight="700" fill="#19599c">Drain 2</text>
+<text x="160" y="179" text-anchor="end" font-size="18" font-weight="700" fill="#006b66">Activation 0</text>
+<text x="160" y="200" text-anchor="end" font-size="16" font-weight="400" fill="#006b66">cycle t</text>
+<path d="M175 182 L220.00 182.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M228 182 L219.00 186.68 L219.00 177.32 Z" fill="#006b66"/>
+<rect x="229" y="155" width="130" height="54" rx="7" fill="#fff1de" stroke="#9c480b" stroke-width="1.6"/>
+<text x="294" y="179" text-anchor="middle" font-size="18" font-weight="700" fill="#9c480b">Hold w00</text>
+<text x="294" y="199" text-anchor="middle" font-size="15" font-weight="600" fill="#142e46">MAC</text>
+<path d="M360 182 L416.00 182.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M424 182 L415.00 186.68 L415.00 177.32 Z" fill="#006b66"/>
+<rect x="425" y="155" width="130" height="54" rx="7" fill="#fff1de" stroke="#9c480b" stroke-width="1.6"/>
+<text x="490" y="179" text-anchor="middle" font-size="18" font-weight="700" fill="#9c480b">Hold w01</text>
+<text x="490" y="199" text-anchor="middle" font-size="15" font-weight="600" fill="#142e46">MAC</text>
+<path d="M556 182 L612.00 182.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M620 182 L611.00 186.68 L611.00 177.32 Z" fill="#006b66"/>
+<rect x="621" y="155" width="130" height="54" rx="7" fill="#fff1de" stroke="#9c480b" stroke-width="1.6"/>
+<text x="686" y="179" text-anchor="middle" font-size="18" font-weight="700" fill="#9c480b">Hold w02</text>
+<text x="686" y="199" text-anchor="middle" font-size="15" font-weight="600" fill="#142e46">MAC</text>
+<text x="160" y="266" text-anchor="end" font-size="18" font-weight="700" fill="#006b66">Activation 1</text>
+<text x="160" y="287" text-anchor="end" font-size="16" font-weight="400" fill="#006b66">cycle t + 1</text>
+<path d="M175 269 L220.00 269.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M228 269 L219.00 273.68 L219.00 264.32 Z" fill="#006b66"/>
+<rect x="229" y="242" width="130" height="54" rx="7" fill="#fff1de" stroke="#9c480b" stroke-width="1.6"/>
+<text x="294" y="266" text-anchor="middle" font-size="18" font-weight="700" fill="#9c480b">Hold w10</text>
+<text x="294" y="286" text-anchor="middle" font-size="15" font-weight="600" fill="#142e46">MAC</text>
+<path d="M360 269 L416.00 269.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M424 269 L415.00 273.68 L415.00 264.32 Z" fill="#006b66"/>
+<rect x="425" y="242" width="130" height="54" rx="7" fill="#fff1de" stroke="#9c480b" stroke-width="1.6"/>
+<text x="490" y="266" text-anchor="middle" font-size="18" font-weight="700" fill="#9c480b">Hold w11</text>
+<text x="490" y="286" text-anchor="middle" font-size="15" font-weight="600" fill="#142e46">MAC</text>
+<path d="M556 269 L612.00 269.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M620 269 L611.00 273.68 L611.00 264.32 Z" fill="#006b66"/>
+<rect x="621" y="242" width="130" height="54" rx="7" fill="#fff1de" stroke="#9c480b" stroke-width="1.6"/>
+<text x="686" y="266" text-anchor="middle" font-size="18" font-weight="700" fill="#9c480b">Hold w12</text>
+<text x="686" y="286" text-anchor="middle" font-size="15" font-weight="600" fill="#142e46">MAC</text>
+<text x="160" y="353" text-anchor="end" font-size="18" font-weight="700" fill="#006b66">Activation 2</text>
+<text x="160" y="374" text-anchor="end" font-size="16" font-weight="400" fill="#006b66">cycle t + 2</text>
+<path d="M175 356 L220.00 356.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M228 356 L219.00 360.68 L219.00 351.32 Z" fill="#006b66"/>
+<rect x="229" y="329" width="130" height="54" rx="7" fill="#fff1de" stroke="#9c480b" stroke-width="1.6"/>
+<text x="294" y="353" text-anchor="middle" font-size="18" font-weight="700" fill="#9c480b">Hold w20</text>
+<text x="294" y="373" text-anchor="middle" font-size="15" font-weight="600" fill="#142e46">MAC</text>
+<path d="M360 356 L416.00 356.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M424 356 L415.00 360.68 L415.00 351.32 Z" fill="#006b66"/>
+<rect x="425" y="329" width="130" height="54" rx="7" fill="#fff1de" stroke="#9c480b" stroke-width="1.6"/>
+<text x="490" y="353" text-anchor="middle" font-size="18" font-weight="700" fill="#9c480b">Hold w21</text>
+<text x="490" y="373" text-anchor="middle" font-size="15" font-weight="600" fill="#142e46">MAC</text>
+<path d="M556 356 L612.00 356.00" stroke="#006b66" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+<path d="M620 356 L611.00 360.68 L611.00 351.32 Z" fill="#006b66"/>
+<rect x="621" y="329" width="130" height="54" rx="7" fill="#fff1de" stroke="#9c480b" stroke-width="1.6"/>
+<text x="686" y="353" text-anchor="middle" font-size="18" font-weight="700" fill="#9c480b">Hold w22</text>
+<text x="686" y="373" text-anchor="middle" font-size="15" font-weight="600" fill="#142e46">MAC</text>
+</svg>

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="568" viewBox="0 0 880 568" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif">
+<title id="title">Lifecycle of a GPU scoreboard entry</title>
+<desc id="desc">An entry starts free. Reserving a destination makes it pending. One result completes immediately, while a fragmented result stays partial until the last fragment arrives. A fault or kill cancels either in-flight state. Only a ready result can wake a consumer.</desc>
+<defs>
+<marker id="a0" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#153348"/></marker>
+<marker id="a1" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#006b62"/></marker>
+<marker id="a2" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#ad311e"/></marker>
+<marker id="a3" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#47667b"/></marker>
+<marker id="a4" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#326aa2"/></marker>
+</defs>
+<rect x="0" y="0" width="880" height="568" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="24" y="34" text-anchor="start" font-weight="700" font-size="25" fill="#153348">Lifecycle of a GPU scoreboard entry</text>
+<path d="M24 52 H856" fill="none" stroke="#bbccd8" stroke-width="1" stroke-linejoin="round"/>
+<circle cx="440" cy="74" r="7" fill="#153348"/>
+<path d="M440 81 V106" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<rect x="337" y="107" width="206" height="70" fill="#f2f6f9" rx="8" stroke="#47667b" stroke-width="1.5"/>
+<text x="440.0" y="137.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Free</text>
+<text x="440.0" y="159.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Slot can be reused</text>
+<path d="M440 177 V257" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<text x="454" y="211" text-anchor="start" font-weight="400" font-size="17" fill="#153348">Reserve the destination</text>
+<text x="454" y="233" text-anchor="start" font-weight="400" font-size="17" fill="#153348">and record the producer tag</text>
+<rect x="337" y="258" width="206" height="70" fill="#e6f1fc" rx="8" stroke="#326aa2" stroke-width="1.5"/>
+<text x="440.0" y="288.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Pending</text>
+<text x="440.0" y="310.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Waiting for a result</text>
+<path d="M440 328 V421" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<text x="454" y="380" text-anchor="start" font-weight="400" font-size="17" fill="#153348">First fragment</text>
+<rect x="337" y="422" width="206" height="70" fill="#e6f1fc" rx="8" stroke="#326aa2" stroke-width="1.5"/>
+<text x="440.0" y="452.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Partial</text>
+<text x="440.0" y="474.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">More fragments due</text>
+<rect x="60" y="422" width="154" height="70" fill="#dff4ef" rx="8" stroke="#006b62" stroke-width="1.5"/>
+<text x="137.0" y="452.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Ready</text>
+<text x="137.0" y="474.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Result complete</text>
+<rect x="666" y="422" width="154" height="70" fill="#fef1ed" rx="8" stroke="#ad311e" stroke-width="1.5"/>
+<text x="743.0" y="452.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Canceled</text>
+<text x="743.0" y="474.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Ignore late data</text>
+<path d="M337 293 H137 V421" fill="none" stroke="#006b62" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a1)"/>
+<text x="232" y="258" text-anchor="middle" font-weight="700" font-size="17" fill="#006b62">Single result</text>
+<text x="232" y="280" text-anchor="middle" font-weight="700" font-size="17" fill="#006b62">completes</text>
+<path d="M543 293 H743 V421" fill="none" stroke="#ad311e" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a2)"/>
+<text x="644" y="280" text-anchor="middle" font-weight="700" font-size="17" fill="#ad311e">Fault or kill</text>
+<path d="M337 457 H215" fill="none" stroke="#006b62" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a1)"/>
+<text x="275" y="423" text-anchor="middle" font-weight="700" font-size="17" fill="#006b62">Last</text>
+<text x="275" y="445" text-anchor="middle" font-weight="700" font-size="17" fill="#006b62">fragment</text>
+<path d="M543 457 H665" fill="none" stroke="#ad311e" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a2)"/>
+<text x="604" y="445" text-anchor="middle" font-weight="700" font-size="17" fill="#ad311e">Fault or kill</text>
+<path d="M380 492 V534 H500 V493" fill="none" stroke="#153348" stroke-width="2" stroke-linejoin="round" marker-end="url(#a0)"/>
+<text x="516" y="531" text-anchor="start" font-weight="400" font-size="17" fill="#153348">Another fragment arrives</text>
+<text x="516" y="553" text-anchor="start" font-weight="400" font-size="17" fill="#153348">with more still due</text>
+<path d="M60 457 H24 V142 H336" fill="none" stroke="#006b62" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a1)"/>
+<text x="178" y="107" text-anchor="middle" font-weight="700" font-size="18" fill="#006b62">Wake the consumer</text>
+<text x="178" y="129" text-anchor="middle" font-weight="700" font-size="18" fill="#006b62">and retire the tag</text>
+<path d="M820 457 H856 V142 H544" fill="none" stroke="#ad311e" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#a2)"/>
+<text x="700" y="107" text-anchor="middle" font-weight="700" font-size="18" fill="#ad311e">Drain or discard all matching</text>
+<text x="700" y="129" text-anchor="middle" font-weight="700" font-size="18" fill="#ad311e">late responses</text>
+</svg>

@@ -1,0 +1,32 @@
+/* The book supplies a page heading. Keep the editable filename in the editor. */
+.markdown-preview-view:has(.el-h1) .inline-title {
+    display: none;
+}
+
+/* Use theme colors and native controls. Wide equations remain accessible. */
+.markdown-rendered pre {
+    max-width: 100%;
+    overflow-x: auto;
+}
+/* Only the outer block scrolls. MathJax needs room above and below
+   the baseline for fractions, accents and deep subscripts. */
+.markdown-rendered .math-block {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-block: 0.25em;
+}
+.markdown-rendered .math-block mjx-container[display="true"] {
+    width: max-content;
+    min-width: 100%;
+    max-width: none;
+    overflow: visible;
+}
+.markdown-rendered pre code {
+    white-space: pre;
+}
+.markdown-rendered h2 {
+    margin-top: 1.65em;
+    padding-bottom: 0.24em;
+    border-bottom: 1px solid var(--background-modifier-border);
+}

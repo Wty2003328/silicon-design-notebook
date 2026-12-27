@@ -1,0 +1,46 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p......"
+    },
+    {
+      "name": "A launch flop Q",
+      "wave": "x3.....",
+      "data": [
+        "D"
+      ]
+    },
+    {
+      "name": "unregistered: C captures",
+      "wave": "x.3....",
+      "data": [
+        "D"
+      ]
+    },
+    {
+      "name": "registered: A out flop Q",
+      "wave": "x.4....",
+      "data": [
+        "D"
+      ]
+    },
+    {
+      "name": "registered: B out flop Q",
+      "wave": "x..4...",
+      "data": [
+        "D"
+      ]
+    },
+    {
+      "name": "registered: C captures",
+      "wave": "x...4..",
+      "data": [
+        "D"
+      ]
+    }
+  ],
+  "head": {
+    "text": "Interface registers cost cycles and buy budget independence"
+  }
+}

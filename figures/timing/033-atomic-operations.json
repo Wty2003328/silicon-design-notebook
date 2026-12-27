@@ -1,0 +1,45 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p..............."
+    },
+    {},
+    {
+      "name": "near line owner",
+      "wave": "3....4....5.....",
+      "data": [
+        "C0 M",
+        "C1 M",
+        "C2 M"
+      ]
+    },
+    {
+      "name": "near op done",
+      "wave": "0..10...10...10.",
+      "node": "...a....b....c.."
+    },
+    {},
+    {
+      "name": "far home pipe",
+      "wave": "3..4..5..x......",
+      "data": [
+        "C0",
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "name": "far op done",
+      "wave": "0.10.10.10......",
+      "node": "..d..e..f......."
+    }
+  ],
+  "edge": [
+    "a~>b transfer sits inside the service time",
+    "d~>e only the array turnaround sits inside it"
+  ],
+  "head": {
+    "text": "Three atomics to one address, schematic: near-core serializes on line transfer, the home serializes on its own RMW pipeline"
+  }
+}

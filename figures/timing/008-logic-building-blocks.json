@@ -1,0 +1,35 @@
+{
+  "signal": [
+    {
+      "name": "scan_enable",
+      "wave": "1....0.1...."
+    },
+    {
+      "name": "scan_clock",
+      "wave": "p..........."
+    },
+    {
+      "name": "scan_in",
+      "wave": "0101........"
+    },
+    {
+      "name": "mode",
+      "wave": "3....4.5....",
+      "data": [
+        "shift in",
+        "capture",
+        "shift out"
+      ]
+    },
+    {
+      "name": "scan_out",
+      "wave": "x.......3...",
+      "data": [
+        "captured bits"
+      ]
+    }
+  ],
+  "head": {
+    "text": "Scan operation: control internal state, capture one functional response, then observe it serially"
+  }
+}

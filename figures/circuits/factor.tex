@@ -1,0 +1,25 @@
+\documentclass[border=6pt]{standalone}
+\usepackage{circuitikz}
+\begin{document}
+\begin{circuitikz}[american,thick,scale=0.95,transform shape]
+\node[and port] (A) at (0,1) {};
+\node[and port] (B) at (0,-1) {};
+\node[or port] (O) at (2.7,0) {};
+\draw (A.in 1) -- ++(-0.7,0) node[left]{$b$};
+\draw (B.in 2) -- ++(-0.7,0) node[left]{$c$};
+\draw[teal] (A.in 2) -- ++(-0.55,0) coordinate (j) |- (B.in 1);
+\draw[teal] (j |- 0,0) node[circ]{} -- ++(-0.9,0) node[left]{$a$};
+\draw (A.out) -- (O.in 1) (B.out) -- (O.in 2);
+\draw (O.out) -- ++(0.4,0) node[right]{$y$};
+\node at (0.9,-2.05) {$ab+ac$};
+\draw[gray,thin] (4.9,1.65) -- (4.9,-2.35);
+\node[or port] (C) at (7.4,0.8) {};
+\node[and port] (D) at (10.2,0) {};
+\draw (C.in 1) -- ++(-0.7,0) node[left]{$b$};
+\draw (C.in 2) -- ++(-0.7,0) node[left]{$c$};
+\draw (C.out) -- (D.in 1);
+\draw[teal] (D.in 2) -- ++(-0.45,0) |- (5.65,-0.9) node[left]{$a$};
+\draw (D.out) -- ++(0.4,0) node[right]{$y$};
+\node at (8.6,-2.05) {$a(b+c)$};
+\end{circuitikz}
+\end{document}

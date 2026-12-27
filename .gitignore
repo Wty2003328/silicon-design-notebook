@@ -1,0 +1,25 @@
+# Obsidian: config and snippets are tracked; third-party plugin code and machine-local state are not
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/plugins/
+*.base
+
+# AI assistant scratch
+.claude/
+GEMINI.md
+
+# OS noise
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+
+# Local figure tools
+.tikz-cache/
+tools/node_modules/
+__pycache__/
+
+# Local work areas at the vault root
+/_to_delete/
+/output/
+/tmp/

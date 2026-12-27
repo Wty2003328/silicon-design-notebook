@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="771" viewBox="0 0 880 771" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif">
+<title id="title">One load miss, six flits and 49 cycles</title>
+<desc id="desc">The load issues at cycle 100. The request injects at 105 and ejects at 112. DRAM serves the line from 114 to 134. Five response flits inject on successive cycles 135 through 139 and arrive at 141 through 145. Reassembly ends at 146 and the load result is available at 149.</desc>
+<defs>
+<marker id="a0" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#153348"/></marker>
+<marker id="a1" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#006b62"/></marker>
+<marker id="a2" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#ad311e"/></marker>
+<marker id="a3" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#47667b"/></marker>
+<marker id="a4" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#326aa2"/></marker>
+</defs>
+<rect x="0" y="0" width="880" height="771" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="22" y="34" text-anchor="start" font-weight="700" font-size="25" fill="#153348">One load miss, six flits and 49 cycles</text>
+<text x="22" y="66" text-anchor="start" font-weight="400" font-size="18" fill="#47667b">Issue at cycle 100. The dependent instruction can issue at cycle 149.</text>
+<rect x="24" y="107" width="84" height="39" fill="#326aa2" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="66.5" y="132" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Issue</text>
+<rect x="109" y="107" width="118" height="39" fill="#173f61" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="168.5" y="132" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Request</text>
+<rect x="228" y="107" width="33" height="39" fill="#97601d" rx="0" stroke="none" stroke-width="1.5"/>
+<rect x="262" y="107" width="339" height="39" fill="#006b62" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="432.0" y="132" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">DRAM · 20 cycles</text>
+<rect x="602" y="107" width="16" height="39" fill="#97601d" rx="0" stroke="none" stroke-width="1.5"/>
+<rect x="619" y="107" width="186" height="39" fill="#173f61" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="712.5" y="132" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Response</text>
+<rect x="806" y="107" width="50" height="39" fill="#326aa2" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="831.5" y="132" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Fill</text>
+<path d="M24 146 v6" fill="none" stroke="#47667b" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="24" y="169" text-anchor="middle" font-weight="700" font-size="15" fill="#153348">100</text>
+<path d="M109 146 v6" fill="none" stroke="#47667b" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="109" y="169" text-anchor="middle" font-weight="700" font-size="15" fill="#153348">105</text>
+<path d="M228 107 v-6" fill="none" stroke="#47667b" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="228" y="96" text-anchor="middle" font-weight="700" font-size="15" fill="#153348">112</text>
+<path d="M262 146 v6" fill="none" stroke="#47667b" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="262" y="169" text-anchor="middle" font-weight="700" font-size="15" fill="#153348">114</text>
+<path d="M602 107 v-6" fill="none" stroke="#47667b" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="602" y="96" text-anchor="middle" font-weight="700" font-size="15" fill="#153348">134</text>
+<path d="M619 146 v6" fill="none" stroke="#47667b" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="619" y="169" text-anchor="middle" font-weight="700" font-size="15" fill="#153348">135</text>
+<path d="M806 107 v-6" fill="none" stroke="#47667b" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="806" y="96" text-anchor="middle" font-weight="700" font-size="15" fill="#153348">146</text>
+<path d="M857 146 v6" fill="none" stroke="#47667b" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="857" y="169" text-anchor="middle" font-weight="700" font-size="15" fill="#153348">149</text>
+<rect x="22" y="190" width="276" height="113" fill="#f2f6f9" rx="7" stroke="none" stroke-width="1.5"/>
+<rect x="22" y="190" width="276" height="4" fill="#326aa2" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="34" y="217" text-anchor="start" font-weight="700" font-size="17" fill="#326aa2">100–105   Issue and wait</text>
+<text x="34" y="240" text-anchor="start" font-weight="400" font-size="16" fill="#153348">L1 misses at 101. M0 tracks X.</text>
+<text x="34" y="262" text-anchor="start" font-weight="400" font-size="16" fill="#153348">GetS queues at 102. No credit</text>
+<text x="34" y="284" text-anchor="start" font-weight="400" font-size="16" fill="#153348">is available at 103 or 104.</text>
+<rect x="308" y="190" width="275" height="113" fill="#f2f6f9" rx="7" stroke="none" stroke-width="1.5"/>
+<rect x="308" y="190" width="275" height="4" fill="#173f61" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="320" y="217" text-anchor="start" font-weight="700" font-size="17" fill="#173f61">105–112   Request</text>
+<text x="320" y="240" text-anchor="start" font-weight="400" font-size="16" fill="#153348">One flit traverses three hops</text>
+<text x="320" y="262" text-anchor="start" font-weight="400" font-size="16" fill="#153348">in six cycles. Ejection takes</text>
+<text x="320" y="284" text-anchor="start" font-weight="400" font-size="16" fill="#153348">one additional cycle.</text>
+<rect x="593" y="190" width="265" height="113" fill="#f2f6f9" rx="7" stroke="none" stroke-width="1.5"/>
+<rect x="593" y="190" width="265" height="4" fill="#97601d" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="605" y="217" text-anchor="start" font-weight="700" font-size="17" fill="#97601d">112–114  and  134–135</text>
+<text x="605" y="240" text-anchor="start" font-weight="400" font-size="16" fill="#153348">The home checks its directory</text>
+<text x="605" y="262" text-anchor="start" font-weight="400" font-size="16" fill="#153348">for two cycles. After DRAM</text>
+<text x="605" y="284" text-anchor="start" font-weight="400" font-size="16" fill="#153348">returns the line, it adds a header.</text>
+<text x="23" y="344" text-anchor="start" font-weight="700" font-size="22" fill="#153348">Why five response flits take 11 cycles</text>
+<text x="23" y="372" text-anchor="start" font-weight="400" font-size="17" fill="#47667b">The 8-byte header and 64-byte line use five 16-byte flits. The interface injects one per cycle.</text>
+<text x="143" y="408" text-anchor="middle" font-weight="700" font-size="16" fill="#47667b">135</text>
+<path d="M143 419 V621" fill="none" stroke="#c5d3dc" stroke-width="1" stroke-linejoin="round"/>
+<text x="205" y="408" text-anchor="middle" font-weight="700" font-size="16" fill="#47667b">136</text>
+<path d="M205 419 V621" fill="none" stroke="#c5d3dc" stroke-width="1" stroke-linejoin="round"/>
+<text x="267" y="408" text-anchor="middle" font-weight="700" font-size="16" fill="#47667b">137</text>
+<path d="M267 419 V621" fill="none" stroke="#c5d3dc" stroke-width="1" stroke-linejoin="round"/>
+<text x="329" y="408" text-anchor="middle" font-weight="700" font-size="16" fill="#47667b">138</text>
+<path d="M329 419 V621" fill="none" stroke="#c5d3dc" stroke-width="1" stroke-linejoin="round"/>
+<text x="391" y="408" text-anchor="middle" font-weight="700" font-size="16" fill="#47667b">139</text>
+<path d="M391 419 V621" fill="none" stroke="#c5d3dc" stroke-width="1" stroke-linejoin="round"/>
+<text x="453" y="408" text-anchor="middle" font-weight="700" font-size="16" fill="#47667b">140</text>
+<path d="M453 419 V621" fill="none" stroke="#c5d3dc" stroke-width="1" stroke-linejoin="round"/>
+<text x="515" y="408" text-anchor="middle" font-weight="700" font-size="16" fill="#47667b">141</text>
+<path d="M515 419 V621" fill="none" stroke="#c5d3dc" stroke-width="1" stroke-linejoin="round"/>
+<text x="577" y="408" text-anchor="middle" font-weight="700" font-size="16" fill="#47667b">142</text>
+<path d="M577 419 V621" fill="none" stroke="#c5d3dc" stroke-width="1" stroke-linejoin="round"/>
+<text x="639" y="408" text-anchor="middle" font-weight="700" font-size="16" fill="#47667b">143</text>
+<path d="M639 419 V621" fill="none" stroke="#c5d3dc" stroke-width="1" stroke-linejoin="round"/>
+<text x="701" y="408" text-anchor="middle" font-weight="700" font-size="16" fill="#47667b">144</text>
+<path d="M701 419 V621" fill="none" stroke="#c5d3dc" stroke-width="1" stroke-linejoin="round"/>
+<text x="763" y="408" text-anchor="middle" font-weight="700" font-size="16" fill="#47667b">145</text>
+<path d="M763 419 V621" fill="none" stroke="#c5d3dc" stroke-width="1" stroke-linejoin="round"/>
+<text x="825" y="408" text-anchor="middle" font-weight="700" font-size="16" fill="#47667b">146</text>
+<path d="M825 419 V621" fill="none" stroke="#c5d3dc" stroke-width="1" stroke-linejoin="round"/>
+<text x="22" y="408" text-anchor="start" font-weight="700" font-size="16" fill="#47667b">Cycle</text>
+<text x="22" y="446" text-anchor="start" font-weight="700" font-size="16" fill="#153348">Header flit</text>
+<rect x="144" y="428" width="122" height="26" fill="#173f61" rx="3" stroke="none" stroke-width="1.5"/>
+<text x="205" y="446" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Hop 1</text>
+<rect x="268" y="428" width="122" height="26" fill="#326aa2" rx="3" stroke="none" stroke-width="1.5"/>
+<text x="329" y="446" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Hop 2</text>
+<rect x="392" y="428" width="122" height="26" fill="#006b62" rx="3" stroke="none" stroke-width="1.5"/>
+<text x="453" y="446" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Hop 3</text>
+<rect x="520" y="429" width="104" height="24" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="525" y="446" text-anchor="start" font-weight="700" font-size="16" fill="#153348">Arrives 141</text>
+<text x="22" y="485" text-anchor="start" font-weight="700" font-size="16" fill="#153348">Flit 2</text>
+<rect x="206" y="467" width="122" height="26" fill="#173f61" rx="3" stroke="none" stroke-width="1.5"/>
+<text x="267" y="485" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Hop 1</text>
+<rect x="330" y="467" width="122" height="26" fill="#326aa2" rx="3" stroke="none" stroke-width="1.5"/>
+<text x="391" y="485" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Hop 2</text>
+<rect x="454" y="467" width="122" height="26" fill="#006b62" rx="3" stroke="none" stroke-width="1.5"/>
+<text x="515" y="485" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Hop 3</text>
+<rect x="582" y="468" width="104" height="24" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="587" y="485" text-anchor="start" font-weight="700" font-size="16" fill="#153348">Arrives 142</text>
+<text x="22" y="524" text-anchor="start" font-weight="700" font-size="16" fill="#153348">Flit 3</text>
+<rect x="268" y="506" width="122" height="26" fill="#173f61" rx="3" stroke="none" stroke-width="1.5"/>
+<text x="329" y="524" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Hop 1</text>
+<rect x="392" y="506" width="122" height="26" fill="#326aa2" rx="3" stroke="none" stroke-width="1.5"/>
+<text x="453" y="524" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Hop 2</text>
+<rect x="516" y="506" width="122" height="26" fill="#006b62" rx="3" stroke="none" stroke-width="1.5"/>
+<text x="577" y="524" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Hop 3</text>
+<rect x="644" y="507" width="104" height="24" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="649" y="524" text-anchor="start" font-weight="700" font-size="16" fill="#153348">Arrives 143</text>
+<text x="22" y="563" text-anchor="start" font-weight="700" font-size="16" fill="#153348">Flit 4</text>
+<rect x="330" y="545" width="122" height="26" fill="#173f61" rx="3" stroke="none" stroke-width="1.5"/>
+<text x="391" y="563" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Hop 1</text>
+<rect x="454" y="545" width="122" height="26" fill="#326aa2" rx="3" stroke="none" stroke-width="1.5"/>
+<text x="515" y="563" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Hop 2</text>
+<rect x="578" y="545" width="122" height="26" fill="#006b62" rx="3" stroke="none" stroke-width="1.5"/>
+<text x="639" y="563" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Hop 3</text>
+<rect x="706" y="546" width="104" height="24" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="711" y="563" text-anchor="start" font-weight="700" font-size="16" fill="#153348">Arrives 144</text>
+<text x="22" y="602" text-anchor="start" font-weight="700" font-size="16" fill="#153348">Tail flit</text>
+<rect x="392" y="584" width="122" height="26" fill="#173f61" rx="3" stroke="none" stroke-width="1.5"/>
+<text x="453" y="602" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Hop 1</text>
+<rect x="516" y="584" width="122" height="26" fill="#326aa2" rx="3" stroke="none" stroke-width="1.5"/>
+<text x="577" y="602" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Hop 2</text>
+<rect x="640" y="584" width="122" height="26" fill="#006b62" rx="3" stroke="none" stroke-width="1.5"/>
+<text x="701" y="602" text-anchor="middle" font-weight="700" font-size="16" fill="#ffffff">Hop 3</text>
+<rect x="764" y="584" width="60" height="26" fill="#97601d" rx="3" stroke="none" stroke-width="1.5"/>
+<text x="794" y="602" text-anchor="middle" font-weight="700" font-size="15" fill="#ffffff">Join</text>
+<text x="22" y="648" text-anchor="start" font-weight="400" font-size="17" fill="#47667b">Six cycles per flit  +  four cycles between the first and last injections  +  one cycle to reassemble.</text>
+<rect x="22" y="669" width="836" height="79" fill="#dff4ef" rx="7" stroke="none" stroke-width="1.5"/>
+<text x="38" y="699" text-anchor="start" font-weight="700" font-size="17" fill="#006b62">146–148   Install tag, data and Shared permission.      148–149   Return data and free M0.</text>
+<text x="38" y="727" text-anchor="start" font-weight="400" font-size="17" fill="#153348">Total latency   5 + 7 + 2 + 20 + 1 + 11 + 3 = 49 cycles. The first five include the credit stalls.</text>
+</svg>

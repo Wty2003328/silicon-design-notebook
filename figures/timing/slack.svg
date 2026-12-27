@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 340" width="800" height="340" font-family="Segoe UI, Arial, sans-serif">
+<title>A later capture clock changes the two margins in opposite ways</title>
+<rect x="0" y="0" width="800" height="340" rx="0" fill="#ffffff"/>
+<text x="25" y="36" font-size="23" fill="#142e46" font-weight="700" text-anchor="start">A later capture clock changes the two margins in opposite ways</text>
+<text x="24" y="84" font-size="18" fill="#142e46" font-weight="700" text-anchor="start">Setup</text>
+<text x="24" y="116" font-size="16" fill="#435972" font-weight="400" text-anchor="start">Original</text>
+<text x="24" y="154" font-size="16" fill="#435972" font-weight="400" text-anchor="start">+20 ps skew</text>
+<path d="M274 87 L274 165" stroke="#142e46" stroke-width="2" />
+<text x="274" y="80" font-size="15" fill="#142e46" font-weight="600" text-anchor="middle">D at 910 ps</text>
+<path d="M155 110 L618 110" stroke="#d9e3eb" stroke-width="2" />
+<path d="M274 110 L474 110" stroke="#006b66" stroke-width="7" />
+<path d="M474 99 L474 121" stroke="#006b66" stroke-width="2" />
+<text x="483" y="99" font-size="14" fill="#006b66" font-weight="600" text-anchor="start">950</text>
+<text x="678" y="116" font-size="19" fill="#006b66" font-weight="700" text-anchor="start">+40 ps</text>
+<path d="M155 148 L618 148" stroke="#d9e3eb" stroke-width="2" />
+<path d="M274 148 L574 148" stroke="#006b66" stroke-width="7" />
+<path d="M574 137 L574 159" stroke="#006b66" stroke-width="2" />
+<text x="583" y="137" font-size="14" fill="#006b66" font-weight="600" text-anchor="start">970</text>
+<text x="678" y="154" font-size="19" fill="#006b66" font-weight="700" text-anchor="start">+60 ps</text>
+<text x="24" y="213" font-size="18" fill="#142e46" font-weight="700" text-anchor="start">Hold</text>
+<text x="24" y="245" font-size="16" fill="#435972" font-weight="400" text-anchor="start">Original</text>
+<text x="24" y="283" font-size="16" fill="#435972" font-weight="400" text-anchor="start">+20 ps skew</text>
+<path d="M374 216 L374 294" stroke="#142e46" stroke-width="2" />
+<text x="374" y="209" font-size="15" fill="#142e46" font-weight="600" text-anchor="middle">D at 90 ps</text>
+<path d="M155 239 L618 239" stroke="#d9e3eb" stroke-width="2" />
+<path d="M374 239 L324 239" stroke="#006b66" stroke-width="7" />
+<path d="M324 228 L324 250" stroke="#006b66" stroke-width="2" />
+<text x="315" y="227" font-size="14" fill="#006b66" font-weight="600" text-anchor="end">80</text>
+<text x="678" y="245" font-size="19" fill="#006b66" font-weight="700" text-anchor="start">+10 ps</text>
+<path d="M155 277 L618 277" stroke="#d9e3eb" stroke-width="2" />
+<path d="M374 277 L424 277" stroke="#a34519" stroke-width="7" />
+<path d="M424 266 L424 288" stroke="#a34519" stroke-width="2" />
+<text x="433" y="265" font-size="14" fill="#a34519" font-weight="600" text-anchor="start">100</text>
+<text x="678" y="283" font-size="19" fill="#a34519" font-weight="700" text-anchor="start">−10 ps</text>
+<path d="M24 179 L772 179" stroke="#d9e3eb" stroke-width="1" />
+<text x="24" y="323" font-size="16" fill="#435972" font-weight="400" text-anchor="start">Dark line = data arrival. Colored tick = required time. Times are in ps on separate scales.</text>
+</svg>

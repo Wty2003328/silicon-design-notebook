@@ -1,0 +1,58 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p........."
+    },
+    {
+      "name": "hart0 uop",
+      "wave": "x3.4.x.5.x",
+      "data": [
+        "lr.w a",
+        "addi",
+        "sc.w a"
+      ]
+    },
+    {
+      "name": "resv_valid",
+      "wave": "0.1...0...",
+      "node": "..a...c..."
+    },
+    {
+      "name": "resv_tag",
+      "wave": "x.=...x...",
+      "data": [
+        "tag of a"
+      ]
+    },
+    {
+      "name": "snoop_inval a",
+      "wave": "0....10...",
+      "node": ".....b...."
+    },
+    {
+      "name": "sc_probe",
+      "wave": "0......10.",
+      "node": ".......d.."
+    },
+    {
+      "name": "sc_hit",
+      "wave": "0........."
+    },
+    {
+      "name": "t1 result",
+      "wave": "x.......=.",
+      "data": [
+        "1 = fail"
+      ]
+    }
+  ],
+  "edge": [
+    "a~>b window of exposure",
+    "b->c clear beats everything",
+    "c~>d SC probes a dead reservation"
+  ],
+  "head": {
+    "text": "LR arms at cycle 2, a remote invalidate lands at cycle 5, the monitor clears at 6, the SC at 7 fails"
+  }
+}

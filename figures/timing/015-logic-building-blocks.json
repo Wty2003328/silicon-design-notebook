@@ -1,0 +1,31 @@
+{
+  "signal": [
+    {
+      "name": "B",
+      "wave": "1..0...."
+    },
+    {
+      "name": "B̅ delayed",
+      "wave": "0...1..."
+    },
+    {
+      "name": "A·B̅",
+      "wave": "0...1..."
+    },
+    {
+      "name": "B·C",
+      "wave": "1..0...."
+    },
+    {
+      "name": "F without AC",
+      "wave": "1..01..."
+    },
+    {
+      "name": "F with AC",
+      "wave": "1......."
+    }
+  ],
+  "head": {
+    "text": "B falls: B·C drops before the inverter lets A·B̄ rise, so F dips for one slot; the consensus term AC holds the output high"
+  }
+}

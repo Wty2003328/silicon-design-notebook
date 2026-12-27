@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="756" viewBox="0 0 880 756" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif">
+<title id="title">Checking a multiply–accumulate with residues</title>
+<desc id="desc">The accumulator starts at 8. Adding 5 times 4 produces 28. An independent modulo-3 accumulator starts at 2 and predicts residue 1. The comparison flags an error if the measured residue differs from that prediction.</desc>
+<defs>
+<marker id="a0" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#153348"/></marker>
+<marker id="a1" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#006b62"/></marker>
+<marker id="a2" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#ad311e"/></marker>
+<marker id="a3" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#47667b"/></marker>
+<marker id="a4" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#326aa2"/></marker>
+<marker id="a5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#97601d"/></marker>
+</defs>
+<rect x="0" y="0" width="880" height="756" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="24" y="34" text-anchor="start" font-weight="700" font-size="25" fill="#153348">Checking a multiply–accumulate with residues</text>
+<path d="M24 52 H856" fill="none" stroke="#bbccd8" stroke-width="1" stroke-linejoin="round"/>
+<text x="26" y="83" text-anchor="start" font-weight="400" font-size="18" fill="#47667b">Start with a sum of 8 and add the product of 5 and 4. Assume the accumulator does not overflow.</text>
+<path d="M440 108 V550" fill="none" stroke="#bbccd8" stroke-width="1" stroke-linejoin="round"/>
+<text x="253" y="128" text-anchor="middle" font-weight="700" font-size="19" fill="#326aa2">Full-width datapath</text>
+<rect x="111" y="146" width="284" height="60" fill="#f2f6f9" rx="8" stroke="#326aa2" stroke-width="1.5"/>
+<text x="253.0" y="171.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Operands</text>
+<text x="253.0" y="193.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">a = 5    and    b = 4</text>
+<path d="M253 206 V229" fill="none" stroke="#326aa2" stroke-width="2" stroke-linejoin="round" marker-end="url(#a4)"/>
+<rect x="111" y="230" width="284" height="60" fill="#f2f6f9" rx="8" stroke="#326aa2" stroke-width="1.5"/>
+<text x="253.0" y="255.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Multiply</text>
+<text x="253.0" y="277.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">5 × 4 = 20</text>
+<path d="M253 290 V313" fill="none" stroke="#326aa2" stroke-width="2" stroke-linejoin="round" marker-end="url(#a4)"/>
+<rect x="111" y="314" width="284" height="60" fill="#f2f6f9" rx="8" stroke="#326aa2" stroke-width="1.5"/>
+<text x="253.0" y="339.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Add the previous sum</text>
+<text x="253.0" y="361.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">8 + 20 = 28</text>
+<path d="M253 374 V397" fill="none" stroke="#326aa2" stroke-width="2" stroke-linejoin="round" marker-end="url(#a4)"/>
+<rect x="111" y="398" width="284" height="60" fill="#e6f1fc" rx="8" stroke="#326aa2" stroke-width="1.5"/>
+<text x="253.0" y="423.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Accumulator</text>
+<text x="253.0" y="445.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Store 28</text>
+<path d="M253 458 V481" fill="none" stroke="#326aa2" stroke-width="2" stroke-linejoin="round" marker-end="url(#a4)"/>
+<rect x="111" y="482" width="284" height="60" fill="#e6f1fc" rx="8" stroke="#326aa2" stroke-width="1.5"/>
+<text x="253.0" y="507.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Reduce the sum</text>
+<text x="253.0" y="529.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">28 mod 3 = 1</text>
+<path d="M111 428 H51 V344 H110" fill="none" stroke="#326aa2" stroke-width="2" stroke-linejoin="round" marker-end="url(#a4)"/>
+<text x="58" y="377" text-anchor="start" font-weight="700" font-size="16" fill="#326aa2">Prior</text>
+<text x="58" y="397" text-anchor="start" font-weight="700" font-size="16" fill="#326aa2">sum</text>
+<path d="M253 542 V563 H376 V588" fill="none" stroke="#326aa2" stroke-width="2" stroke-linejoin="round" marker-end="url(#a4)"/>
+<text x="627" y="128" text-anchor="middle" font-weight="700" font-size="19" fill="#006b62">Independent residue checker</text>
+<rect x="485" y="146" width="284" height="60" fill="#f2f6f9" rx="8" stroke="#006b62" stroke-width="1.5"/>
+<text x="627.0" y="171.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Reduce the operands</text>
+<text x="627.0" y="193.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">5 mod 3 = 2    and    4 mod 3 = 1</text>
+<path d="M627 206 V229" fill="none" stroke="#006b62" stroke-width="2" stroke-linejoin="round" marker-end="url(#a1)"/>
+<rect x="485" y="230" width="284" height="60" fill="#f2f6f9" rx="8" stroke="#006b62" stroke-width="1.5"/>
+<text x="627.0" y="255.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Multiply modulo 3</text>
+<text x="627.0" y="277.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">(2 × 1) mod 3 = 2</text>
+<path d="M627 290 V313" fill="none" stroke="#006b62" stroke-width="2" stroke-linejoin="round" marker-end="url(#a1)"/>
+<rect x="485" y="314" width="284" height="60" fill="#f2f6f9" rx="8" stroke="#006b62" stroke-width="1.5"/>
+<text x="627.0" y="339.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Add the previous residue</text>
+<text x="627.0" y="361.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">(2 + 2) mod 3 = 1</text>
+<path d="M627 374 V397" fill="none" stroke="#006b62" stroke-width="2" stroke-linejoin="round" marker-end="url(#a1)"/>
+<rect x="485" y="398" width="284" height="60" fill="#dff4ef" rx="8" stroke="#006b62" stroke-width="1.5"/>
+<text x="627.0" y="423.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Residue register</text>
+<text x="627.0" y="445.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Store 1</text>
+<path d="M627 458 V481" fill="none" stroke="#006b62" stroke-width="2" stroke-linejoin="round" marker-end="url(#a1)"/>
+<rect x="485" y="482" width="284" height="60" fill="#dff4ef" rx="8" stroke="#006b62" stroke-width="1.5"/>
+<text x="627.0" y="507.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Predicted residue</text>
+<text x="627.0" y="529.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">1</text>
+<path d="M769 428 H829 V344 H770" fill="none" stroke="#006b62" stroke-width="2" stroke-linejoin="round" marker-end="url(#a1)"/>
+<text x="822" y="377" text-anchor="end" font-weight="700" font-size="16" fill="#006b62">Prior</text>
+<text x="822" y="397" text-anchor="end" font-weight="700" font-size="16" fill="#006b62">value</text>
+<path d="M627 542 V563 H504 V588" fill="none" stroke="#006b62" stroke-width="2" stroke-linejoin="round" marker-end="url(#a1)"/>
+<rect x="306" y="589" width="268" height="54" fill="#f2f6f9" rx="8" stroke="#153348" stroke-width="1.5"/>
+<text x="440" y="623" text-anchor="middle" font-weight="700" font-size="19" fill="#153348">Do the residues match?</text>
+<path d="M306 616 H235" fill="none" stroke="#006b62" stroke-width="2" stroke-linejoin="round" marker-end="url(#a1)"/>
+<text x="271" y="606" text-anchor="middle" font-weight="700" font-size="17" fill="#006b62">Yes</text>
+<rect x="24" y="582" width="210" height="68" fill="#dff4ef" rx="8" stroke="#006b62" stroke-width="1.5"/>
+<text x="129.0" y="611.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Continue</text>
+<text x="129.0" y="633.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">No mismatch detected</text>
+<path d="M574 616 H645" fill="none" stroke="#ad311e" stroke-width="2" stroke-linejoin="round" marker-end="url(#a2)"/>
+<text x="609" y="606" text-anchor="middle" font-weight="700" font-size="17" fill="#ad311e">No</text>
+<rect x="646" y="582" width="210" height="68" fill="#fef1ed" rx="8" stroke="#ad311e" stroke-width="1.5"/>
+<text x="751.0" y="611.0" text-anchor="middle" font-weight="700" font-size="18" fill="#153348">Flag an error</text>
+<text x="751.0" y="633.0" text-anchor="middle" font-weight="400" font-size="16" fill="#153348">Residues differ</text>
+<rect x="24" y="674" width="832" height="63" fill="#fff0d7" rx="8" stroke="none" stroke-width="1.5"/>
+<text x="41" y="701" text-anchor="start" font-weight="700" font-size="18" fill="#97601d">Test a bit flip</text>
+<text x="171" y="701" text-anchor="start" font-weight="400" font-size="17" fill="#153348">If the stored sum changes from 28 to 29, its residue changes from 1 to 2.</text>
+<text x="171" y="723" text-anchor="start" font-weight="400" font-size="17" fill="#153348">The checker still predicts 1, so the comparison flags an error.</text>
+</svg>

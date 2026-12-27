@@ -1,0 +1,33 @@
+{
+  "signal": [
+    {
+      "name": "CK_t",
+      "wave": "p......."
+    },
+    {
+      "name": "CS_n",
+      "wave": "1.01...."
+    },
+    {
+      "name": "CA[13:0]",
+      "wave": "x.==x...",
+      "data": [
+        "opcode",
+        "address"
+      ]
+    },
+    {
+      "name": "decoded",
+      "wave": "x..=.x..",
+      "data": [
+        "one command"
+      ]
+    }
+  ],
+  "head": {
+    "text": "DDR5 two-cycle command frame: CS_n low on the first edge, high on the second"
+  },
+  "config": {
+    "hscale": 2
+  }
+}

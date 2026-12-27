@@ -1,0 +1,38 @@
+{
+  "signal": [
+    {
+      "name": "CK",
+      "wave": "p............."
+    },
+    {
+      "name": "CMD",
+      "wave": "x3x.4x......5x",
+      "data": [
+        "ACT",
+        "READ",
+        "PRE"
+      ],
+      "node": ".a..b.......d."
+    },
+    {
+      "name": "DQ",
+      "wave": "x.......3..x..",
+      "data": [
+        "read burst"
+      ],
+      "node": "........c....."
+    }
+  ],
+  "head": {
+    "text": "Qualitative row read: ACT → tRCD → READ → CL → DQ burst → PRE"
+  },
+  "config": {
+    "hscale": 2,
+    "stepPx": 52
+  },
+  "edge": [
+    "a~>b tRCD from activation to read",
+    "b~>c CL from read to first data",
+    "c~>d precharge shown after this burst"
+  ]
+}

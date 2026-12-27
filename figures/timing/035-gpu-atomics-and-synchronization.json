@@ -1,0 +1,46 @@
+{
+  "signal": [
+    {
+      "name": "l2_clk",
+      "wave": "p.........."
+    },
+    {
+      "name": "req_in",
+      "wave": "0.1......0."
+    },
+    {
+      "name": "rmw_active",
+      "wave": "0..1......0"
+    },
+    {
+      "name": "word_in_slice",
+      "wave": "=..=======.",
+      "data": [
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14"
+      ]
+    },
+    {
+      "name": "old_out",
+      "wave": "x..=======x",
+      "data": [
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13"
+      ]
+    }
+  ],
+  "head": {
+    "text": "L2 slice atomic ALU: same-address RMWs retire one per clock via internal forwarding"
+  }
+}

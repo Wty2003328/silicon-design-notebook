@@ -1,0 +1,60 @@
+{
+  "signal": [
+    {
+      "name": "clk",
+      "wave": "p........."
+    },
+    {
+      "name": "core A out",
+      "wave": "x23456x...",
+      "data": [
+        "d0",
+        "d1",
+        "BAD",
+        "d3",
+        "d4"
+      ],
+      "node": "...a......"
+    },
+    {
+      "name": "A delayed by 2",
+      "wave": "x..23456x.",
+      "data": [
+        "d0",
+        "d1",
+        "BAD",
+        "d3",
+        "d4"
+      ]
+    },
+    {
+      "name": "core B out",
+      "wave": "x..23456x.",
+      "data": [
+        "d0",
+        "d1",
+        "d2",
+        "d3",
+        "d4"
+      ]
+    },
+    {
+      "name": "mismatch",
+      "wave": "0....10...",
+      "node": ".....b...."
+    },
+    {
+      "name": "error sticky",
+      "wave": "0.....1..."
+    }
+  ],
+  "edge": [
+    "a~>b two-cycle skew plus compare latency"
+  ],
+  "head": {
+    "text": "Delayed lockstep detects a mismatch two cycles after the primary output changes"
+  },
+  "config": {
+    "stepPx": 48
+  }
+}

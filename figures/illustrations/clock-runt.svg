@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 313" width="780" height="313" font-family="Arial, sans-serif" font-size="17">
+<title>With clock A high and clock B low, changing sel truncates the high pulse at the output.</title>
+<rect width="780" height="313" fill="white"/>
+<line x1="155" y1="32" x2="155" y2="265" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 4" />
+<line x1="227" y1="32" x2="227" y2="265" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 4" />
+<line x1="299" y1="32" x2="299" y2="265" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 4" />
+<line x1="371" y1="32" x2="371" y2="265" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 4" />
+<line x1="443" y1="32" x2="443" y2="265" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 4" />
+<line x1="515" y1="32" x2="515" y2="265" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 4" />
+<line x1="587" y1="32" x2="587" y2="265" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 4" />
+<line x1="659" y1="32" x2="659" y2="265" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 4" />
+<line x1="731" y1="32" x2="731" y2="265" stroke="#d4e0e6" stroke-width="1.3" stroke-dasharray="5 4" />
+<rect x="443" y="36" width="36" height="226" rx="0" fill="#fff0db" stroke="#fff0db"/>
+<text x="130" y="68" text-anchor="end" font-size="17" font-weight="700" fill="#132e44">clk_a</text>
+<path d="M155 47 H191 V47 H227 V47 H263 V47 H299 V77 H335 V77 H371 V77 H407 V77 H443 V47 H479 V47 H515 V47 H551 V47 H587 V77 H623 V77 H659 V77 H695 V77 H731" fill="none" stroke="#255f9e" stroke-width="3" stroke-linejoin="round"/>
+<text x="130" y="124" text-anchor="end" font-size="17" font-weight="700" fill="#132e44">clk_b</text>
+<path d="M155 133 H191 V133 H227 V133 H263 V103 H299 V103 H335 V103 H371 V103 H407 V103 H443 V133 H479 V133 H515 V133 H551 V133 H587 V133 H623 V103 H659 V103 H695 V103 H731" fill="none" stroke="#255f9e" stroke-width="3" stroke-linejoin="round"/>
+<text x="130" y="180" text-anchor="end" font-size="17" font-weight="700" fill="#132e44">sel</text>
+<path d="M155 189 H191 V189 H227 V189 H263 V189 H299 V189 H335 V189 H371 V189 H407 V189 H443 V189 H479 V159 H515 V159 H551 V159 H587 V159 H623 V159 H659 V159 H695 V159 H731" fill="none" stroke="#255f9e" stroke-width="3" stroke-linejoin="round"/>
+<text x="130" y="236" text-anchor="end" font-size="17" font-weight="700" fill="#132e44">clk_out</text>
+<path d="M155 215 H191 V215 H227 V215 H263 V215 H299 V245 H335 V245 H371 V245 H407 V245 H443 V215 H479 V245 H515 V245 H551 V245 H587 V245 H623 V215 H659 V215 H695 V215 H731" fill="none" stroke="#ae430f" stroke-width="3" stroke-linejoin="round"/>
+<line x1="479" y1="36" x2="479" y2="262" stroke="#ae430f" stroke-width="1.75" stroke-dasharray="4 3" />
+<text x="498" y="35" text-anchor="start" font-size="16" font-weight="700" fill="#ae430f">Select B while B is low</text>
+<text x="390" y="296" text-anchor="middle" font-size="17" font-weight="700" fill="#132e44">The output falls at the select change. The highlighted high pulse is cut short.</text>
+</svg>

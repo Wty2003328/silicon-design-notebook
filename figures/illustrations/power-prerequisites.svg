@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="595" viewBox="0 0 880 595" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif">
+<title id="title">Power design prerequisites</title>
+<desc id="desc">Each dot identifies a chapter to read before the chapter on that row. Read chapters 05, 07 and 08 together with 09 before attempting the power-aware verification exercises in 10.</desc>
+<defs>
+<marker id="a0" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#153348"/></marker>
+<marker id="a1" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#006b62"/></marker>
+<marker id="a2" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#ad311e"/></marker>
+<marker id="a3" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#47667b"/></marker>
+<marker id="a4" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#326aa2"/></marker>
+</defs>
+<rect x="0" y="0" width="880" height="595" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="22" y="34" text-anchor="start" font-weight="700" font-size="25" fill="#153348">Low-power design prerequisites</text>
+<text x="22" y="64" text-anchor="start" font-weight="400" font-size="17" fill="#47667b">Find the chapter you want to study. Read the marked chapters first.</text>
+<text x="26" y="109" text-anchor="start" font-weight="700" font-size="15" fill="#47667b">CHAPTER</text>
+<text x="579" y="88" text-anchor="middle" font-weight="700" font-size="14" fill="#47667b">DIRECT PREREQUISITES</text>
+<text x="333" y="111" text-anchor="middle" font-weight="700" font-size="16" fill="#153348">01</text>
+<text x="382" y="111" text-anchor="middle" font-weight="700" font-size="16" fill="#153348">02</text>
+<text x="431" y="111" text-anchor="middle" font-weight="700" font-size="16" fill="#153348">03</text>
+<text x="480" y="111" text-anchor="middle" font-weight="700" font-size="16" fill="#153348">04</text>
+<text x="529" y="111" text-anchor="middle" font-weight="700" font-size="16" fill="#153348">05</text>
+<text x="578" y="111" text-anchor="middle" font-weight="700" font-size="16" fill="#153348">07</text>
+<text x="627" y="111" text-anchor="middle" font-weight="700" font-size="16" fill="#153348">08</text>
+<text x="676" y="111" text-anchor="middle" font-weight="700" font-size="16" fill="#153348">06</text>
+<text x="725" y="111" text-anchor="middle" font-weight="700" font-size="16" fill="#153348">09</text>
+<text x="774" y="111" text-anchor="middle" font-weight="700" font-size="16" fill="#153348">10</text>
+<text x="823" y="111" text-anchor="middle" font-weight="700" font-size="16" fill="#153348">11</text>
+<rect x="22" y="120" width="836" height="37" fill="#f2f6f9" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="29" y="145" text-anchor="start" font-weight="700" font-size="17" fill="#47667b">01</text>
+<text x="65" y="145" text-anchor="start" font-weight="400" font-size="17" fill="#153348">Power fundamentals</text>
+<text x="333" y="144" text-anchor="middle" font-weight="400" font-size="15" fill="#879ead">—</text>
+<rect x="22" y="158" width="836" height="37" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="29" y="183" text-anchor="start" font-weight="700" font-size="17" fill="#47667b">02</text>
+<text x="65" y="183" text-anchor="start" font-weight="400" font-size="17" fill="#153348">Activity and workload</text>
+<circle cx="333" cy="177" r="7.2" fill="#006b62"/>
+<text x="382" y="182" text-anchor="middle" font-weight="400" font-size="15" fill="#879ead">—</text>
+<rect x="22" y="196" width="836" height="37" fill="#f2f6f9" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="29" y="221" text-anchor="start" font-weight="700" font-size="17" fill="#47667b">03</text>
+<text x="65" y="221" text-anchor="start" font-weight="400" font-size="17" fill="#153348">Power architecture</text>
+<circle cx="333" cy="215" r="7.2" fill="#006b62"/>
+<circle cx="382" cy="215" r="7.2" fill="#006b62"/>
+<text x="431" y="220" text-anchor="middle" font-weight="400" font-size="15" fill="#879ead">—</text>
+<rect x="22" y="234" width="836" height="37" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="29" y="259" text-anchor="start" font-weight="700" font-size="17" fill="#47667b">04</text>
+<text x="65" y="259" text-anchor="start" font-weight="400" font-size="17" fill="#153348">Power reduction</text>
+<circle cx="333" cy="253" r="7.2" fill="#006b62"/>
+<circle cx="431" cy="253" r="7.2" fill="#006b62"/>
+<text x="480" y="258" text-anchor="middle" font-weight="400" font-size="15" fill="#879ead">—</text>
+<rect x="22" y="272" width="836" height="37" fill="#f2f6f9" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="29" y="297" text-anchor="start" font-weight="700" font-size="17" fill="#47667b">05</text>
+<text x="65" y="297" text-anchor="start" font-weight="400" font-size="17" fill="#153348">UPF and CPF intent</text>
+<circle cx="431" cy="291" r="7.2" fill="#006b62"/>
+<text x="529" y="296" text-anchor="middle" font-weight="400" font-size="15" fill="#879ead">—</text>
+<rect x="22" y="310" width="836" height="37" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="29" y="335" text-anchor="start" font-weight="700" font-size="17" fill="#47667b">07</text>
+<text x="65" y="335" text-anchor="start" font-weight="400" font-size="17" fill="#153348">Gating and retention</text>
+<circle cx="431" cy="329" r="7.2" fill="#006b62"/>
+<circle cx="480" cy="329" r="7.2" fill="#006b62"/>
+<circle cx="529" cy="329" r="7.2" fill="#006b62"/>
+<text x="578" y="334" text-anchor="middle" font-weight="400" font-size="15" fill="#879ead">—</text>
+<rect x="22" y="348" width="836" height="37" fill="#f2f6f9" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="29" y="373" text-anchor="start" font-weight="700" font-size="17" fill="#47667b">08</text>
+<text x="65" y="373" text-anchor="start" font-weight="400" font-size="17" fill="#153348">Runtime management</text>
+<circle cx="529" cy="367" r="7.2" fill="#006b62"/>
+<circle cx="578" cy="367" r="7.2" fill="#006b62"/>
+<text x="627" y="372" text-anchor="middle" font-weight="400" font-size="15" fill="#879ead">—</text>
+<rect x="22" y="386" width="836" height="37" fill="#ffffff" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="29" y="411" text-anchor="start" font-weight="700" font-size="17" fill="#47667b">06</text>
+<text x="65" y="411" text-anchor="start" font-weight="400" font-size="17" fill="#153348">Analysis and signoff</text>
+<circle cx="382" cy="405" r="7.2" fill="#006b62"/>
+<circle cx="578" cy="405" r="7.2" fill="#006b62"/>
+<circle cx="627" cy="405" r="7.2" fill="#006b62"/>
+<text x="676" y="410" text-anchor="middle" font-weight="400" font-size="15" fill="#879ead">—</text>
+<rect x="22" y="424" width="836" height="37" fill="#f2f6f9" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="29" y="449" text-anchor="start" font-weight="700" font-size="17" fill="#47667b">09</text>
+<text x="65" y="449" text-anchor="start" font-weight="400" font-size="17" fill="#153348">RTL implementation</text>
+<circle cx="480" cy="443" r="7.2" fill="#006b62"/>
+<text x="725" y="448" text-anchor="middle" font-weight="400" font-size="15" fill="#879ead">—</text>
+<rect x="22" y="462" width="836" height="37" fill="#dff4ef" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="29" y="487" text-anchor="start" font-weight="700" font-size="17" fill="#006b62">10</text>
+<text x="65" y="487" text-anchor="start" font-weight="700" font-size="17" fill="#153348">Power-aware verification</text>
+<circle cx="529" cy="481" r="7.2" fill="#006b62"/>
+<circle cx="578" cy="481" r="7.2" fill="#006b62"/>
+<circle cx="627" cy="481" r="7.2" fill="#006b62"/>
+<circle cx="725" cy="481" r="7.2" fill="#006b62"/>
+<text x="774" y="486" text-anchor="middle" font-weight="400" font-size="15" fill="#879ead">—</text>
+<rect x="22" y="500" width="836" height="37" fill="#f2f6f9" rx="0" stroke="none" stroke-width="1.5"/>
+<text x="29" y="525" text-anchor="start" font-weight="700" font-size="17" fill="#47667b">11</text>
+<text x="65" y="525" text-anchor="start" font-weight="400" font-size="17" fill="#153348">CPU, GPU and NPU</text>
+<circle cx="431" cy="519" r="7.2" fill="#006b62"/>
+<circle cx="480" cy="519" r="7.2" fill="#006b62"/>
+<circle cx="725" cy="519" r="7.2" fill="#006b62"/>
+<circle cx="774" cy="519" r="7.2" fill="#006b62"/>
+<text x="823" y="524" text-anchor="middle" font-weight="400" font-size="15" fill="#879ead">—</text>
+<text x="23" y="571" text-anchor="start" font-weight="700" font-size="17" fill="#006b62">Example   To check a power transition in chapter 10, first read 05, 07, 08 and 09.</text>
+</svg>

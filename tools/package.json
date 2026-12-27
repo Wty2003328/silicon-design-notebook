@@ -1,0 +1,8 @@
+{
+  "name": "silicon-notebook-figures",
+  "private": true,
+  "dependencies": {
+    "onml": "2.5.0",
+    "wavedrom": "3.11.1"
+  }
+}

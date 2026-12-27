@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 345" width="780" height="345" font-family="Arial, sans-serif" font-size="17">
+<title>Decode · 2 TOPS. The memory and compute ceilings meet at 200 operations per byte.</title>
+<rect width="780" height="345" fill="white"/>
+<text x="26" y="30" text-anchor="start" font-size="18" font-weight="700" fill="#132e44">Performance · TOPS</text>
+<text x="748" y="30" text-anchor="end" font-size="16" font-weight="400" fill="#435e72">Logarithmic axes</text>
+<line x1="94" y1="51" x2="94" y2="257" stroke="#435e72" stroke-width="2" stroke-dasharray="none" />
+<line x1="94" y1="257" x2="748" y2="257" stroke="#435e72" stroke-width="2" stroke-dasharray="none" />
+<line x1="94" y1="257" x2="94" y2="264" stroke="#435e72" stroke-width="2" stroke-dasharray="none" />
+<text x="94" y="284" text-anchor="middle" font-size="17" font-weight="700" fill="#132e44">1</text>
+<line x1="148.278" y1="257" x2="148.278" y2="264" stroke="#435e72" stroke-width="2" stroke-dasharray="none" />
+<text x="148.278" y="284" text-anchor="middle" font-size="17" font-weight="700" fill="#132e44">2</text>
+<line x1="508.89" y1="257" x2="508.89" y2="264" stroke="#435e72" stroke-width="2" stroke-dasharray="none" />
+<text x="508.89" y="284" text-anchor="middle" font-size="17" font-weight="700" fill="#132e44">200</text>
+<line x1="726" y1="257" x2="726" y2="264" stroke="#435e72" stroke-width="2" stroke-dasharray="none" />
+<text x="726" y="284" text-anchor="middle" font-size="17" font-weight="700" fill="#132e44">3200</text>
+<text x="82" y="90" text-anchor="end" font-size="16" font-weight="700" fill="#132e44">200</text>
+<line x1="94" y1="84" x2="508.89" y2="84" stroke="#d4e0e6" stroke-width="1.5" stroke-dasharray="5 4" />
+<text x="82" y="240.367" text-anchor="end" font-size="16" font-weight="700" fill="#132e44">2</text>
+<line x1="94" y1="234.367" x2="148.278" y2="234.367" stroke="#d4e0e6" stroke-width="1.5" stroke-dasharray="5 4" />
+<text x="82" y="263" text-anchor="end" font-size="16" font-weight="700" fill="#132e44">1</text>
+<line x1="94" y1="257" x2="94" y2="257" stroke="#d4e0e6" stroke-width="1.5" stroke-dasharray="5 4" />
+<line x1="508.89" y1="84" x2="508.89" y2="257" stroke="#435e72" stroke-width="1.6" stroke-dasharray="6 5" />
+<line x1="94" y1="257" x2="508.89" y2="84" stroke="#007468" stroke-width="4" stroke-dasharray="none" />
+<line x1="508.89" y1="84" x2="726" y2="84" stroke="#255f9e" stroke-width="4" stroke-dasharray="none" />
+<circle cx="508.889795373803" cy="84" r="6" fill="#132e44" stroke="white" stroke-width="2"/>
+<text x="508.89" y="66" text-anchor="middle" font-size="17" font-weight="700" fill="#132e44">Ridge</text>
+<circle cx="148.27755115654924" cy="234.36744442792838" r="7" fill="#ae430f" stroke="white" stroke-width="2"/>
+<line x1="148.278" y1="242.367" x2="148.278" y2="257" stroke="#ae430f" stroke-width="1.5" stroke-dasharray="4 4" />
+<text x="166.278" y="243.367" text-anchor="start" font-size="17" font-weight="700" fill="#ae430f">Decode · 2 TOPS</text>
+<text x="301.445" y="108" text-anchor="middle" font-size="17" font-weight="700" fill="#007468">Memory bound</text>
+<text x="617.445" y="114" text-anchor="middle" font-size="17" font-weight="700" fill="#255f9e">Compute bound</text>
+<text x="415" y="324" text-anchor="middle" font-size="17" font-weight="700" fill="#132e44">Intensity · operations/byte</text>
+</svg>
